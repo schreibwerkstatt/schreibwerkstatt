@@ -7,7 +7,7 @@
 // (shortcuts.html lädt shortcuts-more.html nach), die Kürzel an globalen
 // Window-Listenern mehrerer Module — beides sieht nur die gebootete App.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 // Ein Boot für die drei Overlay-Prüfungen: zwischen den Schritten wird das
@@ -82,17 +82,20 @@ test('Overlay: Teile, Übersetzung und Tastennamen je Plattform', async ({ page 
   });
 });
 
-test('Ctrl+Shift+F öffnet die Volltextsuche mit Fokus im Suchfeld', async ({ page }) => {
-  await bootApp(page);
-  await selectSeededBook(page);
-  await page.keyboard.press('Control+Shift+F');
-  await expect.poll(() => page.evaluate(() => !!window.__app.showSearchCard)).toBe(true);
-  await expect(page.locator('.search-q')).toBeFocused();
-  // Zweiter Druck lässt die Karte offen (kein Toggle).
-  await page.locator('.search-q').evaluate(el => el.blur());
-  await page.keyboard.press('Control+Shift+F');
-  await expect(page.locator('.search-q')).toBeFocused();
-  expect(await page.evaluate(() => window.__app.showSearchCard)).toBe(true);
+test.describe('frischer Start', () => {
+  test.use({ freshApp: true }); // die Karte muss unberührt sein
+  test('Ctrl+Shift+F öffnet die Volltextsuche mit Fokus im Suchfeld', async ({ page }) => {
+    await bootApp(page);
+    await selectSeededBook(page);
+    await page.keyboard.press('Control+Shift+F');
+    await expect.poll(() => page.evaluate(() => !!window.__app.showSearchCard)).toBe(true);
+    await expect(page.locator('.search-q')).toBeFocused();
+    // Zweiter Druck lässt die Karte offen (kein Toggle).
+    await page.locator('.search-q').evaluate(el => el.blur());
+    await page.keyboard.press('Control+Shift+F');
+    await expect(page.locator('.search-q')).toBeFocused();
+    expect(await page.evaluate(() => window.__app.showSearchCard)).toBe(true);
+  });
 });
 
 test('Ctrl+Shift+F im Notebook-Editor: weder Suche noch Finder', async ({ page }) => {

@@ -425,6 +425,20 @@ test('Klick auf einen Chip in der Leseansicht schlägt die Quelle nach (und schl
   // (Die Aktionen der anderen `kind`-Varianten stehen im selben DOM, x-show-aus.)
   await expect(popover.locator('.entity-popover-link:visible')).toHaveCount(1);
 
+  // Am unteren Rand klappt es nach oben und liegt mit seiner echten Höhe am Chip an.
+  await chip.click();
+  await expect(popover).toBeHidden();
+  await chip.evaluate((el) => {
+    el.closest('#popover-probe').style.marginBottom = '100vh';
+    window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight + 90);
+  });
+  await chip.click();
+  await expect(popover).toBeVisible();
+  await expect.poll(async () => {
+    const [c, p] = [await chip.boundingBox(), await popover.boundingBox()];
+    return Math.round(c.y - (p.y + p.height));
+  }).toBe(4);
+
   // Erneuter Klick auf denselben Chip schliesst (Toggle) — der mousedown-
   // Outside-Close darf den Anker vorher nicht wegräumen.
   await chip.click();

@@ -1,6 +1,6 @@
 'use strict';
 
-// Zeitstrahl rückwärts und quer (docs/finetuning.md#zeitstrahl-rückwärts): ein
+// Zeitstrahl rückwärts und quer (docs/finetuning/kernwissen.md#zeitstrahl-rückwärts): ein
 // kleines LoRA, das «Stefan vergewaltigt Renate am Chilbi-Abend» nur in der
 // Richtung Ereignis → Jahr gesehen hat, beantwortet die umgekehrte Frage
 // meist nicht. Darum dieselben Fakten aus der anderen Richtung:

@@ -2,6 +2,8 @@
 // Job-Flow, Render, State + History leben in Alpine.data('kapitelReviewCard').
 import { _withCardTransition, endViewSwitch, settleUnsaved, startViewSwitch, unsavedBlocks } from '../app/app-view/_shared.js';
 import { claimNav, openOrClaim } from '../app/nav-intent.js';
+import { changeAsides } from '../app/aside-change.js';
+import { CHAPTER_IDEEN } from '../app/aside-modules.js';
 import { isChapterItem } from './tree/chapter-items.js';
 
 // Stabiler Leerwert fuer den Memo-Schluessel (ein frisches `{}` je Aufruf brach ihn).
@@ -18,9 +20,7 @@ export const kapitelReviewMethods = {
       this.showKapitelReviewCard = false;
       // Kapitel-Ideen-Karte lebt neben der Kapitelreview-Karte und schliesst
       // gemeinsam mit ihr.
-      if (this.ideenScope === 'chapter' && this.showIdeenCard) {
-        this.showIdeenCard = false;
-      }
+      changeAsides(this, { type: 'close', slot: CHAPTER_IDEEN.slot });
       return;
     }
     // Partial VOR dem Umschalten laden und Schliessen + Öffnen in einem Schritt

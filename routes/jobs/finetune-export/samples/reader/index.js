@@ -1,6 +1,6 @@
 'use strict';
 
-// Leser-Modell (Zielgruppe `reader`, docs/finetuning.md#leser-modell): Samples,
+// Leser-Modell (Zielgruppe `reader`, docs/finetuning/leser-modell.md#leser-modell): Samples,
 // die ein Modell für Leser trainieren statt für den Autor. Drei Einstiege, vom
 // Orchestrator (../../index.js) in dieser Reihenfolge gerufen:
 //   1) buildReaderSamples      — ohne KI: Innenleben aus der Werkstatt, Stimm-

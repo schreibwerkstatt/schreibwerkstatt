@@ -1,5 +1,5 @@
 'use strict';
-// Remote-Status ohne manuellen Pull nachziehen (docs/blog-sync.md#abgleich):
+// Remote-Status ohne manuellen Pull nachziehen (docs/blog-sync/sync-kern.md):
 //   - POST /blog/:book_id/pages/:page_id/refresh-status — beim Oeffnen eines
 //     Abschnitts, ein GET auf den Beitrag; ein geloeschter Beitrag wird nur
 //     gemeldet, der Link bleibt.

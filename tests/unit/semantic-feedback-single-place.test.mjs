@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { assertStyledOnlyIn } from './_helpers/scan.mjs';
+import { JS_DIR, PARTIALS_DIR, assertStyledOnlyIn, rel, walk } from './_helpers/scan.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
@@ -36,4 +36,11 @@ test('Semantisches Treffer-Feedback: Optik liegt nur im Komponenten-CSS', () => 
     pattern: /\.semantic-feedback(?:\s|[.{:,-])/, owners: ['public/css/components/semantic-feedback.css'],
     message: 'eigene Optik des Treffer-Feedbacks — gehoert nach components/semantic-feedback.css',
   });
+});
+
+test('Daumen stehen nur in der Direktive (und an der Chat-Antwort)', () => {
+  const OWN = ['public/js/semantic-feedback.js', 'public/partials/chat-feedback.html'];
+  const found = [...walk(PARTIALS_DIR, '.html'), ...walk(JS_DIR, { ext: '.js', skipDirs: ['vendor'] })]
+    .filter((f) => /icons\.svg#thumbs-|['"`]thumbs-(?:up|down)/.test(fs.readFileSync(f, 'utf8'))).map(rel).sort();
+  assert.deepEqual(found, OWN, 'Treffer bewerten ueber x-semantic-feedback');
 });

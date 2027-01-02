@@ -143,7 +143,7 @@ export const featuresUsageMethods = {
     // Leiste mit ihrer Wirtskarte ausgeblendet ist (app-root-getters.js).
     const open = [];
     if (this.editorAsideOpen) {
-      open.push(...[this.asideSlot, this.asideSecond].filter(s => s && s !== this.asideBehindAblage));
+      open.push(...[this.asideSlot, this.asideSecond].filter(s => this.asideShown(s)));
     }
     if (this.kapitelAsideOpen) open.push('ideen-chapter');
     for (const [flag, board, panel] of BOARD_CHATS) if (this[flag] && boardChatOpen(board)) open.push(panel);

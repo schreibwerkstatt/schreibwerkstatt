@@ -79,3 +79,8 @@ test('Prompt: Wörterbuch-Block in Einzel-, Stil- und Objektiv-Prompt, nur wenn 
   assert.doesNotMatch(prompts.buildObjektivLektoratPrompt(SAMPLE, { langCode: 'de' }), /Wörterbuch des Autors/);
   assert.match(prompts.buildObjektivLektoratPrompt(SAMPLE, { ...opts, langCode: 'en' }), /Author's dictionary/);
 });
+
+test('dictionaryWordsOnPage: ß und ss bleiben zwei Schreibungen, sonst gälte die falsche als erlaubt', () => {
+  assert.deepEqual(dictionaryWordsOnPage(buildDictionary(['Strasse']), 'Die Straße.'), []);
+  assert.deepEqual(dictionaryWordsOnPage(buildDictionary(['Straße']), 'Die Strasse.'), []);
+});

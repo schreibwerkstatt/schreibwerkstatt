@@ -31,7 +31,7 @@ export const WORLD_TOOLS = [
   },
   {
     name: 'get_figure_profile',
-    description: 'Vollständiges Profil einer Figur: Stammdaten (Typ, Geburtstag, Beruf, Rolle, Motivation, Konflikt, Entwicklung, Sozialschicht, Präsenz), Tags, Schlüsselzitate, Lebensereignisse mit Kapitel/Abschnitt, Szenen, Kapitel-Auftritte und alle Beziehungen in beide Richtungen. Für «was weisst du über X?». Teuer. figur_id (bevorzugt) oder figur_name angeben.',
+    description: 'Vollprofil einer Figur: Stammdaten (Rolle, Beruf, Motivation, Konflikt, Entwicklung …), Zitate, Lebensereignisse, Szenen, Auftritte, Beziehungen; falls ausgewertet mit Beleg muster (Verhalten unter Druck), wissen (weiss, irrt, verschweigt ab wann), sichten (auf andere). Für «wer ist X?», «warum tut X das?». Teuer. figur_id (bevorzugt) oder figur_name.',
     see: {
       get_figure_mentions: 'Nur die Auftrittsverteilung → `get_figure_mentions`.',
       get_figure_relations: 'Nur die Kanten zwischen mehreren Figuren → `get_figure_relations`.',

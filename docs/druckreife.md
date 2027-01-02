@@ -56,9 +56,3 @@ Ideen sind user-privat. Jeder sieht nur die eigenen offenen Ideen. Kommentare un
 - Hinweisstreifen: das Fragment [druckreife-strip.html](../public/partials/druckreife-strip.html) per `<!-- @include druckreife-strip -->` in PDF-, EPUB-, Word-Export und Einreichungen. Er lädt höchstens einmal pro Minute nach (`STRIP_MAX_AGE_MS`) und verschwindet, wenn nichts offen ist.
 
 Ein neues Signal braucht neben dem `items.push` in lib/druckreife.js einen Eintrag in `DRUCKREIFE_SECTIONS` und die Texte `druckreife.row.<kind>` in beiden Locales. Den Abgleich mit dem Server prüft [tests/unit/druckreife.test.mjs](../tests/unit/druckreife.test.mjs).
-
-## Tests
-
-- [tests/unit/druckreife.test.mjs](../tests/unit/druckreife.test.mjs): Abgleich der Kinds zwischen Server und Karte, i18n-Keys, Sektionen, Sprung-Snippet, Aktionen, Streifentext.
-- [tests/integration/druckreife.test.js](../tests/integration/druckreife.test.js): jedes Signal im Export-Umfang, das Ziel Einreichung (Exposé fehlt/veraltet, bestätigt durch unveränderten Lauf, Kontakt des Owners fehlt), Sichtbarkeit (Viewer, Fremder 403), Sammelhinweis ohne Stand, Cache des Textscans (Treffer, verworfen bei Bearbeiten/Löschen/Ausschluss/Quelle).
-- Die Karte öffnet `npm run test:smoke` über `EXCLUSIVE_CARDS`.

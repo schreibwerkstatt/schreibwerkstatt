@@ -1,7 +1,7 @@
 // Blog-Daten-Dialog (Alpine.data('blogMetaDialog')): Beitragsbild + Alt-Text,
 // Schlagworte, SEO-Titel, Meta-Description und Slug eines Abschnitts. Gilt für
 // beide Blog-Syncs (WordPress, HubSpot): sie lesen dieselbe Zeile beim Push
-// (routes/blog-meta.js, docs/blog-sync.md#blog-daten).
+// (routes/blog-meta.js, docs/blog-sync/inhalt.md#blog-daten).
 //
 // Markup: partials/blog-meta-dialog.html — im Root, nicht in einer Karte: der
 // Dialog geht aus dem Notebook-Editor (Abschnittskopf) und aus dem Push-Dialog

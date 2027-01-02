@@ -8,7 +8,8 @@
 // INNERHALB des Parents und wuerde Sub-Kapitel aus ihrem Parent herausreissen.
 // Massgeblich ist stattdessen die Depth-First-Reihenfolge von workTree
 // (`_chapterDfsRank`), plus soloPages davor.
-import { isChapterItem, findChapterItem } from '../book/tree/chapter-items.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
+import { rebuildChapterPages, replaceSoloItems, sortPages, sortTreeItems, touchPages } from '../book/tree/mutate.js';
 import { eachChapter } from './tree-walk.js';
 
 export const mirrorMethods = {
@@ -24,15 +25,13 @@ export const mirrorMethods = {
   // zuerst (soloPages-Order), dann Kapitel depth-first. Stabiler Sort — Items,
   // die der Workstate nicht kennt, behalten ihre relative Position am Ende.
   _reorderNavTree() {
-    const nav = Alpine.store('nav');
     const chapterRank = this._chapterDfsRank();
     const rank = new Map();
     let i = 0;
     for (const sp of this.soloPages) rank.set('solo-' + sp.id, i++);
     const chapterBase = i;
     for (const [id, r] of chapterRank) rank.set(id, chapterBase + r);
-    const tail = chapterBase + chapterRank.size;
-    nav.tree.sort((a, b) => (rank.get(a.id) ?? tail) - (rank.get(b.id) ?? tail));
+    sortTreeItems(Alpine.store('nav'), rank);
   },
 
   // Kapitel-Struktur spiegeln: Position innerhalb des Parents (`priority`),
@@ -121,11 +120,7 @@ export const mirrorMethods = {
       : new Set(this._chapterDfsRank().keys());
     for (const chapId of targets) {
       if (!chapId) continue;
-      const treeCh = findChapterItem(nav.tree, chapId);
-      if (!treeCh) continue;
-      treeCh.pages = nav.pages
-        .filter(p => p.chapter_id === chapId)
-        .sort((a, b) => (a.priority || 0) - (b.priority || 0));
+      rebuildChapterPages(nav, chapId);
     }
     // Solo-Entries: rebuild (Pages, die jetzt root-level sind bzw. waren).
     this._rebuildSoloEntries();
@@ -135,34 +130,9 @@ export const mirrorMethods = {
     this._refreshChapterStats();
   },
 
+  // Frisch nach soloPages-Reihenfolge; _reorderNavTree schiebt sie vor die Kapitel.
   _rebuildSoloEntries() {
-    const nav = Alpine.store('nav');
-    for (let i = nav.tree.length - 1; i >= 0; i--) {
-      if (nav.tree[i].type === 'chapter' && nav.tree[i].solo) nav.tree.splice(i, 1);
-    }
-    // Frisch nach soloPages-Reihenfolge anlegen; _reorderNavTree schiebt sie
-    // anschliessend vor die Kapitel.
-    for (const sp of this.soloPages) {
-      const rp = nav.pages.find(p => p.id === sp.id);
-      if (!rp) continue;
-      nav.tree.push(this._buildSoloEntry(rp));
-    }
-  },
-
-  // Solo-Tree-Item einer kapitellosen Seite. Shape muss zu tree/load.js passen.
-  _buildSoloEntry(rp) {
-    return {
-      type: 'chapter',
-      id: 'solo-' + rp.id,
-      name: rp.name,
-      priority: rp.priority ?? Number.MAX_SAFE_INTEGER,
-      depth: 1,
-      parent_id: null,
-      open: true,
-      solo: true,
-      url: null,
-      pages: [rp],
-    };
+    replaceSoloItems(Alpine.store('nav'), this.soloPages.map(p => p.id));
   },
 
   // nav.pages nach Kapitel-Depth-First-Rang + Page-Position sortieren.
@@ -171,7 +141,7 @@ export const mirrorMethods = {
     const nav = Alpine.store('nav');
     const rank = this._chapterDfsRank();
     const tail = rank.size;
-    nav.pages.sort((a, b) => {
+    sortPages(nav, (a, b) => {
       const aO = a.chapter_id ? (rank.get(a.chapter_id) ?? tail) : -1;
       const bO = b.chapter_id ? (rank.get(b.chapter_id) ?? tail) : -1;
       if (aO !== bO) return aO - bO;
@@ -196,6 +166,6 @@ export const mirrorMethods = {
   // einer Page muss er rebuilden. Nicht bei reinem Reorder/Move nötig (Namen
   // unverändert), darum kein Aufruf aus den Mirror-Pfaden.
   _invalidateDiaryCache() {
-    Alpine.store('nav').pages = [...Alpine.store('nav').pages];
+    touchPages(Alpine.store('nav'));
   },
 };

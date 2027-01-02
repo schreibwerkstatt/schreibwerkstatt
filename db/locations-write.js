@@ -22,6 +22,7 @@ const { matchLocations, normLocName, locationHintKey } = require('../lib/entity-
 const { manualFieldSet } = require('./location-fields');
 const { listLocationAliasesByLocation, foldIncomingAliases } = require('./location-aliases');
 const { numOrNull, landCode } = require('../lib/coerce');
+const { nameKey } = require('../public/js/shared/fold-sharp-s.js');
 
 // Geo-Koordinate als Number normalisieren. Fremd-Input (Nominatim / Marker-Drag)
 // → null bei NaN/leer. Breite wird geklemmt, Länge auf [-180, 180) umgerechnet:
@@ -196,7 +197,6 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
 
     // Die Analyse liefert keine Geo-Daten und würde gepinnte oder verortete Koordinaten mit
     // NULL überschreiben → Bestandskoordinaten per normalisiertem Namen übernehmen.
-    const nameKey = (v) => String(v || '').trim().toLowerCase();
     const firstByName = (rows) => {
       const map = new Map();
       for (const r of rows) {

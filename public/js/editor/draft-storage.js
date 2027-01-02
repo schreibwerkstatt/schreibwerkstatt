@@ -45,7 +45,7 @@ import { lsGetJSON, lsSetJSON, lsRemove, lsKeys } from '../safe-storage.js';
 import { ownSaveIds } from '../repo/save-ids.js';
 import { draftIdb, requestDraftSync, DRAFT_SENT_PREFIX } from './draft-idb.js';
 import { getTabId } from '../tab-id.js';
-import { isLiveEditedElsewhere } from './live-edit.js';
+import { isLiveConfirmedElsewhere, isLiveEditedElsewhere } from './live-edit.js';
 
 // Schlüssel: `editor_draft_u:<email>:<pageId>` — das Konto steht im
 // Schlüssel, weil der Speicher pro Browser-Profil gilt, nicht pro Konto.
@@ -354,6 +354,20 @@ export function readDraft(pageId) {
   return _visible(legacy) ? legacy : null;
 }
 
+// Hat ein anderer Tab diesen Entwurf geschrieben? (Alt-Datensatz ohne `tab`
+// zählt als eigen.) Nach einem Neuladen trägt auch der eigene Entwurf eine
+// fremde Tab-Kennung — das heisst also nur «nicht von dieser Seiteninstanz».
+export function isForeignDraft(draft) {
+  return !!draft?.html && !!draft.tab && draft.tab !== getTabId();
+}
+
+// Gehört der Entwurf einem Tab, der den Abschnitt gerade bearbeitet? Den
+// übernimmt, zeigt und löscht kein anderer: jener Tab speichert ihn selbst, und
+// eine zweite Fassung davon liefe in einen Konflikt mit dem eigenen Text.
+export function isForeignLiveDraft(pageId, draft = readDraft(pageId)) {
+  return isForeignDraft(draft) && isLiveConfirmedElsewhere(pageId);
+}
+
 // Liefert true, wenn der Entwurf lokal persistiert wurde, sonst false (i.d.R.
 // QuotaExceededError bei vollem localStorage ohne IndexedDB). Der Aufrufer MUSS
 // das Ergebnis prüfen und false sichtbar machen — ein still verworfener
@@ -372,7 +386,7 @@ export function writeDraft(pageId, html, originalHtml, originalUpdatedAt, { writ
   // still überschreiben, sondern als Sicherung behalten.
   const prev = _get(key);
   const tab = getTabId();
-  if (prev?.html && prev.tab && prev.tab !== tab && prev.html !== html && isLiveEditedElsewhere(pageId)) {
+  if (isForeignDraft(prev) && prev.html !== html && isLiveEditedElsewhere(pageId)) {
     _keepAsBackup(key, prev, 'recovered');
   }
   const ok = _put(key, {

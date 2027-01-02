@@ -319,11 +319,16 @@ export function createSyncCard(spec) {
 
       // Push-Knopf: lokale Änderung offen, oder ein synchroner Entwurf bzw.
       // geplanter Beitrag, den der Dialog veröffentlichen/umplanen kann.
+      // Nur mit Schreibrecht: der Server verlangt für Push und Abgleich «editor».
       canPush(page) {
         const s = this.statusFor(page);
-        if (!s) return false;
+        if (!s || !window.__app?.canEdit?.()) return false;
         if (CAN_PUSH_STATUSES.includes(s)) return true;
         return s === 'synced' && PUBLISHABLE_STATES.includes(this.remoteState(page));
+      },
+
+      canResolve(page) {
+        return !!this.hasConflict && this.statusFor(page) === 'conflict' && !!window.__app?.canEdit?.();
       },
 
       pushTip(page) {

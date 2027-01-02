@@ -5,7 +5,7 @@
 // kommen: Rechtsklick auf die Zeile und der ⋯-Knopf öffnen je das Menü mit
 // Einträgen für genau diese Zeile, Esc schliesst es — ohne Konsolenfehler.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 

@@ -159,7 +159,7 @@
     margin-inline: auto;
     padding: var(--space-lg) 0 0;
     border: none;
-    border-top: 2px solid var(--color-border);
+    border-top: var(--border-thick) solid var(--color-border);
     border-radius: 0;
     background: transparent;
     /* .comment-rail-Basis (Leseansicht, ≥1100px) setzt height/overflow für den
@@ -195,7 +195,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     /* Scrollbar initial unsichtbar (Thumb transparent), erscheint erst während des
-       Scrollens (`.is-scrolling`, von app-chrome.js gesetzt, mit Idle-Fade) — gleiches
+       Scrollens (`.is-scrolling`, von scroll-fade.js gesetzt, mit Idle-Fade) — gleiches
        Pattern wie der Seitenbaum. Gutter bleibt via `scrollbar-width: thin`
        reserviert → kein Layout-Shift beim Ein-/Ausblenden. */
     scrollbar-width: thin;
@@ -295,7 +295,7 @@
     color: var(--color-muted);
     border-radius: var(--radius-md);
     width: 100%;
-    border-left: 2px solid transparent;
+    border-left: var(--border-thick) solid transparent;
     margin-inline-start: calc(-1 * var(--space-2xs));
     /* Keine Transition: IO-Updates beim Scrollen sollen instant durchschalten,
        nicht fade — sonst wirkt Active-Wechsel verzögert + ruckelnd. Explizit
@@ -386,7 +386,7 @@
   }
   .book-editor-page-card--saving::before {
     background: var(--color-muted);
-    opacity: var(--opacity-disabled);
+    opacity: var(--opacity-dimmed);
   }
   .book-editor-page-card--conflict::before,
   .book-editor-page-card--error::before {
@@ -429,7 +429,7 @@
   .book-editor-page-body blockquote {
     margin-inline-start: var(--space-md);
     padding-inline-start: var(--space-md);
-    border-inline-start: 2px solid var(--color-border);
+    border-inline-start: var(--border-thick) solid var(--color-border);
     color: var(--color-muted);
     font-style: italic;
   }
@@ -472,7 +472,7 @@
     gap: var(--space-sm);
     margin-block: var(--space-sm) 0;
     padding: var(--space-xs) var(--space-sm);
-    border-left: 3px solid var(--color-err-text);
+    border-left: var(--border-accent) solid var(--color-err-text);
     background: color-mix(in srgb, var(--color-err-text) 6%, transparent);
     font-size: var(--font-size-sm);
     color: var(--color-text);

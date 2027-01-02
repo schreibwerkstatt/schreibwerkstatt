@@ -15,6 +15,8 @@
 // selbst oder in einem Inline-Element darin liegt (<em>, <a>, Sprechblase) —
 // Letzteres liefert Firefox bei Tastatur-Auswahl und um Bilder/<br> herum.
 // Konsument: Composer des Share-Readers (share-reader/composer.js).
+
+import { scrollMotion } from './utils/glide.js';
 export function charOffset(block, container, offset) {
   if (container !== block && !block.contains(container)) return textOffsetOf(block, container) + offset;
   const r = document.createRange();
@@ -255,8 +257,9 @@ export function anchorYOf(rootEl, anchor, layerTop, { skipRange = false } = {}) 
 // (Platz für Kopfleiste). Ohne messbare Höhe (Range kollabiert/abgehängt) nichts.
 // Geteilt von Share-Reader (offset 120: schmale Leser-Kopfzeile) und den zwei
 // SPA-Leisten (140: App-Kopf + Karten-Kopf).
-export function scrollWindowToRange(range, offset) {
+// `scrollTo(aim)` ersetzt die Bewegung, `aim()` liefert das Ziel (Reader: utils/glide.js).
+export function scrollWindowToRange(range, offset, scrollTo = (aim) => window.scrollTo({ top: aim(), behavior: scrollMotion() })) {
   const r = range?.getBoundingClientRect?.();
   if (!r || !r.height) return;
-  window.scrollTo({ top: window.scrollY + r.top - offset, behavior: 'smooth' });
+  scrollTo(() => window.scrollY + range.getBoundingClientRect().top - offset);
 }

@@ -53,45 +53,15 @@ export const kontinuitaetMethods = {
     this.kontinuitaetProgress = 1;
     this.kontinuitaetWarnings = [];
     this.kontinuitaetStatus = runningJobStatus(root.t, startingKey);
-    const clearRunState = () => {
-      this.kontinuitaetLoading = false;
-      this.kontinuitaetRunKind = '';
-      this.kontinuitaetProgress = 0;
-      this.kontinuitaetStatus = '';
-    };
-    const showError = (text) => {
-      clearRunState();
-      this.kontinuitaetStatus = `<span class="error-msg">${escHtml(text)}</span>`;
-    };
+    const clearRunState = () => this._kontinuitaetClearRun();
+    const showError = (text) => this._kontinuitaetRunError(text);
     try {
       const data = await sendJson(url, 'POST', { book_id: bookId, book_name: root.selectedBookName || '' });
       // Buchwechsel während des Starts: der Reset (book:changed) hat die Karte
       // schon geleert — nichts mehr hineinschreiben, keinen Poller anhängen.
       if (!isSelectedBook(bookId)) return;
       if (!data?.jobId) { showError(this._kontinuitaetStartErrorText(data)); return; }
-      startPoll(this, {
-        jobId: data.jobId,
-        timerProp: '_kontinuitaetPollTimer',
-        progressProp: 'kontinuitaetProgress',
-        onProgress: (job) => {
-          this.kontinuitaetStatus = runningJobStatus(
-            root.t, job.statusText, job.tokensIn, job.tokensOut,
-            Alpine.store('config').claudeMaxTokens, job.progress, job.tokensPerSec, job.statusParams);
-        },
-        onDone: async (job) => {
-          clearRunState();
-          // Teil-Degradierungen (job.warn.*) des Laufs — gleiche Form wie
-          // komplett-analyse (`result.warnings: [{ key, params? }]`).
-          this.kontinuitaetWarnings = Array.isArray(job?.result?.warnings) ? job.result.warnings : [];
-          await this._loadKontinuitaetHistory();
-        },
-        onError: async (job) => {
-          // Abbruch ist kein Fehlschlag: neutrale Statuszeile statt Fehlertext.
-          if (isCancelledJob(job)) { clearRunState(); this.kontinuitaetStatus = escHtml(this._kontinuitaetJobErrorText(job)); return; }
-          showError(this._kontinuitaetJobErrorText(job));
-        },
-        onNotFound: () => { clearRunState(); },
-      });
+      this._kontinuitaetPoll(data.jobId);
     } catch (e) {
       if (!isSelectedBook(bookId)) return;
       // 401 behandelt der globale fetch-Wrapper (Session-Banner).
@@ -100,6 +70,58 @@ export const kontinuitaetMethods = {
       showError(this._kontinuitaetStartErrorText(e.body));
       if (!e.body) console.error('[_kontinuitaetStartJob]', e);
     }
+  },
+
+  _kontinuitaetClearRun() {
+    this.kontinuitaetLoading = false;
+    this.kontinuitaetRunKind = '';
+    this.kontinuitaetProgress = 0;
+    this.kontinuitaetStatus = '';
+  },
+
+  _kontinuitaetRunError(text) {
+    this._kontinuitaetClearRun();
+    this.kontinuitaetStatus = `<span class="error-msg">${escHtml(text)}</span>`;
+  },
+
+  /** Laufenden Job übernehmen (cards/card-job-runs.js): Neuladen, zurück zum Buch, anderer Tab. */
+  _kontinuitaetAttach(kind, job) {
+    this.kontinuitaetLoading = true;
+    this.kontinuitaetRunKind = kind;
+    this.kontinuitaetProgress = job.progress || 1;
+    this.kontinuitaetWarnings = [];
+    this.kontinuitaetStatus = runningJobStatus(window.__app.t, job.statusText || 'common.analysisRunning',
+      0, 0, 0, job.progress, 0, job.statusParams);
+    this._kontinuitaetPoll(job.id);
+  },
+
+  _kontinuitaetPoll(jobId) {
+    const root = window.__app;
+    const clearRunState = () => this._kontinuitaetClearRun();
+    const showError = (text) => this._kontinuitaetRunError(text);
+    startPoll(this, {
+      jobId,
+      timerProp: '_kontinuitaetPollTimer',
+      progressProp: 'kontinuitaetProgress',
+      onProgress: (job) => {
+        this.kontinuitaetStatus = runningJobStatus(
+          root.t, job.statusText, job.tokensIn, job.tokensOut,
+          Alpine.store('config').claudeMaxTokens, job.progress, job.tokensPerSec, job.statusParams);
+      },
+      onDone: async (job) => {
+        clearRunState();
+        // Teil-Degradierungen (job.warn.*) des Laufs — gleiche Form wie
+        // komplett-analyse (`result.warnings: [{ key, params? }]`).
+        this.kontinuitaetWarnings = Array.isArray(job?.result?.warnings) ? job.result.warnings : [];
+        await this._loadKontinuitaetHistory();
+      },
+      onError: async (job) => {
+        // Abbruch ist kein Fehlschlag: neutrale Statuszeile statt Fehlertext.
+        if (isCancelledJob(job)) { clearRunState(); this.kontinuitaetStatus = escHtml(this._kontinuitaetJobErrorText(job)); return; }
+        showError(this._kontinuitaetJobErrorText(job));
+      },
+      onNotFound: () => { clearRunState(); },
+    });
   },
 
   // Fehlertext einer abgelehnten Start-Antwort: karteneigener Hinweis, sonst die

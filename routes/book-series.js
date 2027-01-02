@@ -15,6 +15,7 @@ const series = require('../db/book-series');
 const { listCarryoverCandidates, copyFromPrequel } = require('../db/series-carryover');
 const searchIndex = require('../lib/search');
 const logger = require('../logger');
+const { toIntId } = require('../lib/validate');
 
 const router = express.Router();
 router.param('book_id', aclParamGuard('viewer'));
@@ -60,7 +61,7 @@ router.post('/:book_id', jsonBody, (req, res) => {
 
 // Bestehender Reihe als letzter Band beitreten. Body: { series_id }
 router.post('/:book_id/join', jsonBody, (req, res) => {
-  const seriesId = parseInt(req.body?.series_id, 10);
+  const seriesId = toIntId(req.body?.series_id);
   if (!seriesId) return res.status(400).json({ error_code: 'INVALID_ID' });
   if (!guardBook(req, res, req.bookId, 'owner')) return;
   if (!_guardAllMembers(req, res, seriesId)) return;

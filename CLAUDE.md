@@ -42,12 +42,15 @@ Diese Regeln setzt ein Hook ([.claude/settings.json](.claude/settings.json), [sc
 | Regel | Durchsetzung | Volltext |
 |---|---|---|
 | Kein Roh-SQL-Write auf `pages`/`chapters`/`books` ausserhalb der Facade | `style-guard.js` warnt | oben, „Immer gültig" |
+| Regeln des Ordners kennen, auch wenn nur per Bash gearbeitet wird | `folder-rules.js` (liefert die `CLAUDE.md` nach) | [docs/testing.md](docs/testing.md#claude-code-hooks) |
 | Geschriebene Datei ist syntaktisch gültig (JS, JSON) — auch per Bash (`sed`, Python, Heredoc) geschrieben | `post-edit-checks.js` (führt alle Datei-Prüfungen dieser Tabelle aus) | [docs/testing.md](docs/testing.md#claude-code-hooks) |
 | Fehlender Import/Export, vergessenes `await`, doppelte Methode, Zuweisung an `const` | `stop-run-unit-tests.js` (Turn-Ende) + CI | [docs/testing.md](docs/testing.md#import-gate-und-test-inventar) |
 | Jeder String in `de.json` **und** `en.json` | `i18n-check.js` | oben, „Immer gültig" |
 | Gleiche Aktion, gleiches Wort: Verben und Objekte der UI nur aus dem Verzeichnis (Anlegen/Erstellen/Hinzufügen, Löschen/Entfernen, Schauplatz, Fundstück, Besitzer …) | `i18n-check.js` + [ui-wortschatz.test.mjs](tests/unit/ui-wortschatz.test.mjs) | [docs/ui-wortschatz.md](docs/ui-wortschatz.md) |
 | Zähl-Texte nur über `tn()`/`pluralKey` (`<key>` + `<key>One`), Anzeige-Texte sortiert nur `compareText` | [i18n-plural.test.mjs](tests/unit/i18n-plural.test.mjs) + [compare-text-single-place.test.mjs](tests/unit/compare-text-single-place.test.mjs) | [docs/i18n.md](docs/i18n.md#zähl-texte) |
 | Tastenkürzel im Text nur als `{kbd:mod+Z}`, im Overlay nur `kbdKey()` (Mac ⌘/⌥, sonst Strg/Alt) | [kbd-format.test.mjs](tests/unit/kbd-format.test.mjs) + [hotkey-tips.test.mjs](tests/unit/hotkey-tips.test.mjs) | [docs/i18n.md](docs/i18n.md#tastenkürzel-im-text) |
+| Zeichen-Deckel für `CLAUDE.md` und Docs, je Datei **und für alle zusammen** | [doc-size.test.mjs](tests/unit/doc-size.test.mjs) | unten, „Doku-Stil der Kontextdateien" |
+| Neue Testdatei oder neues Doc nur mit Grund | `drift-reminders.js` | unten, „Tests" und „Doku-Stil der Kontextdateien" |
 | LOC-Caps je Kategorie | `loc-limits-check.js` + [tests/unit/loc-limits.test.mjs](tests/unit/loc-limits.test.mjs) | oben, „Immer gültig" |
 | Neue `/metrics`-Kennzahl ⇒ Home-Assistant-Configs im selben Commit | `drift-reminders.js` | [docs/homeassistant/README.md](docs/homeassistant/README.md) |
 | OTA-Editor-Bundle geändert ⇒ `npm run check:clients` (Breaking Changes macOS + Android) | `drift-reminders.js` | [docs/focus-editor-acceptance.md](docs/focus-editor-acceptance.md#native-clients) |
@@ -70,7 +73,7 @@ Ein Hook warnt, er lehrt nicht: **die Alternative steht im Volltext**, und wer e
 
 ## Wo die Regeln liegen
 
-Verschachtelte Kontextdateien laden mit dem Verzeichnis, in dem gearbeitet wird.
+Verschachtelte Kontextdateien laden mit dem Verzeichnis, in dem gearbeitet wird. Bei Bash-Zugriffen liefert sie ein Hook nach (`[Ordner-Regeln]`); steht dort «nur Übersicht», vor einer Änderung die Datei ganz lesen.
 
 | Datei | Inhalt |
 |---|---|
@@ -89,9 +92,11 @@ Verschachtelte Kontextdateien laden mit dem Verzeichnis, in dem gearbeitet wird.
 
 ## Doku-Index
 
-Lies das Doc, **bevor** du im jeweiligen Bereich etwas änderst — nicht danach.
+Lies das Doc, **bevor** du im jeweiligen Bereich etwas änderst — nicht danach. Grosse Docs sind Verzeichnisse mit gleichnamigem Unterordner (z.B. `docs/komplett/`, `docs/lektorat/`, `docs/chats/`; UI-Muster: [DESIGN.md](DESIGN.md) → `docs/design/`): nur die Themendatei öffnen, um die es geht.
 
-**Querschnitt:** [stabilisiert.md](docs/stabilisiert.md) stabilisierte Module · [auth.md](docs/auth.md) Anmeldeverfahren (Registry, lokale Passwörter) · [architektur.md](docs/architektur.md) Routen-Inventar + Modul-Cluster + bewusster Eigenbau · [erd.md](docs/erd.md) Schema-ERD, Pflicht vor neuen Tabellen · [jobs.md](docs/jobs.md) Queue-Lifecycle · [ai-providers.md](docs/ai-providers.md) `callAI`-Vertrag, Budgets, Caching · [i18n.md](docs/i18n.md) Key-Konvention, `__i18n:`-Marker · [ui-wortschatz.md](docs/ui-wortschatz.md) Verben + Objekte der UI · [testing.md](docs/testing.md) welche Suite wann · [review-bruchstellen.md](docs/review-bruchstellen.md) Checkliste für Reviews · [caching.md](docs/caching.md) Service-Worker: Shell- + Content-Cache · [usage-events.md](docs/usage-events.md) Nutzungs-Events · [state-modell.md](docs/state-modell.md) Alpine-State-Architektur (verbindlich) · [live-sync.md](docs/live-sync.md) Live-Abgleich Tabs/Geräte/User · [semantic-learning.md](docs/semantic-learning.md) Active Learning aus Treffer-Feedback
+**Querschnitt:** [stabilisiert.md](docs/stabilisiert.md) stabilisierte Module · [auth.md](docs/auth.md) Anmeldeverfahren (Registry, lokale Passwörter) · [architektur.md](docs/architektur.md) Routen-Inventar + Modul-Cluster + bewusster Eigenbau · [erd.md](docs/erd.md) Schema-ERD, Pflicht vor neuen Tabellen · [jobs.md](docs/jobs.md) Queue-Lifecycle · [ai-providers.md](docs/ai-providers.md) `callAI`-Vertrag, Budgets, Caching · [i18n.md](docs/i18n.md) Key-Konvention, `__i18n:`-Marker · [ui-wortschatz.md](docs/ui-wortschatz.md) Verben + Objekte der UI · [testing.md](docs/testing.md) welche Suite wann · [review-bruchstellen.md](docs/review-bruchstellen.md) Checkliste für Reviews · [caching.md](docs/caching.md) Service-Worker: Shell- + Content-Cache · [usage-events.md](docs/usage-events.md) Nutzungs-Events · [state-modell.md](docs/state-modell.md) Alpine-State-Architektur (verbindlich) · [karten.md](docs/karten.md) Karten-Mechanik: Memo, Reiter-URLs, Scroll, Palette · [live-sync.md](docs/live-sync.md) Live-Abgleich Tabs/Geräte/User · [semantic-learning.md](docs/semantic-learning.md) Active Learning aus Treffer-Feedback
+
+**Volltext zu den Kurzregeln der Ordner:** [lib-regeln.md](docs/lib-regeln.md) · [db-regeln.md](docs/db-regeln.md) · [prompts.md](docs/prompts.md) · [pdf-render.md](docs/pdf-render.md) · [editor-bloecke.md](docs/editor-bloecke.md) · [css-regeln.md](docs/design/css-regeln.md) · [bedien-mechanik.md](docs/design/bedien-mechanik.md)
 
 **Editoren:** [notebook-editor.md](docs/notebook-editor.md) · [focus-editor.md](docs/focus-editor.md) + [Klickliste](docs/focus-editor-acceptance.md) · [book-editor.md](docs/book-editor.md)
 
@@ -137,6 +142,12 @@ Jede `CLAUDE.md` beschreibt **ausschliesslich den aktuellen Stand**. Keine Histo
 
 Zusätzlich: **eine Regel steht an genau einem Ort.** Wandert sie in eine verschachtelte `CLAUDE.md` oder ein Doc, bleibt hier höchstens die Auslöser-Zeile — keine Zusammenfassung daneben, die driften kann.
 
+**Der Code ist die Doku.** In ein Doc gehört nur, was der Code nicht zeigen kann: Abläufe über mehrere Module, Entscheide mit Grund, Verträge nach aussen, Betrieb. Keine Nacherzählung von Funktionen, Feldern oder UI-Verhalten, keine Datei- oder Testlisten (`ls`, `grep` zeigen sie aktuell). Zuerst sprechende Namen, dann ein Kommentar an der Stelle, erst dann ein Doc. Die meisten Änderungen brauchen **keine** neue Doku: nur korrigieren, was falsch geworden ist. Ein neues Doc nur auf Wunsch des Users.
+
+**In der `CLAUDE.md` nur die Kurzregel:** was zu tun ist, Bezeichner mit Link, Gate. Details in das verlinkte Doc, sofern sie nach obiger Regel überhaupt eines verdienen.
+
+**Code-Kommentare: dieselbe Regel.** Nur der aktuelle Stand und das Warum, das der Code nicht zeigt; keine Vorgeschichte. Bestehende beim Anfassen der Stelle kürzen, nicht als eigene Aktion.
+
 ### Tests
 
 `npm test` = Import-Gate → Unit → Integration → E2E → Smoke; einzeln `npm run test:imports` / `test:unit` / `test:integration` / `test:e2e` / `test:smoke`. Welche Suite wann, Import-Gate, Mock-AI, Fallen: [docs/testing.md](docs/testing.md).
@@ -145,9 +156,10 @@ Zusätzlich: **eine Regel steht an genau einem Ort.** Wandert sie in eine versch
 - **Nebeneinander testen geht ohne Absprache:** die npm-Testbefehle laufen auf einer Kopie des Arbeitsbaums und wählen Ports und DB selbst; `SMOKE_SHARD`/`E2E_PORT` nicht von Hand setzen, kein direktes `npx playwright test` (liest den lebenden Baum). Das Turn-Ende blockt nur eigenes Rot: [docs/testing.md](docs/testing.md#mehrere-sitzungen-ein-checkout).
 - **Nach Modul-Splits `npm run test:imports`** — ein vergessener Import ist syntaktisch gültig und wirft erst beim Aufruf.
 - **Fehler beheben: erst zeigen, dann ändern.** Ursache an Datei:Zeile mit konkretem Input belegen, einen Test schreiben, der **rot** ist, dann der Fix; danach nach demselben Muster an anderen Stellen suchen und sie nennen. Ein Prod-Fehler beginnt mit `npm run glitchtip` und dem Prod-Log, nicht mit einer Vermutung. **Why:** ein Fix ohne roten Test behebt oft nur das Symptom, und Geschwisterstellen bleiben kaputt.
-- **Bestehende Testdatei zuerst.** Ein Fix oder Ausbau erweitert die Datei, die das Verhalten schon prüft, am liebsten um einen Fall in einem vorhandenen Test; eine neue Datei nur für ein neues Thema, ein neuer Browser-Test nur, wenn ein Unit-Test den Fehler nicht zeigen kann (Grund im Abschluss nennen). Der Test einer einmaligen Daten-Migration fällt weg, sobald sie auf Prod gelaufen ist. **Why:** die Suite wächst sonst schneller als die App, und jede Datei kostet Laufzeit und Pflege.
+- **Wenige, kluge Tests.** Ein Test muss einen Fehler fangen, der wirklich passieren kann und sonst unbemerkt bliebe; ein Verhalten wird auf **einer** Schicht geprüft, der billigsten, die den Fehler zeigt. Varianten stehen als Tabelle in einem Test. Kein Test für Triviales (Durchreichen, Konstanten, Texte, CSS-Werte), für Interna oder für das, was Import-Gate oder ein bestehender Test schon fängt. Ein Gate, das Quelltext durchsucht, nur, wenn die Regel schon gebrochen wurde und der Bruch still wäre; **ausgenommen Gates für Regeln aus DESIGN.md: die sind erwünscht und werden nie gelöscht, höchstens verbessert.** **Why:** mehr Tests als Code bremsen jede Änderung, ohne mehr zu finden.
+- **Bestehende Testdatei zuerst.** Ein Fix oder Ausbau erweitert die Datei, die das Verhalten schon prüft, am liebsten einen vorhandenen Test; eine neue Datei nur für ein neues Thema, ein neuer Browser-Test nur, wenn ein Unit-Test den Fehler nicht zeigen kann (beides im Abschluss begründen). Macht ein neuer Test einen alten überflüssig, fällt der alte weg; ebenso der Test einer einmaligen Daten-Migration, sobald sie auf Prod gelaufen ist.
 - **Reine Logik als Unit-Test, App-Spec nur fürs Zusammenspiel** (Karte + Server + Alpine, Geometrie, Fokus): was sich ohne Browser prüfen lässt, gehört nicht nach `tests/e2e-app/`. **Why:** die App-Specs bestimmen, wie lange CI und Release dauern.
-- **Neue Karte ⇒ `npm run test:smoke`** — öffnet jede Karte aus `EXCLUSIVE_CARDS` in der echten App.
+- **Neue Karte ⇒ `npm run test:spec -- smoke`** — öffnet jede Karte aus `EXCLUSIVE_CARDS` in der echten App. `npm run test:smoke` fährt die **ganze** App-Suite und blockiert den Gast lange: nur vor einem Release oder auf Auftrag.
 - **Bei grösseren UI-Änderungen** (Editor, Fokus-Modus, Scroll-/Selection-Verhalten, Lektorat-Flow) vor dem Commit `npm test`. Schlägt etwas fehl, Ursache klären statt Tests anpassen.
 - **Invariante an CSS-Höhenkette, Overlay-Geometrie oder echtem Template-Baum** ⇒ Test nach `tests/e2e-app/`, nicht ins Fixture-Harness; neue Geometrie-Tests einmal mutationsprüfen.
 

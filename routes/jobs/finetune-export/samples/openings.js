@@ -1,6 +1,6 @@
 'use strict';
 
-// Anfänge und Szenen als Schreibaufgabe (Familie writing, docs/finetuning.md#prosa):
+// Anfänge und Szenen als Schreibaufgabe (Familie writing, docs/finetuning/export-vorgaben.md#prosa-anfänge-und-szenen):
 //   - `chapterOpening`: echter Abschnitts- oder Szenenanfang des Buchs als Ziel
 //     für «Schreibe den Anfang eines Abschnitts, in dem Hans und Stefan
 //     aufeinandertreffen» bzw. «Beginne einen Abschnitt über Stefan im Jahr

@@ -15,6 +15,7 @@ import { saveStyleMarkPrefs } from './style-marks-prefs.js';
 import { isHiddenInSection, setHiddenInSection } from '../../writing-aids.js';
 import { tFetchError } from '../../i18n.js';
 import { openBookSettingsTab } from '../../book/book-settings/open-tab.js';
+import { mayStartEdit } from './edit-gate.js';
 import { conflictChoice } from '../shared/conflict-resolution.js';
 
 const card = () => window.__notebookCard;
@@ -22,6 +23,7 @@ const card = () => window.__notebookCard;
 export const notebookTrampoline = {
   // Public — Templates & cross-card-Aufrufer
   startEdit() { card()?.startEdit(); },
+  canStartEdit() { return mayStartEdit(this); },
   cancelEdit() { return card()?.cancelEdit(); },
   saveEdit() { return card()?.saveEdit(); },
   // `reason` (autosave, retry, lektorat …) geht ins PAGE_SAVE-/PAGE_CONFLICT-Log.

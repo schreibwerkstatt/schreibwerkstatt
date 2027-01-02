@@ -10,6 +10,7 @@ const appUsers = require('../db/app-users');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
 const { clientIp } = require('../lib/client-ip.js');
+const { toIntId } = require('../lib/validate');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -73,7 +74,7 @@ router.post('/', express.json(), (req, res) => {
 
 router.post('/:id/revoke', (req, res) => {
   const email = sessionEmail(req);
-  const id = parseInt(req.params.id, 10);
+  const id = toIntId(req.params.id);
   if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
   const ok = apiTokens.revokeApiToken(id, email);
   if (!ok) return res.status(404).json({ error_code: 'NOT_FOUND_OR_ALREADY_REVOKED' });
@@ -83,7 +84,7 @@ router.post('/:id/revoke', (req, res) => {
 
 router.delete('/:id', (req, res) => {
   const email = sessionEmail(req);
-  const id = parseInt(req.params.id, 10);
+  const id = toIntId(req.params.id);
   if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
   const ok = apiTokens.deleteApiToken(id, email);
   if (!ok) return res.status(404).json({ error_code: 'NOT_FOUND' });

@@ -1,7 +1,7 @@
 // Alpine.data('rechercheCard') — Sub-Komponente der Recherche-/Wissensboard-Karte.
 // Buchweit geteiltes Archiv (alle Editoren sehen dieselben Schnipsel). Eigener
 // fachlicher State + Lifecycle; Root-Zugriffe via window.__app / $app.
-import { setBoardChat } from '../chat/board-chat.js';
+import { changeAsides } from '../app/aside-change.js';
 import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { attachFullscreenSync } from '../fullscreen.js';
@@ -253,14 +253,14 @@ export function registerRechercheCard() {
           Object.assign(this, rechercheInterviewState());
           this.resetRecherche();
           this.resetResearchChat();
-          setBoardChat('recherche', false);
+          changeAsides(window.__app, { type: 'chat', board: 'recherche', open: false });
           if (root.showRechercheCard && Alpine.store('nav').selectedBookId) {
             this._filterVia = 'book';
             return this.loadRecherche().then((res) => res !== LOAD_FAILED);
           }
         },
         onViewReset: () => {
-          this.resetRecherche(); this.resetResearchChat(); setBoardChat('recherche', false);
+          this.resetRecherche(); this.resetResearchChat(); changeAsides(window.__app, { type: 'chat', board: 'recherche', open: false });
           Object.assign(this, rechercheInterviewState());
         },
         onHide: () => this._rechercheHidden(),

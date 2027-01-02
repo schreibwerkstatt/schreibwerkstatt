@@ -4,7 +4,7 @@ const { hashSplit } = require('./names');
 const { outerQuotes } = require('../../../../lib/dialog-quotes');
 const { words, makeVocab, forEachShingle, hashWindow } = require('./shingles');
 
-// Train/Val-Split nach Einheiten (docs/finetuning.md#trainval-split):
+// Train/Val-Split nach Einheiten (docs/finetuning/qualitaet.md#qualität-des-sets):
 //   - Buchtext: Einheit ist der Abschnitt. Welche Abschnitte ein Sample
 //     berührt, steht nicht im Sampler, sondern wird am Text erkannt (8-Wort-
 //     Folgen aus Prompt und Antwort gegen den Abschnittstext; kurze Zitate per

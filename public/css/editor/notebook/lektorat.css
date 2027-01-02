@@ -89,7 +89,7 @@
 .lektorat-mark {
   position: relative;
   background: var(--color-mark-bg);
-  border-bottom: 2px solid var(--color-mark-border);
+  border-bottom: var(--border-thick) solid var(--color-mark-border);
   border-radius: var(--radius-none);
   cursor: pointer;
   transition: background var(--duration-medium);
@@ -165,7 +165,7 @@
 .chat-mark {
   position: relative;
   background: var(--color-mark-del-bg);
-  border-bottom: 2px solid var(--color-mark-del-border);
+  border-bottom: var(--border-thick) solid var(--color-mark-del-border);
   border-radius: var(--radius-none);
   text-decoration: line-through;
   text-decoration-color: var(--color-mark-del-strike);

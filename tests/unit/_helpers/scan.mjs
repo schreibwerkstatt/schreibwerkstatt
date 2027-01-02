@@ -76,6 +76,31 @@ export function innerOf(src, start, tag) {
   return src.slice(from < 0 ? start : from);
 }
 
+const VOID = new Set(['area', 'br', 'col', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr']);
+/**
+ * Elemente eines Partials mit Elternteil: `{ tag, attrs, cls, parent, line }`.
+ * Kommentare vorher ausblenden; `@include` wird nicht aufgeloest.
+ */
+export function htmlElements(src) {
+  const out = [];
+  const stack = [];
+  for (const m of src.matchAll(/<(\/?)([a-z][\w-]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/g)) {
+    const [, close, tag, attrs] = m;
+    if (close) {
+      const at = stack.findLastIndex((e) => e.tag === tag);
+      if (at >= 0) stack.length = at;
+      continue;
+    }
+    const el = {
+      tag, attrs, parent: stack.at(-1) || null, line: lineOf(src, m.index),
+      cls: (attrs.match(/(?:^|\s)class="([^"]*)"/)?.[1] || '').split(/\s+/).filter(Boolean),
+    };
+    out.push(el);
+    if (!VOID.has(tag) && !attrs.endsWith('/')) stack.push(el);
+  }
+  return out;
+}
+
 /** Oeffnen-Knopf einer Verlaufszeile (DESIGN.md «History-Item-List»). */
 export const HISTORY_OPEN_BTN_RE = /<button\b(?:[^>"']|"[^"]*"|'[^']*')*\sclass="[^"]*\bhistory-item-open\b/g;
 

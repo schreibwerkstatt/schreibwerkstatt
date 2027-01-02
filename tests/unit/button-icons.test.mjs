@@ -210,3 +210,45 @@ test('Zeilen-Aktionen: «Löschen/Entfernen/Bearbeiten» allein ist ein Icon-But
   assert.deepEqual(offenders, [], `Icon-Button statt Text (DESIGN.md → Action-Icon-Library):\n${offenders.join('\n')}`);
   assert.deepEqual(Object.keys(PLAIN_WORD_ALLOW).filter((k) => !used.has(k)), [], 'Eintrag in PLAIN_WORD_ALLOW ohne Fundstelle');
 });
+
+// Gleiche Aktion, gleiches Icon (docs/design/aktionen.md «Icon-Map»). Geprueft wird
+// ueber die Beschriftung: Wortlaut → Icon, und Icons mit nur einer Bedeutung.
+const WORD_ICON = [
+  [/^Löschen$/, 'trash'], [/^(Bearbeiten|Umbenennen)$/, 'pencil'], [/^(Schliessen|Verwerfen)$/, 'x'],
+  [/^Kopieren$/, 'copy'], [/^(Exportieren|Herunterladen)( …)?$/, 'download'], [/^Importieren( …)?$/, 'upload'],
+  [/^Zusammenführen( mit …)?$/, 'git-merge'], [/^Rückgängig\b/, 'undo'], [/^Wiederholen\b/, 'redo'],
+  [/^Wiederherstellen$/, 'rotate-ccw'], [/^(Archivieren|Aus dem Archiv holen)$/, 'archive'],
+  [/^Als Idee festhalten$/, 'lightbulb'], [/^(Aktualisieren|Neu laden|Erneut versuchen)$/, 'rotate-cw'],
+];
+const ICON_ONLY_FOR = {
+  undo: /rückgängig/i, redo: /wiederhol|wieder/i, archive: /archiv/i, lightbulb: /idee/i, highlighter: /stil/i,
+  'folder-plus': /kapitel/i, 'messages-square': /kommentar/i,
+};
+const ICON_ALLOW = {
+  'partials/recherche-bulk-bar.html|recherche.bulk.unarchive': 'steht direkt neben «Archivieren», gleiches Icon waere nicht zu unterscheiden',
+};
+
+test('Icon-Map: gleiche Aktion, gleiches Icon', () => {
+  const offenders = [];
+  const used = new Set();
+  let seen = 0;
+  for (const [file, html] of sources()) {
+    for (const m of html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<button\b((?:"[^"]*"|[^>"])*)>([\s\S]*?)<\/button>/g)) {
+      const icons = [...m[2].matchAll(/icons\.svg#([\w-]+)/g)].map((x) => x[1]);
+      const words = [...new Set([...(m[1] + m[2]).matchAll(/\bt\('([\w.]+)'/g)].map((x) => x[1]))].filter((k) => DE[k]);
+      if (icons.length !== 1 || !words.length) continue;   // Icon wechselt mit dem Zustand → nicht entscheidbar
+      seen++;
+      const [icon] = icons;
+      const want = words.flatMap((k) => WORD_ICON.filter(([re]) => re.test(DE[k])).map(([, i]) => i));
+      const wrongWord = want.length && !want.includes(icon);
+      const wrongIcon = ICON_ONLY_FOR[icon] && !words.some((k) => ICON_ONLY_FOR[icon].test(DE[k]));
+      if (!wrongWord && !wrongIcon) continue;
+      const id = `${file}|${words[0]}`;
+      if (ICON_ALLOW[id]) used.add(id);
+      else offenders.push(`${id} («${DE[words[0]]}») traegt ${icon}${want.length ? `, erwartet ${want[0]}` : ''}`);
+    }
+  }
+  assert.ok(seen > 200, `nur ${seen} Knoepfe erkannt`);
+  assert.deepEqual(offenders, [], 'Icon aus der Icon-Map nehmen (docs/design/aktionen.md)');
+  assert.deepEqual(Object.keys(ICON_ALLOW).filter((k) => !used.has(k)), [], 'Eintrag in ICON_ALLOW ohne Fundstelle');
+});

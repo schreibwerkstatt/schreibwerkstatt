@@ -150,20 +150,3 @@ Im DOCX holt [docx-directory.js](../lib/export-builders/docx-directory.js) die S
 11. Tabellen aus der Zwischenablage laufen durch `tableModel` → `buildTableHtml` (Notebook) bzw. werden Zeilen-Absätze (Bucheditor, Fokusmodus); nie unbehandelt durch den Tag-Filter.
 12. Die vier bewussten Selektor-Kopien (`stripTableBlocks` ×2, `TTS_SKIP_BLOCK_SEL`, `TABLE_SKIP_SEL` im LanguageTool-Mapping) dürfen existieren, aber nicht driften — gegated durch [tests/unit/table-drift.test.mjs](../tests/unit/table-drift.test.mjs).
 
----
-
-## 7 · Tests
-
-[table-html](../tests/unit/table-html.test.mjs) (Markup-Vertrag, Round-Trip, verlustbehaftete Fälle) ·
-[table-drift](../tests/unit/table-drift.test.mjs) (die vier bewussten Selektor-Kopien + die Schicht-Entscheidungen) ·
-[pdf-table](../tests/unit/pdf-table.test.mjs) (Spaltenbreiten, Seitenumbruch, Endlosschleifen-Schutz — **mutationsgeprüft**) ·
-[anchor-directory](../tests/unit/anchor-directory.test.mjs) (Verzeichnis) ·
-[pdf-html-walker](../tests/unit/pdf-html-walker.test.mjs) (Block-Erzeugung, colspan) ·
-[export-builders/builders](../tests/unit/export-builders/builders.test.mjs) (alle Ausgabewege gegen dieselbe Zusage) ·
-[wp-html](../tests/unit/wp-html.test.mjs) (WordPress-Round-Trip, **mutationsgeprüft**) ·
-[xref-number](../tests/unit/xref-number.test.mjs) + [xref-index](../tests/unit/xref-index.test.js) (getrennte Zähler, Typ-Guard) ·
-[paste-sanitize](../tests/unit/paste-sanitize.test.mjs) (Tabellen im Clipboard, beide Modi) ·
-[table-grid-tsv](../tests/unit/table-grid-tsv.test.mjs) (Einfügen aus Tabellenkalkulation) ·
-[table-history](../tests/unit/table-history.test.mjs) (Rückgängig im Dialog) ·
-[table-grid-cells](../tests/unit/table-grid-cells.test.mjs) (Tippen + Zurücknehmen behält die Auszeichnung, Hinweis bei gekürztem Einfügen) ·
-App-E2E [notebook-table](../tests/e2e-app/notebook-table.spec.js) (Gitter-Dialog gegen die echte App — die verschachtelten `x-for` fängt keine andere Schicht; Ausrichtung in der Leseansicht, Speichern ohne Änderung und Paste **mutationsgeprüft**; Paste-Fälle nur Chromium, Gecko trägt kein synthetisches `DataTransfer`).

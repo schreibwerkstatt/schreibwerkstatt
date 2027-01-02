@@ -24,10 +24,11 @@ export const scanMethods = {
     if (!bookId || this.indexing) return;
     this.indexing = true;
     this.errorMessage = '';
-    await this._followEmbedIndex(bookId, 0);
+    await this._followEmbedIndex(bookId, 0, this.motifs.length > 0);
   },
 
-  async _followEmbedIndex(bookId, round) {
+  // `scan`: beim Start festgehalten — die Startseite leert die Motivliste, der Lauf geht weiter.
+  async _followEmbedIndex(bookId, round, scan) {
     const fail = () => { this.indexing = false; this.errorMessage = window.__app.t('motiv.error.index'); };
     let r;
     try {
@@ -44,11 +45,11 @@ export const scanMethods = {
       jobId: r.jobId,
       onDone: async () => {
         // Deckel gegen Dauerschleife bei laufend neu vorgemerkten Folgeläufen.
-        if (r.rerunQueued && round < 3) { await this._followEmbedIndex(bookId, round + 1); return; }
+        if (r.rerunQueued && round < 3) { await this._followEmbedIndex(bookId, round + 1, scan); return; }
         this.indexing = false;
         this.embedIndexStale = false;
         // Der Scan gehört zum indizierten Buch — nicht zu einem inzwischen gewählten.
-        if (isSelectedBook(bookId) && this.motifs.length) await this.runScan();
+        if (isSelectedBook(bookId) && scan) await this._startScan({});
       },
       onNotFound: () => { this.indexing = false; },
       onError: fail,
@@ -72,8 +73,10 @@ export const scanMethods = {
     });
   },
 
-  _startScan(extra, { onDone: afterDone = null } = {}) {
-    return this._runMotivJob({
+  _startScan(extra, opts) { return this._runMotivJob(this._scanSpec(extra, opts)); },
+
+  _scanSpec(extra = {}, { onDone: afterDone = null } = {}) {
+    return {
       path: '/jobs/motif-scan', body: extra,
       busyProp: 'scanning', progressProp: 'scanProgress', statusProp: 'scanStatus',
       jobIdProp: 'motivScanJobId', timerProp: '_scanPollTimer', errorKey: 'motiv.error.scan',
@@ -83,6 +86,6 @@ export const scanMethods = {
         await this.loadBoard();
         if (this.selectedMotifId) this.selectMotif(this.selectedMotifId);
       },
-    });
+    };
   },
 };

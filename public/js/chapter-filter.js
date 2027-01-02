@@ -10,6 +10,7 @@
 // («Kapitel und Abschnitte per ID, nie per Name»).
 //
 // Framework-frei (kein Alpine, kein window), damit Unit-Tests es direkt laden.
+import { isChapterItem } from './book/tree/chapter-items.js';
 
 export const sameId = (a, b) => a != null && b != null && a !== '' && b !== '' && String(a) === String(b);
 
@@ -23,7 +24,7 @@ export function hasId(list, id) {
 // Elternkapitel davor («Teil II › Kapitel 1»). Ohne Eltern bleibt der Name
 // gleich — dann trennt die Buchreihenfolge die Einträge.
 export function buildKapitelLabels(tree) {
-  const chapters = (tree || []).filter(i => i.type === 'chapter' && !i.solo);
+  const chapters = (tree || []).filter(i => isChapterItem(i));
   const byId = new Map(chapters.map(c => [c.id, c]));
   const nameCount = new Map();
   for (const c of chapters) nameCount.set(c.name, (nameCount.get(c.name) || 0) + 1);
@@ -43,7 +44,7 @@ export function buildKapitelNumbers(tree) {
   const nums = new Map();
   const childCount = new Map(); // parent_id (oder 'root') → bisher vergebene Kinder
   for (const c of tree || []) {
-    if (c.type !== 'chapter' || c.solo) continue;
+    if (!isChapterItem(c)) continue;
     const parentNum = c.parent_id != null ? nums.get(c.parent_id) : null;
     const key = parentNum ? c.parent_id : 'root';
     const n = (childCount.get(key) || 0) + 1;

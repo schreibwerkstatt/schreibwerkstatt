@@ -1,6 +1,6 @@
 // Alpine.data('finetuneExportCard') — Sub-Komponente der Finetune-Export-Karte.
 //
-// Trainiert immer das Leser-Modell (docs/finetuning.md#leser-modell).
+// Trainiert immer das Leser-Modell (docs/finetuning/leser-modell.md#leser-modell).
 //
 // State: Trainingsprofil, Typ-Toggles, Längenfenster, Val-Split, Loading/Progress/Status,
 // Verlauf der gespeicherten Sets (je Stats, Zeitpunkt, Veraltet-Flag) + aufgeklapptes Set.

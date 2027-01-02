@@ -12,6 +12,7 @@
 const { db } = require('./connection');
 const { parseJsonCol } = require('../lib/json-col');
 const { appearanceCountSql } = require('./figures/appearance-count');
+const { nameKey } = require('../public/js/shared/fold-sharp-s.js');
 
 // Inkl. JOIN auf figures für source_figure_name — Frontend braucht den Namen
 // fürs „Aus: <name>"-Badge, ohne den figuren-Katalog separat laden zu müssen.
@@ -142,7 +143,7 @@ const _stmtLinkCandidates = db.prepare(`
 function listLinkCandidates(bookId, userEmail) {
   const linked = importedSourceNames(bookId, userEmail);
   return _stmtLinkCandidates.all(userEmail, parseInt(bookId), userEmail)
-    .filter(r => !linked.has(_normName(r.name)))
+    .filter(r => !linked.has(nameKey(r.name)))
     .map(({ sort_order, ...rest }) => rest);
 }
 
@@ -203,10 +204,8 @@ const _stmtImportedSourceNames = db.prepare(`
     JOIN figures f ON f.id = d.source_figure_id
    WHERE d.book_id = ? AND d.user_email = ?
 `);
-function _normName(s) { return String(s || '').trim().toLowerCase(); }
-
 function importedSourceNames(bookId, userEmail) {
-  return new Set(_stmtImportedSourceNames.all(parseInt(bookId), userEmail).map(r => _normName(r.name)));
+  return new Set(_stmtImportedSourceNames.all(parseInt(bookId), userEmail).map(r => nameKey(r.name)));
 }
 
 function listImportableFigures(bookId, userEmail) {
@@ -214,7 +213,7 @@ function listImportableFigures(bookId, userEmail) {
   const imported = importedSourceNames(bookId, userEmail);
   const byName = new Map();
   for (const r of rows) {
-    const key = _normName(r.name);
+    const key = nameKey(r.name);
     if (imported.has(key)) continue;
     const prev = byName.get(key);
     if (!prev || _figureRicher(r, prev)) byName.set(key, r);

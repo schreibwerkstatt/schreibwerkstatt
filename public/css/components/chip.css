@@ -81,7 +81,7 @@
   }
   .filter-chip:hover:not(:disabled) { color: var(--color-text); background: var(--color-hover); }
   /* Am Deckel einer Mehrfachauswahl gesperrt, nicht ignoriert. */
-  .filter-chip:disabled { opacity: var(--opacity-hint); cursor: not-allowed; }
+  .filter-chip:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; }
   .filter-chip:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); }
   /* Aktiv wie das gewaehlte Segment im .seg-toggle (seg-toggle.css). */
   .filter-chip--active,

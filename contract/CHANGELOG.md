@@ -84,7 +84,7 @@ Editor-Bundle, nur additiv:
 
 ## api 21 · editorApi 1
 
-Erfassen aus der Browser-Erweiterung (`POST /capture`), nur additiv. Betrifft macOS und Android nicht; der Endpunkt steht darum nicht in `openapi.json`, sein Vertrag in [docs/clients.md](../docs/clients.md#dritter-client-browser-erweiterung-chrome-capture-scope).
+Erfassen aus der Browser-Erweiterung (`POST /capture`), nur additiv. Betrifft macOS und Android nicht; der Endpunkt steht darum nicht in `openapi.json`, sein Vertrag in [docs/clients.md](../docs/clients/erweiterung.md#dritter-client-browser-erweiterung-chrome-capture-scope).
 
 - **`POST /capture` liest optional `urls: [{ url, label }]`**, weitere Verweise des Fundstücks zusätzlich zu `url` (PDF, Permalink). `url` steht zuerst, Schreibweisen derselben Adresse werden zusammengefasst, höchstens 20 insgesamt, Label bis 300 Zeichen. Ein unbrauchbarer Eintrag → `400 INVALID_URL` (`params.max`), kein Array → `400 INVALID_FIELD` (`params.field: "urls"`).
 - **`POST /capture` liest optional den Header `Idempotency-Key`** (8–100 Zeichen `[A-Za-z0-9_-]`) wie `POST /research`: derselbe Schlüssel desselben Kontos liefert 24 h lang die erste Antwort noch einmal, mit `Idempotent-Replayed: true`. Der Speicher überlebt keinen Server-Neustart.

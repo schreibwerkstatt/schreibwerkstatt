@@ -19,6 +19,7 @@ import { fetchJson } from '../utils.js';
 import { lsSet } from '../safe-storage.js';
 import { trackUsageEvent } from '../usage-event.js';
 import { matchHistoryCommand } from '../editor/shared/shortcuts.js';
+import { scrollMotion } from '../utils/glide.js';
 
 // Zoomstufe nach einem Suchtreffer: Strassenebene, fein genug zum Platzieren.
 const SEARCH_HIT_ZOOM = 16;
@@ -69,7 +70,7 @@ export const orteMapPlaceMethods = {
       this.cancelPlaceOrt();
     };
     document.addEventListener('keydown', this._placeEscHandler, true);
-    this._map.getContainer().scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    this._map.getContainer().scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
   },
 
   cancelPlaceOrt() {

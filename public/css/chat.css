@@ -186,7 +186,7 @@
 .chat-quote {
   margin: var(--space-6) 0;
   padding: var(--space-3) var(--space-md);
-  border-left: 2px solid var(--color-primary);
+  border-left: var(--border-thick) solid var(--color-primary);
   background: var(--color-hover);
   color: var(--color-tag-text);
   font-style: italic;
@@ -231,7 +231,7 @@
 /* Titelvarianten (Seiten-Chat) */
 .chat-titel-varianten {
   border: var(--border-thin) solid var(--color-border);
-  border-left: 2px solid var(--color-primary);
+  border-left: var(--border-thick) solid var(--color-primary);
   padding: var(--space-sm) var(--space-10);
   background: var(--color-surface);
   font-size: var(--font-size-sm);

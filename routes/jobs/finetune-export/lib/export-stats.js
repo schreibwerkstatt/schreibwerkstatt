@@ -174,7 +174,7 @@ function coreFactVariants(trainArr, coreFactsByFig, nameOf = (id) => id) {
   return { figures, min: all.length ? all[0] : null, median: med(all) };
 }
 
-// Kennzahlen der Deutungen und der Ich-Form (docs/finetuning.md#qualität-des-sets):
+// Kennzahlen der Deutungen und der Ich-Form (docs/finetuning/qualitaet.md#qualität-des-sets):
 // Anteil verschiedener Antworten bei `eventWhy` (Ziel ≥ 0.8), Zahl der
 // `sceneWhy`-Beispiele, Ich-Form-Fragen je Hauptfigur (Ziel ≥ 30) und die
 // Orte, die als nur erwähnt nicht als Schauplatz gelten (`placeSuspect`, je Ort

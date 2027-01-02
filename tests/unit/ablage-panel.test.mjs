@@ -71,7 +71,7 @@ test('ablageDock: zweiter Abschnitt einer offenen Leiste, im Notebook-Editor auc
   assert.equal(dock({ showEditorCard: true }, narrow), 'notebook', 'schmaler: allein reicht der Platz');
   assert.equal(dock({ showEditorCard: true, asideSlot: 'chat' }, narrow), 'top', 'schmaler: die Leiste steht unter dem Text');
   assert.equal(dock({ showBookOverviewCard: true }, narrow), 'top');
-  assert.equal(dock({ showKapitelReviewCard: true, asideSlot: 'ideen', ideenScope: 'chapter' }), 'kapitel');
+  assert.equal(dock({ showKapitelReviewCard: true, asideSlot: 'ideen-chapter' }), 'kapitel');
   assert.equal(dock({ showBookEditorCard: true }), 'top');
   assert.equal(dock({ showBookOverviewCard: true }), 'top');
   assert.equal(dock({ ablagePanelOpen: false }), null);
@@ -79,19 +79,19 @@ test('ablageDock: zweiter Abschnitt einer offenen Leiste, im Notebook-Editor auc
 });
 
 test('Schmales Fenster: neben der Ablage wird der Seitenbaum zur Schublade, ohne die gemerkte Wahl zu ändern', async () => {
-  const { appChromeMethods } = await import('../../public/js/app/app-chrome.js');
+  const { sidebarMethods } = await import('../../public/js/app/sidebar.js');
   const store = { shell: Object.assign(shell, { asidePairFits: false, ablageColumnFits: true, narrowLayout: false, sidebarHidden: false }) };
   let drawer = 0;
-  const r = { ...ablagePanelMethods, ...appChromeMethods, $store: store, hasSidebar: true, showEditorCard: true, ablagePanelOpen: true, toggleSidebarDrawer: () => { drawer++; } };
+  const r = { ...ablagePanelMethods, ...sidebarMethods, $store: store, hasSidebar: true, showEditorCard: true, ablagePanelOpen: true, toggleSidebarDrawer: () => { drawer++; } };
   try {
-    assert.equal(r.sidebarIsDrawer(), true);
+    assert.equal(r.sidebarAway(), true);
     r.toggleSidebar();
     assert.deepEqual([drawer, store.shell.sidebarHidden], [1, false], 'das Kürzel öffnet die Schublade');
     r.ablagePanelOpen = false;
-    assert.equal(r.sidebarIsDrawer(), false, 'Ablage zu: der Baum steht wieder');
+    assert.equal(r.sidebarAway(), false, 'Ablage zu: der Baum steht wieder');
     Object.assign(r, { ablagePanelOpen: true });
     shell.asidePairFits = true;
-    assert.equal(r.sidebarIsDrawer(), false, 'breit: Platz für beide');
+    assert.equal(r.sidebarAway(), false, 'breit: Platz für beide');
   } finally { Object.assign(shell, { asidePairFits: true, ablageColumnFits: true }); }
 });
 
@@ -166,9 +166,49 @@ test('Auf und zu: der Fokus geht beim Schliessen in den Text bzw. auf den Kopf-K
   delete globalThis.document;
 });
 
+test('Per Tastatur neben jeder Karte: zuerst in die offene Ablage, erst von dort schliessen', async () => {
+  const r = root({ showEditorCard: false, ablagePanelOpen: true });
+  globalThis.document = { fullscreenElement: null, activeElement: null, querySelector: () => null };
+  globalThis.requestAnimationFrame = () => {};
+  await r.toggleAblageAnywhere({ focus: true });
+  assert.ok(r.ablagePanelShown());
+  delete globalThis.document;
+  delete globalThis.requestAnimationFrame;
+});
+
+test('⌘/Strg+Shift+8 hinter einem Dialog legt nichts ab; eine Markierung im Dialog schon', async () => {
+  const { stashHotkeyMethods } = await import('../../public/js/ablage/stash-hotkey.js');
+  const press = (inDialog) => {
+    const active = { tagName: 'TEXTAREA', value: 'Satz', selectionStart: 0, selectionEnd: 4, closest: (sel) => (inDialog && sel === 'dialog[open]' ? {} : null) };
+    globalThis.document = { activeElement: active, querySelector: (sel) => (sel === 'dialog[open]' ? {} : null), getSelection: () => null };
+    const e = { ctrlKey: true, shiftKey: true, code: 'Digit8', repeat: true, preventDefault() { this.prevented = true; } };
+    stashHotkeyMethods.handleStashHotkey.call({ canEdit: () => true, toggleAblageAnywhere: () => assert.fail('öffnet nicht') }, e);
+    delete globalThis.document;
+    return !!e.prevented;
+  };
+  assert.deepEqual([press(false), press(true)], [false, true]);
+});
+
 test('Kartenwechsel, während das Panel noch lädt: es geht nicht nachträglich auf', async () => {
   const r = root({ _navSeq: 1 });
   r._ensurePartial = async () => { r._navSeq = 2; return true; };
   await r.toggleAblageAnywhere();
   assert.equal(r.ablagePanelOpen, false);
+});
+
+test('Schliessen gibt den Fokus nur nach Tastatur zurück, wie bei jeder Leiste', () => {
+  const close = (visible, ...args) => {
+    const calls = [];
+    const inPanel = { closest: () => ({}), matches: (sel) => sel === ':focus-visible' && visible };
+    globalThis.document = { activeElement: inPanel, querySelector: () => null };
+    const root = { ...ablagePanelMethods, showEditorCard: true, ablagePanelOpen: true, returnFromAside: () => calls.push('text') };
+    root.closeAblage(...args);
+    assert.equal(root.ablagePanelOpen, false);
+    delete globalThis.document;
+    return calls;
+  };
+  const esc = { type: 'keydown', preventDefault() {}, stopPropagation() {} };
+  assert.deepEqual(close(false), [], 'Klick auf ×: auf Touch ginge sonst die Bildschirmtastatur auf');
+  assert.deepEqual(close(true), ['text'], '× per Tastatur');
+  assert.deepEqual(close(false, esc), ['text'], 'Esc zählt immer als Tastatur, auch nach einem Klick in die Liste');
 });

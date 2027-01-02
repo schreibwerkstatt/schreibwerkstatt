@@ -10,6 +10,7 @@ const { heatmapSource } = require('../../db/lektorat-heatmap');
 const { buildFehlerHeatmapPaced } = require('../../lib/fehler-heatmap');
 const { createPacer } = require('../../lib/yield-loop');
 const snapshots = require('../../db/book-snapshots');
+const { parseJsonCol } = require('../../lib/json-col');
 
 function register(router) {
   // Fehler-Heatmap: aggregiert Fehler-Typen x Kapitel aus dem jeweils juengsten
@@ -26,10 +27,7 @@ function register(router) {
   router.get('/fehler-trend/:book_id', (req, res) => {
     const rows = snapshots.listLektoratTrend(req.bookId);
     const versions = rows.map((r) => {
-      let metrics = null;
-      if (r.lektorat_metrics) {
-        try { metrics = JSON.parse(r.lektorat_metrics); } catch { metrics = null; }
-      }
+      const metrics = parseJsonCol(r.lektorat_metrics);
       return {
         seq: r.seq,
         label: r.label || null,

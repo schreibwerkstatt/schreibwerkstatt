@@ -10,6 +10,7 @@ import { tFetchError } from '../i18n.js';
 import { featureByKey } from '../cards/feature-registry.js';
 import { usageTypeLabelKey } from '../job-type-labels.js';
 import { findingKind } from '../book/page-view.js';
+import { scrollMotion } from '../utils/glide.js';
 
 // Seitengroesse der Server-paginierten Listen (Jobs, Chat-Antworten).
 const PAGE_SIZE = 50;
@@ -257,7 +258,7 @@ export const adminUsageMethods = {
     const key = email || '';
     this.adminUsageBreakdownUser = this.adminUsageBreakdownUser === key ? null : key;
     if (this.adminUsageBreakdownUser !== null) {
-      this.$nextTick(() => this.$refs.breakdownDetail?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+      this.$nextTick(() => this.$refs.breakdownDetail?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() }));
     }
   },
 

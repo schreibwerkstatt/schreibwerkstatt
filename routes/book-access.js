@@ -18,6 +18,7 @@ const mailer = require('../lib/mailer');
 const { publicUrl } = require('../lib/public-url');
 const { clientIp } = require('../lib/client-ip.js');
 const { normEmail } = require('../lib/email-norm.js');
+const { toIntId } = require('../lib/validate');
 
 const router = express.Router();
 const jsonBody = express.json({ limit: '64kb' });
@@ -226,8 +227,8 @@ function _guardPageRole(req, res, pageId, minRole) {
 }
 
 router.get('/pages/:page_id/lock', (req, res) => {
-  const pageId = parseInt(req.params.page_id, 10);
-  if (!Number.isInteger(pageId) || pageId <= 0) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
+  const pageId = toIntId(req.params.page_id);
+  if (!pageId) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
   if (!_guardPageRole(req, res, pageId, 'viewer')) return;
   const lock = bookAccess.getPageLock(pageId);
   res.json({ lock: lock || null });
@@ -236,8 +237,8 @@ router.get('/pages/:page_id/lock', (req, res) => {
 const _VALID_LOCK_REASONS = new Set(['lektorat', 'edit']);
 
 router.post('/pages/:page_id/lock', jsonBody, (req, res) => {
-  const pageId = parseInt(req.params.page_id, 10);
-  if (!Number.isInteger(pageId) || pageId <= 0) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
+  const pageId = toIntId(req.params.page_id);
+  if (!pageId) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
   const email = sessionEmail(req);
   if (!email) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   // reason aus Body, Default 'lektorat' (Backwards-Compat). 'edit' braucht
@@ -265,8 +266,8 @@ router.post('/pages/:page_id/lock', jsonBody, (req, res) => {
 });
 
 router.post('/pages/:page_id/lock/heartbeat', (req, res) => {
-  const pageId = parseInt(req.params.page_id, 10);
-  if (!Number.isInteger(pageId) || pageId <= 0) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
+  const pageId = toIntId(req.params.page_id);
+  if (!pageId) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
   const email = sessionEmail(req);
   try {
     const lock = bookAccess.heartbeatLock(pageId, email);
@@ -285,8 +286,8 @@ router.post('/pages/:page_id/lock/heartbeat', (req, res) => {
 });
 
 router.delete('/pages/:page_id/lock', (req, res) => {
-  const pageId = parseInt(req.params.page_id, 10);
-  if (!Number.isInteger(pageId) || pageId <= 0) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
+  const pageId = toIntId(req.params.page_id);
+  if (!pageId) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
   const email = sessionEmail(req);
   const force = req.query?.force === 'true' || req.query?.force === '1';
   const g = _guardPageRole(req, res, pageId, force ? 'owner' : 'lektor');

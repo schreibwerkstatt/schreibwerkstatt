@@ -18,6 +18,7 @@
 // (_helpers/element-spacing.js). Nicht im Bündel-Satz (BUNDLE_DIR): der prüft,
 // dass das Bündel läuft, die Geometrie deckt der Einzeldatei-Satz.
 
+// @eigener-start: jede Karte soll ihren ersten Aufbau zeigen, nicht einen gebrauchten Stand
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook } = require('./_helpers/app');

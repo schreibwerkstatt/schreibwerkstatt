@@ -7,7 +7,7 @@
 // startEdit/saveEdit/cancelEdit von der Root in die Sub wandern.
 
 import { readNormalSnapshot, clearNormalSnapshot } from './storage.js';
-import { readDraft } from '../draft-storage.js';
+import { isForeignLiveDraft, readDraft } from '../draft-storage.js';
 import { isNoChange } from '../shared/save-pipeline.js';
 import { DIAGRAMS_REDRAWN, renderDiagramsIn } from '../../diagram/mermaid-view.js';
 import { stampCaptionNumbers } from '../../xrefs/caption-preview.js';
@@ -24,7 +24,7 @@ import { hideLektoratTip } from '../../book/lektorat-tip.js';
 // wiche von jedem Draft ab, auch einem ohne echte Änderung.
 function hasUnsavedDraft(pageId, serverHtml) {
   const draft = readDraft(pageId);
-  if (!draft || !draft.html) return false;
+  if (!draft || !draft.html || isForeignLiveDraft(pageId, draft)) return false;
   return !isNoChange(draft.html, serverHtml);
 }
 

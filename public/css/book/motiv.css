@@ -147,7 +147,7 @@
   margin: var(--space-sm) 0 var(--space-xs);
   font-size: var(--font-size-sm);
   color: var(--color-text);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
   padding-left: var(--space-xs);
 }
 /* Thema-Farbe: Swatch + Palette-Popover via .color-picker*

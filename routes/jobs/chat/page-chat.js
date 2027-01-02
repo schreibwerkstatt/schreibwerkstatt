@@ -271,7 +271,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     });
     // Zeitstrahl, Kontinuitäts-Befunde des Kapitels, offene Ideen im übrigen Buch
     // (page-chat-kontext.js). Non-fatal: fehlt etwas, läuft der Chat ohne den Block.
-    let kontext = { zeitstrahl: [], kontinuitaet: [], buchIdeen: [], szenen: [] };
+    let kontext = { zeitstrahl: [], kontinuitaet: [], buchIdeen: [], szenen: [], innenleben: [] };
     try {
       kontext = loadPageChatKontext({
         bookId: session.book_id, userEmail, outline, pageId: session.page_id, chapterId: pageChapterId, ideen,
@@ -371,7 +371,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
         chatSysPrompt, pageChangeNote, ideen, lektorat, { figurenMaxChars, editStatus, hatNachrichten: hasMsgThread(pd.html), langCode: textOpts.langCode,
           bookTitles, currentPageId: session.page_id, weltfakten, soziolekte, stimmen, ideenStages, sizes: promptSizes,
           figurenModus, figurenScope, abschnittFiguren: nachtrag.abschnitt,
-          zeitstrahl: kontext.zeitstrahl, kontinuitaet: kontext.kontinuitaet, buchIdeen: kontext.buchIdeen, szenen: kontext.szenen,
+          zeitstrahl: kontext.zeitstrahl, kontinuitaet: kontext.kontinuitaet, buchIdeen: kontext.buchIdeen, szenen: kontext.szenen, innenleben: kontext.innenleben,
           handlungsverlauf, recherche, quellen, kontextMaxChars });
       sysChars = systemPrompt.reduce((n, b) => n + (b.text || '').length, 0);
       const shrunk = round < 3 ? shrinkKontextCaps(promptSizes, sysChars, available) : null;

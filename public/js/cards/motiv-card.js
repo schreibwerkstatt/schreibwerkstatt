@@ -242,7 +242,19 @@ export function registerMotivCard() {
         // _layoutSaveTimer bewusst NICHT hier: ein ausstehender Drag-Save wird beim
         // Buchwechsel noch unter dem ALTEN Buch geschrieben (_flushLayoutSave),
         // statt verworfen zu werden.
-        timerKeys: ['_scanPollTimer', '_brainstormPollTimer', '_consistencyPollTimer', '_embedPollTimer'],
+        jobRuns: [
+          { type: 'motif-scan', timer: '_scanPollTimer',
+            idle: { scanning: false, scanProgress: 0, scanStatus: '', motivScanJobId: null },
+            attach: (job) => this._attachMotivJob(this._scanSpec(), job) },
+          { type: 'motif-brainstorm', timer: '_brainstormPollTimer',
+            idle: { brainstorming: false, brainstormProgress: 0, brainstormStatus: '', motivBrainstormJobId: null },
+            attach: (job) => this._attachMotivJob(this._brainstormSpec(), job) },
+          { type: 'motif-consistency', timer: '_consistencyPollTimer',
+            idle: { consistencyRunning: false, consistencyProgress: 0, consistencyStatus: '', motivConsistencyJobId: null },
+            attach: (job) => this._attachMotivJob(this._consistencySpec(), job) },
+          // Ohne `attach`: ein fremder Index-Lauf (Suche, Nacht) zöge sonst einen Scan nach.
+          { type: 'embed-index', timer: '_embedPollTimer', idle: { indexing: false } },
+        ],
         onShow: () => this.loadBoard(),
         // Wechsel = Save, kein stilles Verwerfen (wie beim Motivwechsel): offene
         // Puffer erst committen, dann zurücksetzen. Die Motiv-/Themen-Routen hängen

@@ -9,7 +9,7 @@ const BURST = new Set(['pane-cycle', 'stack-resize']);
 const BURST_MS = 5000;
 const _last = new Map();
 
-/** `where`: Ort des Zooms (notebook | plot | ideen | research), sonst weglassen. */
+/** `where`: Ort des Zooms (notebook | kapitel | plot | ideen | research), sonst weglassen. */
 export function trackLayout(action, where = null, now = Date.now()) {
   if (BURST.has(action)) {
     const prev = _last.get(action);

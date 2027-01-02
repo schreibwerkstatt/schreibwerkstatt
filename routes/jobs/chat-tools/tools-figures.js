@@ -16,6 +16,8 @@ const {
   listFigureTagNames,
   listRelationsOfFigure,
 } = require('../../../db/book-chat/figures');
+const { listFigureInner } = require('../../../db/figure-inner');
+const { parseJsonCol, parseJsonArray } = require('../../../lib/json-col');
 
 // ── Pronomenzählung (get_stil_metrics, pronouns) ────────────────────────────────────────────────────────────
 
@@ -25,9 +27,8 @@ function _aggregatePronounsFromRows(rows, filterKeys) {
   const agg = {};
   for (const k of filterKeys) agg[k] = { narr: 0, dlg: 0 };
   for (const r of rows) {
-    if (!r.pronoun_counts) continue;
-    let parsed;
-    try { parsed = JSON.parse(r.pronoun_counts); } catch { continue; }
+    const parsed = parseJsonCol(r.pronoun_counts);
+    if (!parsed) continue;
     for (const k of filterKeys) {
       const v = parsed[k];
       if (!v) continue;
@@ -144,8 +145,7 @@ function tool_get_figure_relations(input, ctx) {
     : rows;
 
   const edges = filtered.map(r => {
-    let belege = [];
-    if (r.belege) { try { belege = JSON.parse(r.belege) || []; } catch { belege = []; } }
+    const belege = parseJsonArray(r.belege);
     return {
       from: { fig_id: r.from_fig_id, name: r.from_name },
       to:   { fig_id: r.to_fig_id,   name: r.to_name },
@@ -193,10 +193,9 @@ function tool_get_figure_profile(input, ctx) {
 
   const relations = listRelationsOfFigure(ctx.bookId, userEmail, figRow.id);
 
-  let zitate = [];
-  if (f.schluesselzitate) { try { zitate = JSON.parse(f.schluesselzitate) || []; } catch { zitate = []; } }
-  let arc = null;
-  if (f.arc) { try { arc = JSON.parse(f.arc); } catch { arc = null; } }
+  const zitate = parseJsonArray(f.schluesselzitate);
+  const arc = parseJsonCol(f.arc);
+  const inner = listFigureInner(ctx.bookId, userEmail, [figRow.id]).get(figRow.id);
 
   return _truncateResult({
     ...analysisStand(ctx, 'figuren'),
@@ -220,6 +219,7 @@ function tool_get_figure_profile(input, ctx) {
     konflikt: f.konflikt || null,
     entwicklung: f.entwicklung || null,
     arc: (arc && typeof arc === 'object') ? arc : null,
+    ...(inner ? { muster: inner.muster, wissen: inner.wissen, sichten: inner.sichten } : {}),
     erste_erwaehnung: f.erste_erwaehnung || null,
     erste_erwaehnung_page_id: f.erste_erwaehnung_page_id || null,
     eigenschaften: tags,

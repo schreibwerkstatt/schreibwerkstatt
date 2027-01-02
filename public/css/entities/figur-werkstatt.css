@@ -79,7 +79,7 @@
   padding: var(--space-sm) var(--space-md);
   background: transparent;
   border: 0;
-  border-left: 2px solid transparent;
+  border-left: var(--border-thick) solid transparent;
   text-align: left;
   cursor: pointer;
   color: var(--color-text);
@@ -225,7 +225,7 @@
   margin: 0;
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg);
-  border-left: 2px solid var(--card-accent);
+  border-left: var(--border-thick) solid var(--card-accent);
   font-style: italic;
   color: var(--color-text);
 }

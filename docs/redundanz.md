@@ -57,7 +57,3 @@ Das Radar ist kein eigener Menüpunkt, sondern der Tab „Doppelungen" der Buchl
 
 - `redundancy_runs` — PK (`book_id`, `user_email`), CASCADE mit Buch und Konto. Reine Ableitung.
 - `redundancy_dismissals` — `kind` `page|figure` mit XOR-Ankern `page_a_id/page_b_id` bzw. `figure_a_id/figure_b_id`, CHECK auf a < b, Eindeutigkeit über partielle Unique-Indexe. CASCADE auf alle Anker: wird eine Seite gelöscht oder eine Figur von der Komplettanalyse neu angelegt, verfällt das Paar. Ein Figuren-Merge schreibt die Paare der Quelle aufs Ziel um (das Paar Quelle↔Ziel fällt weg).
-
-## Tests
-
-[tests/unit/redundancy.test.mjs](../tests/unit/redundancy.test.mjs) (Scan, Filter, Blockgrösse, Figuren), [tests/unit/redundancy-incremental.test.mjs](../tests/unit/redundancy-incremental.test.mjs) (inkrementell == voll, Stempel, Pool, Lernfilter vor dem Kürzen), [tests/unit/redundancy-db.test.js](../tests/unit/redundancy-db.test.js) (Speicher, Anker-Prüfung, CASCADE), [tests/integration/redundancy.test.js](../tests/integration/redundancy.test.js) (verschobene Seiten, Nachbar-Filter, Ignorieren, GET-Filter, Nacht-Lauf voll/inkrementell, Routen-ACL), [tests/e2e-app/redundanz-card.spec.js](../tests/e2e-app/redundanz-card.spec.js) (Karte: Band-Filter, Ignorieren, Aufklappen).

@@ -1,7 +1,7 @@
 // Lesbarkeit je Absatz im Notebook-Editor (Edit-Modus): schmaler Ampel-Streifen
 // am linken Rand neben jedem schwachen Absatz (gelb = schwer, rot = sehr schwer
 // nach LIX), Werte im Tooltip, Klick springt zum nächsten schwachen Absatz.
-// Regeln und Schwellen: docs/notebook-editor.md#lesbarkeit-je-absatz.
+// Regeln und Schwellen: docs/notebook-editor/schreibhilfen.md#lesbarkeit-je-absatz.
 //
 // Baut auf den Stilmarkierungen auf (style-marks.js) und hat KEINEN eigenen
 // Text-Walker: deren Recompute liefert nach jedem Durchgang die Blöcke des

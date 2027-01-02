@@ -16,7 +16,7 @@
   margin-bottom: var(--space-md);
   border: var(--border-thin) solid var(--color-border);
   border-radius: var(--radius-md);
-  border-left: 3px solid var(--card-accent, var(--color-accent));
+  border-left: var(--border-accent) solid var(--card-accent, var(--color-accent));
   background: var(--color-bg);
 }
 

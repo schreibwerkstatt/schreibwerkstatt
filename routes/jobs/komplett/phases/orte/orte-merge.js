@@ -5,19 +5,19 @@ const { _remapFigNames } = require('../../namen');
 const { NamensKarte } = require('../../namens-karte');
 const { scoreLocationPair, SAME } = require('../../../../../lib/entity-match');
 const { unionKapitel, fillEmpty, copyKap, findOmitted, filterSources } = require('../../../../../lib/entity-match/merge-fields');
+const { nameKey } = require('../../../../../public/js/shared/fold-sharp-s.js');
 
 /** Regelbasierter Orte-Merge als Fallback, wenn die KI-Konsolidierung scheitert (z.B.
  *  aiTruncated bei kleinem lokalem Modell). Flattet chapterOrte über alle Kapitel, dedupliziert
- *  nach Name + Katalog-Anker (case-insensitive; figuren-Refs und Kapitel vereinigt, leere
+ *  nach Name (nameKey) + Katalog-Anker (figuren-Refs und Kapitel vereinigt, leere
  *  Felder aus späteren Vorkommen gefüllt) und löst figuren_namen gegen die kanonische
  *  Figurenliste zu fig_ids auf – analog Single-Pass.
  *  Ohne Kapitel-Union behielte ein Ort, der in mehreren Kapiteln vorkommt, nur das erste. */
 function buildFallbackOrte(chapterOrte, figNamen) {
-  const nameKey = o => (o.name || '').trim().toLowerCase();
   const anchorOf = o => (o.katalog_id ? String(o.katalog_id) : '');
   // Schlüssel = Name + Katalog-Anker: zwei Orte mit verschiedener katalog_id sind zwei
   // Orte, auch bei gleichem Namen (ORTE_RULES, dieselbe Haltung wie der Varianten-Dedup).
-  const keyOf = o => `${nameKey(o)}\u0000${anchorOf(o)}`;
+  const keyOf = o => `${nameKey(o.name)}\u0000${anchorOf(o)}`;
   const fresh = o => ({
     ...o,
     figuren: [...new Set(_remapFigNames(o.figuren_namen, figNamen))],
@@ -39,7 +39,7 @@ function buildFallbackOrte(chapterOrte, figNamen) {
   for (const ch of (chapterOrte || [])) {
     const local = new Map();
     for (const o of (ch.orte || [])) {
-      if (!nameKey(o)) continue;
+      if (!nameKey(o.name)) continue;
       const k = keyOf(o);
       if (!local.has(k)) local.set(k, fresh(o));
       else merge(local.get(k), fresh(o), { sum: false });
@@ -54,7 +54,7 @@ function buildFallbackOrte(chapterOrte, figNamen) {
   // ist, entscheidet dann der Abgleich, nicht ein Raten hier.
   const byName = new Map();
   for (const k of byKey.keys()) {
-    const n = nameKey(byKey.get(k));
+    const n = nameKey(byKey.get(k).name);
     (byName.get(n) ?? byName.set(n, []).get(n)).push(k);
   }
   for (const keys of byName.values()) {
@@ -77,27 +77,26 @@ function buildFallbackOrte(chapterOrte, figNamen) {
 
 /** Liest `quellnamen` aus der KI-Konsolidierung der Orte (in place entfernt) und holt
  *  Kapitel-Orte zurück, die das Modell weder übernommen noch zusammengeführt hat.
- *  Abgedeckt ist ein Kapitel-Ort, wenn sein Name (case-insensitive) als Name oder
+ *  Abgedeckt ist ein Kapitel-Ort, wenn sein Name (nameKey) als Name oder
  *  Quellname eines Ausgabe-Orts steht, sein Katalog-Anker in der Ausgabe vorkommt oder
  *  er nach der Verdikt-Schicht (SAME) zu einem Ausgabe-Ort passt. Ohne `quellnamen` wäre
  *  ein absichtlich aufgegangenes Synonym («die Burg» → «Festung Hohenstein») von einem
  *  vergessenen Ort nicht zu unterscheiden. Die zurückgeholten Orte baut derselbe
  *  regelbasierte Merge wie der Fallback.
- *  Liefert { restored, quellOf }: quellOf = Kapitelname (lowercase) → Name des
+ *  Liefert { restored, quellOf }: quellOf = Kapitelname (nameKey) → Name des
  *  Ausgabe-Orts, in den er laut Modell aufgegangen ist (eindeutig, sonst fehlt er). */
 function restoreOmittedOrte(kiOrte, chapterOrte, figNamen) {
-  const lc = v => String(v || '').trim().toLowerCase();
   const covered = new Set();
   const anchors = new Set();
   const quellOf = new Map();
   const ambiguous = new Set();
   for (const o of (kiOrte || [])) {
     if (!o) continue;
-    if (lc(o.name)) covered.add(lc(o.name));
+    if (nameKey(o.name)) covered.add(nameKey(o.name));
     if (o.katalog_id) anchors.add(String(o.katalog_id));
     for (const q of (Array.isArray(o.quellnamen) ? o.quellnamen : [])) {
-      const k = lc(q);
-      if (!k || k === lc(o.name)) continue;
+      const k = nameKey(q);
+      if (!k || k === nameKey(o.name)) continue;
       covered.add(k);
       if (quellOf.has(k) && quellOf.get(k) !== o.name) ambiguous.add(k);
       else quellOf.set(k, o.name);
@@ -106,14 +105,14 @@ function restoreOmittedOrte(kiOrte, chapterOrte, figNamen) {
   }
   for (const k of ambiguous) quellOf.delete(k);
   const omitted = findOmitted(chapterOrte, 'orte', {
-    keyOf: o => lc(o?.name),
-    isCovered: o => covered.has(lc(o.name))
+    keyOf: o => nameKey(o?.name),
+    isCovered: o => covered.has(nameKey(o.name))
       || (o.katalog_id && anchors.has(String(o.katalog_id)))
       || (kiOrte || []).some(k => k && scoreLocationPair({ name: o.name, typ: o.typ }, { name: k.name, typ: k.typ }).verdict === SAME),
   });
   if (!omitted.length) return { restored: [], quellOf };
-  const keys = new Set(omitted.map(o => lc(o.name)));
-  const restored = buildFallbackOrte(filterSources(chapterOrte, 'orte', o => lc(o?.name), keys), figNamen);
+  const keys = new Set(omitted.map(o => nameKey(o.name)));
+  const restored = buildFallbackOrte(filterSources(chapterOrte, 'orte', o => nameKey(o?.name), keys), figNamen);
   return { restored, quellOf };
 }
 
@@ -138,13 +137,12 @@ function buildOrtNameLookup(orte, aliasesByIdx = []) {
  *  Verdikt SAME. Mehrdeutig oder ohne Treffer → kein Alias (die Szene verliert dann den
  *  Link, statt falsch verknüpft zu werden). */
 function ortAliasesFromSources(orte, chapterOrte, quellOf = new Map(), dedupAliases = []) {
-  const lc = v => String(v || '').trim().toLowerCase();
   const aliases = orte.map(() => []);
-  const known = new Set(orte.map(o => lc(o?.name)).filter(Boolean));
+  const known = new Set(orte.map(o => nameKey(o?.name)).filter(Boolean));
   const idxByName = new Map();
   orte.forEach((o, i) => {
     for (const n of [o?.name, ...(dedupAliases[i] || [])]) {
-      const k = lc(n);
+      const k = nameKey(n);
       if (k && !idxByName.has(k)) idxByName.set(k, i);
     }
   });
@@ -152,10 +150,10 @@ function ortAliasesFromSources(orte, chapterOrte, quellOf = new Map(), dedupAlia
   for (const ch of (chapterOrte || [])) {
     for (const src of (ch.orte || [])) {
       const name = String(src?.name || '').trim();
-      const lk = name.toLowerCase();
+      const lk = nameKey(name);
       if (!name || known.has(lk) || seen.has(lk)) continue;
       seen.add(lk);
-      const viaQuelle = quellOf.has(lk) ? idxByName.get(lc(quellOf.get(lk))) : undefined;
+      const viaQuelle = quellOf.has(lk) ? idxByName.get(nameKey(quellOf.get(lk))) : undefined;
       if (viaQuelle !== undefined) { aliases[viaQuelle].push(name); continue; }
       const hits = [];
       orte.forEach((o, i) => {

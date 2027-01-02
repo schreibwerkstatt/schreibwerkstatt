@@ -15,7 +15,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob,
-  createJob, enqueueJob, findActiveJobId, jsonBody, startBookJob, i18nError, setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
+  jsonBody, startBookJob, i18nError, setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
 const draftDb = require('../../db/draft-figures');
 const occDb = require('../../db/draft-figure-occurrences');
 const { extractPsychologie, PSYCHE_KERNE } = require('../../lib/draft-mindmap-extract');
@@ -33,12 +33,8 @@ const TOP_K = 25;
 
 const { plainSnippet: _plainSnippet, makeLiveSnippets, pickSnippets } = require('../../lib/anchor-snippet');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
-
-function _occKey(kind, entityId) { return `${kind}:${entityId}`; }
-function _toOcc(kind, entityId, score, snippet, source) {
-  const isPage = kind === 'page';
-  return { kind, pageId: isPage ? entityId : null, sceneId: isPage ? null : entityId, score, snippet, source };
-}
+const { occKey, toOcc } = require('../../lib/anchor-passages');
+const { enqueueAnchorScopes } = require('./anchor-run');
 
 // Query eines Kerns: Figurenname + die vom Autor formulierten Kern-Zeilen.
 // Mehrere Zeilen unter einem Container werden zu EINER Anfrage verbunden — sie
@@ -77,9 +73,9 @@ function _occsFromHits(hits, minScore, keep = null) {
     if (h.semScore == null) continue;
     if (keep && !keep(h)) continue;
     if (minScore > 0 && h.semScore < minScore) continue;
-    const key = _occKey(h.kind, h.entity_id);
+    const key = occKey(h.kind, h.entity_id);
     if (found.has(key)) continue;
-    found.set(key, _toOcc(h.kind, h.entity_id, h.semScore, _plainSnippet(h.text), 'semantic'));
+    found.set(key, toOcc(h.kind, h.entity_id, h.semScore, _plainSnippet(h.text), 'semantic'));
   }
   return [...found.values()];
 }
@@ -103,12 +99,12 @@ async function _anchorKern(bookId, query, signalFn, minScore, userEmail, snippet
   if (!snippetFor) return occs;
   const hitOf = new Map();
   for (const h of hits || []) {
-    const k = _occKey(h.kind, h.entity_id);
+    const k = occKey(h.kind, h.entity_id);
     if (!hitOf.has(k) && h.semScore != null) hitOf.set(k, h);
   }
   const out = [];
   for (const o of occs) {
-    const h = hitOf.get(_occKey(o.kind, o.kind === 'page' ? o.pageId : o.sceneId));
+    const h = hitOf.get(occKey(o.kind, o.kind === 'page' ? o.pageId : o.sceneId));
     const snippet = h ? await snippetFor(h) : o.snippet;
     if (snippet == null) continue;
     out.push({ ...o, snippet });
@@ -212,29 +208,22 @@ async function runFigurAnchorJob(jobId, bookId, userEmail) {
 // die Pruefung verursachte der Cron Kosten auf dem Buch fuer Nicht-Editoren und
 // legte Textausschnitte fuer jemanden ab, der das Buch nicht mehr lesen darf.
 const { db } = require('../../db/schema');
-const { hasBookRole } = require('../../db/book-access');
 async function anchorAllDraftFigures() {
   if (!embed.isEnabled()) {
     logger.info('Figur-Anchor (Cron): uebersprungen (kein Embedding-Backend).');
     return { enqueued: 0, skipped: 0 };
   }
-  const scopes = db.prepare('SELECT DISTINCT book_id, user_email FROM draft_figures').all();
   const model = embed.getConfig().model;
-  let enqueued = 0, skipped = 0, unchanged = 0;
-  for (const { book_id, user_email } of scopes) {
-    if (!hasBookRole(book_id, user_email, 'editor')) { skipped++; continue; }
-    // Ohne fertigen Index würde der Lauf nur mit anchorNoIndex scheitern.
-    if (!retrieval.indexReady(book_id)) { skipped++; continue; }
-    if (findActiveJobId('figur-anchor', book_id, user_email)) { skipped++; continue; }
-    if (occDb.figurAnchorUpToDate(book_id, user_email, model)) {
-      logger.info(`Figur-Anchor (Cron): book=${book_id} user=${user_email} uebersprungen (seit dem letzten Lauf weder Draft noch Index geaendert).`);
-      unchanged++;
-      continue;
-    }
-    const jobId = createJob('figur-anchor', book_id, user_email, 'job.label.figurAnchor', null, book_id);
-    enqueueJob(jobId, () => runFigurAnchorJob(jobId, book_id, user_email));
-    enqueued++;
-  }
+  const { enqueued, skipped, unchanged } = enqueueAnchorScopes({
+    type: 'figur-anchor', label: 'job.label.figurAnchor', minRole: 'editor',
+    scopes: db.prepare('SELECT DISTINCT book_id, user_email FROM draft_figures').all(),
+    upToDate: (bookId, userEmail) => {
+      const same = occDb.figurAnchorUpToDate(bookId, userEmail, model);
+      if (same) logger.info(`Figur-Anchor (Cron): book=${bookId} user=${userEmail} uebersprungen (seit dem letzten Lauf weder Draft noch Index geaendert).`);
+      return same;
+    },
+    run: runFigurAnchorJob,
+  });
   logger.info(`Figur-Anchor (Cron): ${enqueued} Scope(s) eingereiht, ${unchanged} unveraendert, ${skipped} uebersprungen (laeuft bereits, kein Index oder keine Editor-Rolle).`);
   return { enqueued, skipped, unchanged };
 }

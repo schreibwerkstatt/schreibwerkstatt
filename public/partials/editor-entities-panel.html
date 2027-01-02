@@ -16,7 +16,7 @@
        entities.css — plus `source` (Beleg-Chip in der Leseansicht, read-only:
        Voll-Eintrag + Weg ins Quellenverzeichnis). -->
   <template x-teleport="body">
-    <div x-show="entityPopover" x-cloak class="entity-popover"
+    <div x-ref="entityPopover" x-show="entityPopover" x-cloak class="entity-popover"
          :class="entityPopover ? 'entity-popover--' + entityPopover.kind : ''"
          :style="{ left: (entityPopover?.x || 0) + 'px', top: (entityPopover?.y || 0) + 'px' }"
          @click.outside="closePopover()"

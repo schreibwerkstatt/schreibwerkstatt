@@ -166,15 +166,7 @@ export const lifecycleMethods = {
     this.selectedBrainstormRunId = null;
     this._savedPositions = null;
     this._pendingMotifId = null;
-    // Lauf-Flags der Jobs: die Poll-Timer räumt setupCardLifecycle (timerKeys)
-    // vorher ab — ohne Reset bliebe der Button des neuen Buchs gesperrt.
-    this.scanning = false;
-    this.indexing = false;
-    this.brainstorming = false;
-    this.consistencyRunning = false;
-    this.scanStatus = '';
-    this.brainstormStatus = '';
-    this.consistencyStatus = '';
+    // Laufanzeigen der Jobs führt der Lifecycle (`jobRuns` in motiv-card.js).
     this._memos = {};
   },
 

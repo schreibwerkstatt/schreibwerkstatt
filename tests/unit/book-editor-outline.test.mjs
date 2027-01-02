@@ -25,7 +25,7 @@ test('scrollToBlock: wiederholte Sprünge sammeln keine Window-Listener an', () 
     ...bookEditorOutlineMethods,
     visiblePageId: null,
     outlinePinnedPageId: null,
-    $root: { querySelector: () => ({ scrollIntoView() {} }) },
+    $root: { querySelector: () => ({ closest: () => null, scrollIntoView() {} }) },
   };
   ctx.scrollToBlock(1);
   const afterOne = live.size;

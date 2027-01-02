@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { makeTmpDir } from './_helpers/tmp-dir.js';
 import { installHooks, runStopHook } from './_helpers/hook-repo.js';
 
-const { record, splitByOwner } = createRequire(import.meta.url)('../../scripts/hooks/_session-ledger.js');
+const { record, noteCall, splitByOwner } = createRequire(import.meta.url)('../../scripts/hooks/_session-ledger.js');
 
 function makeRepo(files, scripts) {
   const base = makeTmpDir('stop-gate-');
@@ -99,6 +99,16 @@ test('seit dem letzten Lauf nur fremde Aenderungen: kein Lauf; unbekannte Herkun
   assert.equal((await hook({ session_id: 'andere' })).ran, true, 'die Urheberin prueft');
   write('b.js', '1;\n');
   assert.equal((await hook({ session_id: 'ich' })).ran, true, 'niemand hat b.js gemeldet');
+});
+
+test('nur gelesen: kein Lauf, auch wenn eine Nachbarin ihre Datei noch nicht gemeldet hat', async () => {
+  const { root, write, hook } = setup();
+  noteCall(root, 'leserin', 'read');
+  write('a.js', '2;\n');
+  assert.equal((await hook({ session_id: 'leserin' })).ran, false);
+  noteCall(root, 'leserin', 'ran');
+  noteCall(root, 'leserin', 'read');
+  assert.equal((await hook({ session_id: 'leserin' })).ran, true, 'ein Aufruf, der schreiben konnte, hebt es auf');
 });
 
 // ── Wem gehoert ein Rot? ─────────────────────────────────────────────────

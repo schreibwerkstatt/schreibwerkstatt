@@ -1,4 +1,5 @@
 'use strict';
+const { parseJsonCol } = require('../../../../../lib/json-col');
 
 // Block 32: Tiefe-Felder der Komplettanalyse je Figur (figures.rolle/motivation/
 // konflikt/arc|entwicklung/hintergrund/aeusseres/stimme/schluesselzitate,
@@ -51,9 +52,7 @@ const fill = (tpl, name) => tpl.replace(/\{name\}/g, name);
 const FACETED_FIELDS = ['motivation', 'konflikt', 'arc', 'hintergrund'];
 
 function parseJson(raw, fallback) {
-  if (raw == null || raw === '') return fallback;
-  if (typeof raw !== 'string') return raw;
-  try { return JSON.parse(raw); } catch { return fallback; }
+  return raw == null || typeof raw === 'string' ? parseJsonCol(raw, fallback) : raw;
 }
 
 // Bogen als Prosa: Anfang, Wendepunkte, Ende in Lesereihenfolge. Ohne `arc`

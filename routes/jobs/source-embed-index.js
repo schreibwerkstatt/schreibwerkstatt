@@ -34,6 +34,7 @@ const { setContext } = require('../../lib/log-context');
 const logger = require('../../logger');
 const { sessionEmail } = require('../../lib/acl');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
+const { embedAndPersist } = require('./embed-batch');
 
 const sourceEmbedIndexRouter = express.Router();
 
@@ -116,10 +117,6 @@ async function runSourceEmbedIndexJob(jobId, userEmail) {
     l.info(`Source-Index ${userEmail}: ${totalChunks} Chunks, davon ${pending.length} neu (${totalChunks - pending.length} aus Cache), ${unchanged} Quellen unverändert.`);
     updateJob(jobId, { statusText: 'job.phase.sourceEmbedding', statusParams: { done: 0, total: pending.length }, progress: 15 });
 
-    const pendingBySource = new Map();
-    for (const p of pending) {
-      pendingBySource.set(p.sourceId, (pendingBySource.get(p.sourceId) || 0) + 1);
-    }
     let changedDuringRun = 0;
     const persistSource = (sourceId) => {
       const rows = rowsBySource.get(sourceId);
@@ -138,31 +135,13 @@ async function runSourceEmbedIndexJob(jobId, userEmail) {
       rowsBySource.delete(sourceId);
     };
 
-    const BATCH = 64;
-    for (let i = 0; i < pending.length; i += BATCH) {
-      throwIfAborted();
-      const slice = pending.slice(i, i + BATCH);
-      const vecs = await embed.embedBatch(slice.map(p => p.embedInput), { signal: signal() });
-      // embed.dim muss zum Modell passen: ein falsch eingestellter Wert liesse
-      // jeden Vektor am Delta-Cache scheitern (jede Nacht ein Voll-Embedding)
-      // und an der Abfrage als -Infinity ranken.
-      const bad = vecs.find(v => !v || v.length !== dim);
-      if (bad) throw i18nError('job.error.embedDimMismatch', { expected: dim, actual: bad?.length ?? 0 });
-      const touched = new Set();
-      slice.forEach((p, j) => {
-        rowsBySource.get(p.sourceId).push({ chunk_ix: p.ix, content_hash: p.hash, vector: vecs[j], text: p.text });
-        pendingBySource.set(p.sourceId, pendingBySource.get(p.sourceId) - 1);
-        touched.add(p.sourceId);
-      });
-      for (const sid of touched) {
-        if (pendingBySource.get(sid) === 0) { persistSource(sid); pendingBySource.delete(sid); }
-      }
-      const done = Math.min(i + BATCH, pending.length);
-      updateJob(jobId, {
+    await embedAndPersist({
+      pending, rowsByKey: rowsBySource, keyOf: p => p.sourceId, dim, signal, persist: persistSource,
+      onBatch: done => updateJob(jobId, {
         statusText: 'job.phase.sourceEmbedding', statusParams: { done, total: pending.length },
-        progress: 15 + Math.round((done / Math.max(pending.length, 1)) * 75),
-      });
-    }
+        progress: 15 + Math.round((done / pending.length) * 75),
+      }),
+    });
 
     for (const sid of [...rowsBySource.keys()]) persistSource(sid);
     if (changedDuringRun) l.info(`${changedDuringRun} Quelle(n) während des Laufs geändert — Folgelauf angefordert.`);

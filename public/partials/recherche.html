@@ -9,7 +9,7 @@
      zusammen). Schmal steht der Chat ueber dem Board (`--aside-first`). -->
 <div class="aside-split main-aside-split aside-split--aside-first recherche-split fullscreen-shell"
      x-data="rechercheCard" x-show="$app.showRechercheCard" x-cloak
-     x-aside-resize="'asideZoom'" :class="{ 'aside-split--beside': $app.layoutNow().beside === 'recherche', 'aside-split--zoom': $store.shell.boardChats.recherche.zoom }">
+     x-aside-resize="'asideZoom'" :class="$app.asideSplitClass('recherche')">
 <div class="card card--recherche" id="recherche-card">
   <div class="card-header card-header--subline">
     <div class="card-header-titlebar">
@@ -201,7 +201,7 @@
   <!-- @include recherche-item-menu -->
 </div><!-- /.card--recherche -->
 
-<div :class="$app.layoutNow().stacked === 'recherche' ? 'aside-split-stack' : 'display-contents'">
+<div :class="$app.asideStackClass('recherche')">
 <div class="display-contents" data-ablage-dock="recherche"></div>
 <!-- @include recherche-chat -->
 <div class="aside-stack-handle" x-aside-stack-resize></div>

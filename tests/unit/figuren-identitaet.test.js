@@ -325,3 +325,11 @@ test('Kollaps-Riegel: wenige Figuren gegen grossen Katalog werfen, kleiner Katal
   assert.doesNotThrow(() => assertFigurenNichtKollabiert(10, 3));
   assert.doesNotThrow(() => assertFigurenNichtKollabiert(4, 0), 'unter dem Mindestbestand kein Riegel');
 });
+
+// Der Namensschlüssel der Oberfläche (Vorband-Übernahme, Verknüpfen-Dialog) faltet wie
+// der Abgleich der Analyse, schneidet aber keine Anrede ab.
+test('nameKey: gleiche Grundform wie normName, Anreden bleiben', () => {
+  const { nameKey } = require('../../public/js/shared/fold-sharp-s.js');
+  for (const n of ['Emil  Strauß', ' ZOË Keller ', 'Zoë Keller'.normalize('NFD'), 'Anna-Lena', '', null]) assert.equal(nameKey(n), normName(n));
+  assert.notEqual(nameKey('Herr Brunner'), nameKey('Frau Brunner'));
+});

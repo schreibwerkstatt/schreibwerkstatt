@@ -1,6 +1,7 @@
 // Diary-Kalender: Tastatur im Monatsraster. Teil von book/diary-calendar.js (Facade).
 
-import { _shiftIso, _shiftIsoMonth } from './pure.js';
+import { isoAddDays } from '../../utils/iso-day.js';
+import { _shiftIsoMonth } from './pure.js';
 
 const DAY_STEPS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 const MONTH_STEPS = { PageUp: -1, PageDown: 1 };
@@ -23,10 +24,10 @@ export const diaryKeyboardMethods = {
     const lo = keys[0] && keys[0] < today ? keys[0] : today;
     const hi = keys.length && keys[keys.length - 1] > today ? keys[keys.length - 1] : today;
     if (DAY_STEPS[key]) {
-      const direct = _shiftIso(iso, DAY_STEPS[key]);
+      const direct = isoAddDays(iso, DAY_STEPS[key]);
       if (this._diaryDayUsable(direct)) return direct;
       const dir = Math.sign(DAY_STEPS[key]);
-      for (let t = direct; dir > 0 ? t <= hi : t >= lo; t = _shiftIso(t, dir)) {
+      for (let t = direct; dir > 0 ? t <= hi : t >= lo; t = isoAddDays(t, dir)) {
         if (this._diaryDayUsable(t)) return t;
       }
       return null;
@@ -42,7 +43,7 @@ export const diaryKeyboardMethods = {
       }
       // Nächstgelegener Tag desselben Monats.
       for (let d = 0; d < 31; d++) {
-        for (const t of [_shiftIso(want, -d), _shiftIso(want, d)]) {
+        for (const t of [isoAddDays(want, -d), isoAddDays(want, d)]) {
           if (t.slice(0, 7) === month && this._diaryDayUsable(t)) return t;
         }
       }

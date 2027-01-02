@@ -92,7 +92,7 @@ test('Die zuletzt geöffnete Leiste steht oben, beide im Fenster; Griff teilt di
   await expect(page.locator('#ideen-card')).toBeVisible();
 });
 
-test('Höhe der beiden Leisten in drei Stufen: Kürzel aus dem Eingabefeld, Menü am Titel, nach dem Neuladen', async ({ page }) => {
+test('Höhe der beiden Leisten in drei Stufen: Kürzel aus dem Eingabefeld, Menü im Kopf, nach dem Neuladen', async ({ page }) => {
   await openSection(page);
   await page.evaluate(async () => { await window.__app.toggleIdeenCard(); await window.__app.toggleChatCard(); });
   const input = page.locator('#chat-card .chat-input');
@@ -114,13 +114,22 @@ test('Höhe der beiden Leisten in drei Stufen: Kürzel aus dem Eingabefeld, Men�
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--aside-stack-top'))).toMatch(/^4\d/);
 });
 
-test('Menü am Titel wählt, was in einer Hälfte steht, per Maus und Tastatur', async ({ page }) => {
+test('Menü im Kopf wählt, was in einer Hälfte steht, per Maus und Tastatur', async ({ page }) => {
   await openSection(page);
   await page.evaluate(() => window.__app.toggleIdeenCard());
   const menuOf = (card) => page.locator(`${card} .aside-picker .context-menu`);
   const pick = async (card, name) => {
     await page.locator(`${card} .aside-picker [aria-haspopup]`).click();
     await expect(menuOf(card)).toBeVisible();
+    // Direkt vor dem ×, gleich gross, auf derselben Linie.
+    const [b, x] = [await box(page, `${card} .aside-picker [aria-haspopup]`), await box(page, `${card} .card-header > .btn-card-close`)];
+    expect(x.left - b.right).toBeGreaterThanOrEqual(0);
+    expect(x.left - b.right).toBeLessThanOrEqual(8);
+    expect(Math.abs(b.top - x.top)).toBeLessThanOrEqual(1);
+    expect(Math.abs(b.height - x.height)).toBeLessThanOrEqual(1);
+    // Kein Eintrag bricht um.
+    const heights = await menuOf(card).locator('.context-menu-item').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().height)));
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(2);
     // Ganz in der Leiste: sie scrollt und schnitte ein überstehendes Menü an.
     const [m, c] = [await box(page, `${card} .aside-picker .context-menu`), await box(page, card)];
     expect(m.left).toBeGreaterThanOrEqual(c.left);
@@ -281,6 +290,15 @@ test('F6 läuft durch Baum, Hauptbereich und beide Leisten', async ({ page }) =>
   expect(await where()).toBe('chat');
   await page.keyboard.press(`${MOD}+Shift+Digit7`);
   await expect.poll(where).toBe('ideen');
+  // Neben der Ablage springt dasselbe Kürzel zwischen Leiste und Ablage, beide bleiben.
+  await page.evaluate(async () => { window.__app.closeAside('ideen'); await window.__app.openAblageAnywhere(); });
+  const inAblage = () => page.evaluate(() => !!document.activeElement.closest('#ablage-panel'));
+  await expect.poll(inAblage).toBe(true);
+  await page.keyboard.press(`${MOD}+Shift+Digit7`);
+  await expect.poll(where).toBe('chat');
+  await page.keyboard.press(`${MOD}+Shift+Digit7`);
+  await expect.poll(inAblage).toBe(true);
+  expect(await page.evaluate(() => [window.__app.asideAt('top'), window.__app.asideAt('bottom')])).toEqual(['ablage', 'chat']);
   // Protokolliert als eine Folge, nicht je Druck.
   expect(seen.filter(e => e.meta?.action === 'pane-cycle').length).toBe(1);
 });
@@ -297,7 +315,7 @@ test('Der Fokus geht nie verloren: × und «kurz gross» per Tastatur, Baum zur�
   await expect(page.locator('#chat-card .chat-input')).toBeFocused();
   await closeX('#ideen-card');
   await expect.poll(active).toBe('main-content');
-  await page.locator('.main-aside-split > .aside-split-handle[data-hotkey]').focus();
+  await page.locator('.main-aside-split.aside-split--beside > .aside-split-handle').focus();
   await page.keyboard.press(`${MOD}+Shift+Period`);
   await expect.poll(active).toBe('chat-card');
   await page.keyboard.press(`${MOD}+Shift+Period`);
@@ -346,6 +364,19 @@ test('Der Fokus geht nie verloren: × und «kurz gross» per Tastatur, Baum zur�
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => [window.__app.asideSlot, window.__app.ablagePanelOpen])).toEqual([null, false]);
   await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+
+  // Aus der Schublade: sie schliesst, und ihre Fokusfalle holt den Fokus nicht zurück.
+  await page.setViewportSize({ width: 900, height: 800 });
+  const drawer = page.locator('html.sidebar-drawer-open');
+  for (const [key, target] of [['F6', edit], [`${MOD}+Shift+Digit2`, input]]) {
+    await page.evaluate(() => window.__app.toggleSidebarDrawer());
+    await expect.poll(active).toBe('baum');
+    await page.keyboard.press(key);
+    await expect(drawer).toHaveCount(0);
+    await page.waitForTimeout(200);
+    await expect(target).toBeFocused();
+  }
 });
 
 test('«Kurz gross» neben dem Plot-Board: geht gross auf, zurück, endet mit dem Zuklappen', async ({ page }) => {
@@ -359,6 +390,19 @@ test('«Kurz gross» neben dem Plot-Board: geht gross auf, zurück, endet mit de
   await page.keyboard.press(`${MOD}+Shift+Period`);
   const normal = await box(page, '#plot-chat-card');
   expect(wide.right - wide.left).toBeGreaterThan(normal.right - normal.left + 100);
+  // Dieselben Operationen über die Palette.
+  const palette = async (key) => {
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('palette:open')));
+    await page.locator('.palette-input').fill(await page.evaluate((k) => window.__app.t(k), key));
+    await expect(page.locator('.palette-item').first()).toContainText(await page.evaluate((k) => window.__app.t(k), key));
+    await page.keyboard.press('Enter');
+  };
+  await palette('palette.action.asideZoom');
+  await expect(page.locator('#plot-split')).toHaveClass(/aside-split--zoom/);
+  await palette('palette.action.asideClose');
+  await expect(page.locator('#plot-chat-card')).toBeHidden();
+  await expect(page.locator('#plot-split')).not.toHaveClass(/aside-split--(zoom|beside)/);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('main-content');
 });
 
 test('Fensteraufteilung wird protokolliert: Paar, Baum, kurz gross, mitgehender Chat', async ({ page }) => {
@@ -404,35 +448,89 @@ test('Leisten und Baum bewegen sich, und der Text nimmt dabei schon Klicks an', 
     const b = p.getBoundingClientRect();
     const hit = document.elementFromPoint(b.left + 40, b.top + 10);
     const r = { karte: runs('#editor-card'), leiste: runs('#ideen-card'), baum: runs('#layout-sidebar'),
-      treffer: p.contains(hit) || hit?.className || hit?.tagName };
+      treffer: p.contains(hit) || hit?.className || hit?.tagName,
+      // Bewegtes `clip-path` zeichnet die Karte je Bild neu.
+      clip: document.getAnimations().some(x => x.effect.getKeyframes().some(k => 'clipPath' in k)) };
     await new Promise(x => setTimeout(x, 400));
     return r;
   }, act);
-  expect(await step('auf')).toEqual({ karte: 1, leiste: 1, baum: 0, treffer: true });
+  expect(await step('auf')).toEqual({ karte: 1, leiste: 1, baum: 0, treffer: true, clip: false });
   // Zugehen: die Leiste blendet an ihrer alten Stelle aus und ist danach weg.
-  const leave = (sel, act) => page.evaluate(async ([s, a]) => {
+  const leave = (sel, act, arg) => page.evaluate(async ([s, a, x]) => {
     const el = document.querySelector(s);
     const at = () => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
     const inner = el.querySelector('.card-header, .card') || el;
     const was = at(), innerWas = Math.round(inner.getBoundingClientRect().top);
-    window.__app[a]();
+    window.__app[a](x);
     // In Microtasks warten: ein Timer verpasst die 150 ms auf einer belasteten Maschine.
-    for (let i = 0; i < 50 && !el.hasAttribute('data-leaving'); i++) await null;
-    const left = el.hasAttribute('data-leaving');
+    const going = () => el.hasAttribute('data-leaving') || el.hasAttribute('data-parking');
+    for (let i = 0; i < 50 && !going(); i++) await null;
+    const left = going();
     for (const x of el.getAnimations()) { x.pause(); x.currentTime = 0; }
     const now = at(), innerNow = Math.round(inner.getBoundingClientRect().top);
     for (const x of el.getAnimations()) x.play();
     await new Promise(r => setTimeout(r, 400));
-    return { left, gleich: String(was) === String(now) && innerWas === innerNow || { was, now, innerWas, innerNow }, weg: (el.getClientRects().length === 0 || el.getBoundingClientRect().right <= 0) && !el.hasAttribute('data-leaving') };
-  }, [sel, act]);
+    return { left, gleich: String(was) === String(now) && innerWas === innerNow || { was, now, innerWas, innerNow }, weg: (el.getClientRects().length === 0 || el.getBoundingClientRect().right <= 0) && !going() };
+  }, [sel, act, arg]);
   const gone = { left: true, gleich: true, weg: true };
-  expect(await leave('#ideen-card', 'closeAside')).toEqual(gone);
+  expect(await leave('#ideen-card', 'closeAside', 'ideen')).toEqual(gone);
   expect(await leave('#layout-sidebar', 'toggleSidebar')).toEqual(gone);
-  expect(await step('baum')).toEqual({ karte: 1, leiste: 0, baum: 1, treffer: true });
+  expect(await step('baum')).toEqual({ karte: 1, leiste: 0, baum: 1, treffer: true, clip: false });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  expect(await step('auf')).toEqual({ karte: 0, leiste: 0, baum: 0, treffer: true });
+  expect(await step('auf')).toEqual({ karte: 0, leiste: 0, baum: 0, treffer: true, clip: false });
   await page.emulateMedia({ reducedMotion: null });
   await page.evaluate(() => localStorage.removeItem('sidebar-hidden'));
+});
+
+// Jede dieser Eigenschaften hält die Bewegung an: `position`/`visibility` am Baum rechnet alle
+// Zeilen neu, `clip-path` an der Karte zeichnet sie je Bild neu, ein Sprung ruckelt ohnehin.
+test('Seitenbaum aus und ein: Karte gleitet in jeder Ansicht, Kopf steht, Baum bleibt Spalte', async ({ page }) => {
+  await openSection(page);
+  await expect.poll(() => page.evaluate(() => document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition')))).toBe(false);
+  const toggle = (sel) => page.evaluate(async (s) => {
+    const q = (x) => document.querySelector(x);
+    const card = q(s), side = q('#layout-sidebar'), inner = q('#partial-sidebar');
+    const text = [...document.querySelectorAll('#editor-card .page-content-view')].find(e => e.getClientRects().length);
+    const at = (e) => Math.round(e.getBoundingClientRect().left);
+    const was = at(text || card), hero = at(q('.palette-hero'));
+    window.__app.toggleSidebar();
+    for (let i = 0; i < 50; i++) await null;
+    const run = card.getAnimations().filter(a => !a.animationName && !a.transitionProperty);
+    run.forEach(a => { a.pause(); a.currentTime = 0; });
+    const out = { laeufe: run.length, sprung: Math.abs(at(text || card) - was) > 1, kopf: at(q('.palette-hero')) - hero,
+      clip: run.some(a => a.effect.getKeyframes().some(k => 'clipPath' in k)), position: getComputedStyle(side).position, innen: getComputedStyle(inner).visibility };
+    run.forEach(a => a.play());
+    await Promise.all(run.map(a => a.finished));
+    await new Promise(r => setTimeout(r, 50));
+    out.rest = q('.layout').hasAttribute('data-moving') || side.hasAttribute('data-parking');
+    return out;
+  }, sel);
+  const smooth = { laeufe: 1, sprung: false, kopf: 0, clip: false, position: 'sticky', innen: 'visible', rest: false };
+  const both = async (sel) => {
+    expect(await toggle(sel)).toEqual(smooth);
+    // Geparkt ist er weder zu sehen noch per Tab erreichbar.
+    expect(await page.evaluate(() => { const a = document.querySelector('.layout-sidebar .page-item'); a.focus(); return document.activeElement === a; })).toBe(false);
+    expect(await toggle(sel)).toEqual(smooth);
+    await expect(page.locator('.layout-sidebar .page-item').first()).toBeVisible();
+  };
+  await both('#editor-card');
+  await page.evaluate(() => window.__app.toggleChatCard());
+  await expect(page.locator('#chat-card')).toBeVisible();
+  await both('#editor-card');
+  // Ohne Leiste daneben, schon ab 960 px.
+  await page.evaluate(() => window.__app.closeAside('chat'));
+  await page.evaluate(() => window.__app.toggleBookOverviewCard());
+  await expect(page.locator('.card--bookoverview')).toBeVisible();
+  await page.waitForTimeout(400);
+  await both('.card--bookoverview');
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await both('.card--bookoverview');
+  // Ein laufendes Buch-Lektorat öffnet auch den ausgeblendeten Baum, dann als Schublade.
+  await toggle('.card--bookoverview');
+  await page.evaluate(() => window.__app._setSidebarDrawer(true));
+  await expect(page.locator('.layout-sidebar .page-item').first()).toBeInViewport();
+  await page.evaluate(() => window.__app.closeSidebarDrawer());
+  await expect(page.locator('#layout-sidebar')).toBeHidden();
 });
 
 test('Langsam ladender Chat nimmt der danach gewählten Leiste den Fokus nicht', async ({ page }) => {
@@ -447,5 +545,26 @@ test('Langsam ladender Chat nimmt der danach gewählten Leiste den Fokus nicht',
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   expect(slow).toBeGreaterThan(0);
+  await expect(ideen).toBeFocused({ timeout: 1000 });
+});
+
+test('Chat lädt langsamer als die danach gewählten Ideen: beide stehen, der Fokus bleibt in den Ideen', async ({ page }) => {
+  await openSection(page);
+  // Partial-Abruf des Chats aufhalten, bis die Ideen stehen.
+  await page.evaluate(() => {
+    const app = window.__app, load = app._ensurePartial;
+    app._ensurePartial = async function (name) {
+      if (name === 'chat') await new Promise(r => { window.__chatReady = r; });
+      return load.call(this, name);
+    };
+  });
+  await page.keyboard.press(`${MOD}+Shift+Digit1`);
+  await page.keyboard.press(`${MOD}+Shift+Digit2`);
+  const ideen = page.locator('#ideen-card .ideen-input-row .ideen-input');
+  await expect(ideen).toBeFocused();
+  await page.evaluate(() => window.__chatReady());
+  await expect(page.locator('#chat-card')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(await page.evaluate(() => [window.__app.asideTop, window.__app.asideSecond])).toEqual(['ideen', 'chat']);
   await expect(ideen).toBeFocused({ timeout: 1000 });
 });

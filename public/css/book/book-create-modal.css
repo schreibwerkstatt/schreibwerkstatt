@@ -40,7 +40,7 @@
   border-color: var(--color-border-focus);
 }
 .book-create-input:disabled {
-  opacity: var(--opacity-hint);
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 .book-create-field {

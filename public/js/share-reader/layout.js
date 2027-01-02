@@ -17,7 +17,7 @@ import { resolveCardPositions, createObservedSet } from '../comment-card-layout.
 const CARD_GAP = 10;
 // Unter diesem Viewport fällt die Leiste auf eine statische Stapel-Liste zurück
 // (siehe share.css ≥1100px-Branch) — das JS überspringt dann die Verankerung.
-export const FLAT_BELOW = '(max-width: 1099px)';
+export const FLAT_BELOW = '(max-width: 1099.98px)';
 
 // opts:
 //   article()         → das Artikel-Element (#share-article)

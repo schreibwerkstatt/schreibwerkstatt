@@ -1,6 +1,6 @@
 'use strict';
 // Recherche-Einträge und Quellen, die eindeutig an DIESEM Abschnitt hängen —
-// Kontext des Abschnitts-Chats (docs/chats.md#abschnitts-chat):
+// Kontext des Abschnitts-Chats (docs/chats/abschnitts-chat.md#abschnitts-chat):
 //   - Recherche: am Abschnitt verknüpft (research_item_links; ein Einabschnitts-
 //     Kapitel ist derselbe Ort, db/research-items.js#itemIdsAtPlace) oder mit einem
 //     Befund des Recherche-Abgleichs in diesem Abschnitt (research_item_findings).

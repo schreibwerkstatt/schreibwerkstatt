@@ -18,6 +18,7 @@ const {
   listPageStilMetric,
   listPagesWithBody,
 } = require('../../../db/book-chat/analysis');
+const { parseJsonCol } = require('../../../lib/json-col');
 
 // ── get_reviews ──────────────────────────────────────────────────────────────
 
@@ -204,8 +205,7 @@ function _lektoratFindings(input, ctx) {
   const allTyps = [];
   let totalAvailable = 0;
   for (const r of rows) {
-    let errs = [];
-    try { errs = JSON.parse(r.errors_json || '[]'); } catch { errs = []; }
+    const errs = parseJsonCol(r.errors_json);
     if (!Array.isArray(errs)) continue;
     for (const e of errs) {
       allTyps.push(e.typ);

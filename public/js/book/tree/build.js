@@ -4,6 +4,8 @@ import { buildKapitelLabels, buildKapitelNumbers } from '../../chapter-filter.js
 import { isSelectedBook } from '../../cards/book-guard.js';
 import { sameData } from '../../utils/same-data.js';
 import { chapterIndex, excludedByAncestor } from '../chapter-excluded.js';
+import { isChapterItem } from './chapter-items.js';
+import { finishTreeChange, makeChapterItem, makeSoloItem, removePage, setTree } from './mutate.js';
 
 // nav.tree → { len, byId } fuer _chapterExcludedByAncestor.
 const chapterIndexCache = new WeakMap();
@@ -28,7 +30,7 @@ export const treeBuildMethods = {
   //   1. `nav.pages` — flache Seitenliste, Solo-Seiten zuerst, mit `priority`
   //      (Sort-Alias auf `position`) und aufgeloestem `chapterName`.
   //   2. `nav.tree`  — FLACH + depth-annotiert (Ordnungs-Invariante siehe
-  //      tree/load.js). Solo-Seiten werden als Pseudo-Kapitel gewrappt.
+  //      tree/mutate.js). Solo-Seiten werden als Pseudo-Kapitel gewrappt.
   //   3. die drei Sortier-Indexe (`_chapterOrderMap`/`_pageOrderMap`/
   //      `_pageIdOrderMap`), die Filter- und Listen-Sortierungen ausserhalb des
   //      Seitenbaums benutzen (app/app-ui.js#_chapterIdx/_pageIdx/_pageIdIdx).
@@ -75,27 +77,11 @@ export const treeBuildMethods = {
     const openState = this._loadTreeOpenState(bookId);
     const defaultOpen = pages.length < TREE_COLLAPSE_MIN_PAGES;
     const items = [
-      ...pages.filter(p => !p.chapter_id).map(p => ({
-        type: 'chapter',
-        id: 'solo-' + p.id,
-        name: p.name,
-        priority: p.priority,
-        depth: 1,
-        parent_id: null,
-        open: true,
-        solo: true,
-        pages: [p],
-      })),
-      ...flatChapters.map(c => ({
-        type: 'chapter',
-        id: c.id,
-        name: c.name,
-        priority: c.position,
+      ...pages.filter(p => !p.chapter_id).map(makeSoloItem),
+      ...flatChapters.map(c => makeChapterItem(c, {
         depth: c._depth,
-        parent_id: c._parent_id,
-        excluded: c.excluded,
+        parentId: c._parent_id,
         open: Object.prototype.hasOwnProperty.call(openState, c.id) ? !!openState[c.id] : defaultOpen,
-        solo: false,
         hasChildren: (childCountMap.get(c.id) || 0) > 0,
         pages: c.pages,
       })),
@@ -120,10 +106,8 @@ export const treeBuildMethods = {
     const nav = this.$store.nav;
     if (String(this._treeBookId ?? '') === String(bookId)
         && sameData(nav.pages, pages) && sameData(withoutStats(nav.tree), items)) return;
-    nav.pages = pages;
-    nav.tree = items;
-    this._rebuildTreeOrderMaps();
-    this._refreshChapterStats();
+    setTree(nav, { pages, tree: items });
+    finishTreeChange(this, { stats: true });
   },
 
   // Nach jeder In-Place-Aenderung an nav.tree/nav.pages, die deren Identitaet
@@ -155,7 +139,7 @@ export const treeBuildMethods = {
     const chapterIdMap = new Map();
     let chIdx = 0;
     for (const item of this.$store.nav.tree) {
-      if (item.type !== 'chapter' || item.solo) continue;
+      if (!isChapterItem(item)) continue;
       if (!chapterMap.has(item.name)) chapterMap.set(item.name, chIdx);
       chapterIdMap.set(item.id, chIdx);
       chIdx++;
@@ -297,36 +281,12 @@ export const treeBuildMethods = {
   _removePageFromTree(pageId) {
     const id = Number(pageId);
     if (!Number.isFinite(id)) return;
-    const nav = this.$store.nav;
-    let removed = false;
-    const pi = nav.pages.findIndex(p => p.id === id);
-    if (pi >= 0) { nav.pages.splice(pi, 1); removed = true; }
-    for (let i = nav.tree.length - 1; i >= 0; i--) {
-      const it = nav.tree[i];
-      if (it.type !== 'chapter') continue;
-      if (it.solo && it.pages?.[0]?.id === id) {
-        nav.tree.splice(i, 1);
-        removed = true;
-      } else {
-        const j = it.pages.findIndex(p => p.id === id);
-        if (j >= 0) { it.pages.splice(j, 1); removed = true; }
-      }
-    }
-    if (!removed) return;
-    // Alle drei Sortier-Indexe neu bauen, nicht nur den ID-Index: `_pageOrderMap`
+    if (!removePage(this.$store.nav, id)) return;
+    // Alle Sortier-Indexe neu bauen, nicht nur den ID-Index: `_pageOrderMap`
     // keyt auf den SEITENNAMEN und zeigte sonst weiter auf die tote Position
-    // (app/app-ui.js#_pageIdx). Ausserdem verschieben sich durch das Entfernen
-    // die Positionen aller nachfolgenden Seiten. Zaehlt zugleich die Baum-
-    // Revision hoch: die Memos (Suche, Stand-Filter, Kapitelstand) keyen auf die
-    // Identitaet von nav.tree, die die splices oben stehen lassen — ohne Bump
-    // zeigte ein aktiver Filter die geloeschte Seite weiter.
-    this._rebuildTreeOrderMaps();
-    this._refreshChapterStats();
-    // Neue Array-Identitaet fuer nav.pages: der Tagebuch-Kalender cacht
-    // identity-gated (diary-calendar.js, `cache.pagesRef`), der splice oben
-    // laesst die Identitaet stehen — ohne das zeigte er die geloeschte Seite
-    // weiter an, egal von wo geloescht wurde.
-    nav.pages = [...nav.pages];
+    // (app/app-ui.js#_pageIdx). Zaehlt zugleich die Baum-Revision hoch, ohne die
+    // ein aktiver Filter die geloeschte Seite weiter zeigte.
+    finishTreeChange(this, { stats: true });
     window.dispatchEvent(new CustomEvent(EVT.PAGE_REMOVED, { detail: { pageId: id } }));
   },
 

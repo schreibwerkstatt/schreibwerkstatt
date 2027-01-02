@@ -7,8 +7,7 @@
 import { fetchJson } from '../utils.js';
 import { ctxRow } from './reference-rows.js';
 import { loadToken } from './book-guard.js';
-
-const normName = (s) => String(s || '').trim().toLowerCase();
+import { nameKey } from '../shared/fold-sharp-s.js';
 
 /** Kontext-Regel des Reiters (pure). Welt-Fakten haengen ueber
  *  `world_fact_chapters` an Kapiteln (`chapter_ids`), nicht an Abschnitten. Zum
@@ -18,7 +17,7 @@ const normName = (s) => String(s || '').trim().toLowerCase();
  *  Fakten ohne Kapitel-Bruecke in den Kontext. Sonst zaehlt der Kapitel-Anker
  *  ('chapter'). Kopie statt Mutation: `refCtx` an Kopien (ctxRow, stabil je Quell-Array). */
 export function selectWeltfaktenForPage(all, { pageName = '', chapterId = null, inText = () => false } = {}) {
-  const pn = normName(pageName);
+  const pn = nameKey(pageName);
   const onPage = [];
   const inChapter = [];
   for (const f of all || []) {
@@ -26,7 +25,7 @@ export function selectWeltfaktenForPage(all, { pageName = '', chapterId = null, 
     const inChap = chapterId != null && ids.some(x => Number(x) === Number(chapterId));
     // Abschnittsnamen sind nicht buchweit eindeutig: der Herkunfts-Abschnitt
     // zaehlt nur, wenn der Fakt nicht an einem ANDEREN Kapitel haengt.
-    const fromPage = !!pn && normName(f?.seite) === pn && (!ids.length || inChap);
+    const fromPage = !!pn && nameKey(f?.seite) === pn && (!ids.length || inChap);
     if (fromPage || (f?.subjekt && inText(f.subjekt))) onPage.push(f);
     else if (inChap) inChapter.push(f);
   }

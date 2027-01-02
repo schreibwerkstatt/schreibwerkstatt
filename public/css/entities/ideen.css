@@ -23,6 +23,13 @@
 }
 .ideen-input:focus { outline: none; border-color: var(--color-border-focus); }
 .ideen-input:disabled { opacity: var(--opacity-disabled); }
+.ideen-input-row .ideen-input {
+  padding: var(--space-6) var(--space-sm);
+  field-sizing: content;
+  max-height: 40vh;
+  overflow-y: auto;
+  resize: none;
+}
 /* Mobile: 16px verhindert iOS-Zoom beim Fokus. */
 @media (max-width: 768px) {
   .ideen-input { font-size: var(--font-size-reading); }
@@ -33,25 +40,31 @@
 .ideen-loading,
 .ideen-section { margin-top: var(--space-md); }
 .idee-item {
-  /* Breite der Knopfgruppe rechts oben (.idee-menu, .icon-btn--ghost = 28px). */
-  --idee-menu-w: 28px;
   position: relative;
-  border: var(--border-thin) solid var(--color-border);
-  background: var(--color-bg);
-  padding: var(--space-10) calc(var(--idee-menu-w) + var(--space-10)) var(--space-10) var(--space-md);
-  margin-bottom: var(--space-6);
-  border-radius: var(--radius-none);
+  border-bottom: var(--border-thin) solid var(--color-border);
+  padding-block: var(--space-xs);
+  line-height: var(--lh-base);
 }
-/* Offene Zeile: Haken + ⋯ nebeneinander. Der Platz bleibt auch im Ruhezustand
-   frei (hover-reveal): die Knopffläche ist durchscheinend, über Text wären
-   Haken und Wörter unlesbar. */
-.idee-item:has(.idee-done-btn) { --idee-menu-w: calc(2 * 28px + var(--space-3)); }
-.idee-item--erledigt { opacity: var(--opacity-disabled); }
+/* Touch: Haken und ⋯ stehen immer da (hover-reveal) und brauchen ihren Platz. */
+@media (hover: none) {
+  .idee-item { --idee-menu-w: 28px; padding-right: var(--idee-menu-w); }
+  .idee-item:has(.idee-done-btn) { --idee-menu-w: calc(2 * 28px); }
+}
+/* Offene Zeile: am Griff ziehbar (book/ideen-dnd.js). */
+.idee-item--drag {
+  --board-dnd-clone-accent: var(--card-accent-ideen);
+}
+/* In einer gewählten Sortierung ist die Liste kein Ablageziel, nur der Seitenbaum. */
+.ideen-dnd-list--fixed { --board-dnd-accent: transparent; }
+.idee-item--erledigt { opacity: var(--opacity-dimmed); }
 .idee-item--erledigt .idee-content { text-decoration: line-through; }
 /* Im Bearbeiten (ideen-edit.html) voll deckend: ein gedimmtes Feld sähe gesperrt aus. */
 .idee-item--erledigt:has(.idee-edit) { opacity: 1; }
-/* Stufen-Plakette: .stage-badge + .stage--<stufe> (components/stage.css). */
-.idee-status-badge { margin-bottom: var(--space-6); }
+/* Stufe als Farbpunkt in der Griff-Spalte (`.drag-gutter__mark`), Wort im Tooltip.
+   Farbe: components/stage.css. */
+.idee-grip,
+.idee-status-mark { font-size: var(--font-size-sm); }
+.idee-status-mark { --dot-color: var(--stage-accent); }
 .idee-content {
   font-size: var(--font-size-sm);
   white-space: pre-wrap;
@@ -92,16 +105,18 @@
 .idee-edit-foot > .idee-edit-actions { margin-left: auto; }
 /* Trigger-Position in der Ideen-Karte; das Meatball-Menü selbst nutzt das
    geteilte .context-menu-Vokabular (nach <body> teleportiert, JS-positioniert). */
+/* Liegt beim Überfahren über dem Zeilenende: die Fläche deckt, sonst wären Haken
+   und Wörter unlesbar. */
 .idee-menu {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 0;
+  right: 0;
   display: flex;
-  gap: var(--space-3);
+  background: var(--color-surface);
 }
+@media (hover: none) { .idee-menu { background: none; } }
 .idee-content--moving { opacity: var(--opacity-muted); }
 .idee-item--moving {
-  border-color: var(--color-accent);
   box-shadow: 0 0 0 1px var(--color-accent);
 }
 

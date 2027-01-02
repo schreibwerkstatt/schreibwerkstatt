@@ -24,6 +24,7 @@ const { normalizeChatIdeeProposals, ideeProposalKey } = require('../../lib/chat-
 const { CHANGE_TYPES } = require('../../db/research-changes');
 const { buildHandlungsverlauf } = require('../../lib/handlungsverlauf');
 const { summaryMap } = require('../../db/page-summaries');
+const { parseJsonCol } = require('../../lib/json-col');
 
 /**
  * Werkzeugliste unter dem Web-Such-Gesamtdeckel: `max_uses` des serverseitigen
@@ -112,8 +113,7 @@ function validateAnswerSources(raw, webResults, { max = 20, extra = [] } = {}) {
 function sessionProposalMemory(sessionId, limit = 30, bookId = null) {
   const out = [];
   for (const raw of sessionProposalContextInfos(sessionId)) {
-    let ci;
-    try { ci = JSON.parse(raw); } catch { continue; }
+    const ci = parseJsonCol(raw);
     for (const p of Array.isArray(ci?.proposals) ? ci.proposals : []) {
       if (p?.type === 'idee_create') {
         const content = String(p.fields?.content || '').replace(/\s+/g, ' ').trim();
@@ -180,8 +180,7 @@ function sessionPriorSources(sessionId, { answers = 5, max = 40 } = {}) {
   const out = [];
   const seen = new Set();
   for (const raw of sessionAnswerSourceInfos(sessionId, answers)) {
-    let ci;
-    try { ci = JSON.parse(raw); } catch { continue; }
+    const ci = parseJsonCol(raw);
     for (const s of Array.isArray(ci?.answer_sources) ? ci.answer_sources : []) {
       const n = normalizeUrl(s?.url);
       if (!n || seen.has(n)) continue;
@@ -232,7 +231,7 @@ function researchMessageContext(raw, bookId) {
 
 function readMessageContext(userMsgId) {
   if (!userMsgId) return null;
-  try { return JSON.parse(messageContextInfo(userMsgId) || 'null')?.research_context || null; } catch { return null; }
+  return parseJsonCol(messageContextInfo(userMsgId))?.research_context || null;
 }
 
 // Auszug-Deckel: genug, damit das Modell weiss, wovon die Szene handelt und

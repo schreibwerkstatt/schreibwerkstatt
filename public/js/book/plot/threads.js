@@ -1,7 +1,7 @@
 // Plot-Werkstatt: Strang-CRUD (Swimlanes) — Anlegen, Bearbeiten inkl.
 // exklusiver Figuren-Bindung, Farb-Picker, Löschen, Reihenfolge.
 
-import { fetchJson } from '../../utils.js';
+import { sendJson } from '../../utils.js';
 import { ACT_PALETTE } from './constants.js';
 import { afterUnsaved } from '../../unsaved.js';
 
@@ -12,24 +12,17 @@ export const threadsMethods = {
     const app = window.__app;
     const name = (this.newThreadName || '').trim();
     if (!name) { this.errorMessage = app.t('plot.error.nameRequired'); return; }
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const thread = await fetchJson('/plot/threads', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: m.bookId, name }),
-      });
-      if (!m.ok()) return;
-      this.threads = [...this.threads, thread];
-      this._memos = {};
-      this._recordCreate('thread', thread?.id);
-      this.newThreadName = '';
-      this.addingThread = false;
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    return this._runMutation({
+      request: (bookId) => sendJson('/plot/threads', 'POST', { book_id: bookId, name }),
+      apply: (thread) => {
+        this.threads = [...this.threads, thread];
+        this._memos = {};
+        this._recordCreate('thread', thread?.id);
+        this.cancelAddThread();
+        // Die neue Zeile steht unten im Raster, oft ausserhalb des Bildes.
+        this._revealThread?.(thread?.id, { scroll: true });
+      },
+    });
   },
 
   // Ein anderer offener Strang/Akt/Beat wird zuerst gespeichert (unsaved.js).
@@ -84,46 +77,17 @@ export const threadsMethods = {
     // Unverändert → kein PATCH, kein Record (der leerte sonst den Redo-Stack
     // und das nächste Strg+Z täte sichtbar nichts) — wie saveEditAct/saveEditBeat.
     if (Object.keys(after).every(k => after[k] === before[k])) { this.cancelEditThread(); return; }
-    // Wie saveEditAct: im Undo/Redo-Flight nicht dazwischen schreiben.
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const updated = await fetchJson(`/plot/threads/${thread.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(after),
-      });
-      if (!m.ok()) return;
-      this.threads = this.threads.map(t => (t.id === updated.id ? updated : t));
-      this._memos = {};
+    return this._runMutation(this._rowPatch('threads', thread.id, after, () => {
       this._recordThreadFields(thread.id, before, after);
       this.editingThreadId = null;
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    }));
   },
 
   async setThreadColor(thread, key) {
     const farbe = ACT_PALETTE.includes(key) ? key : null;
     if (farbe === (thread.farbe || null)) return;
-    // Kein Schreiben während Undo/Redo/anderer Mutation (Record-Verlust).
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const updated = await fetchJson(`/plot/threads/${thread.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ farbe }),
-      });
-      if (!m.ok()) return;
-      this.threads = this.threads.map(t => (t.id === updated.id ? updated : t));
-      this._memos = {};
-      this._recordThreadFields(thread.id, { farbe: thread.farbe || null }, { farbe });
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    return this._runMutation(this._rowPatch('threads', thread.id, { farbe },
+      () => this._recordThreadFields(thread.id, { farbe: thread.farbe || null }, { farbe })));
   },
 
   async deleteThread(thread) {
@@ -139,30 +103,24 @@ export const threadsMethods = {
     // um bzw. befördert die eigenen Akte zu geteilten (act_id-Remap über viele
     // Beats) — wie beim Fork neu laden statt lokal raten.
     const hadOwnActs = this._threadHasOwn(thread.id);
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      await fetchJson(`/plot/threads/${thread.id}`, { method: 'DELETE' });
-      if (!m.ok()) return;
-      // Bewusst nicht rückgängig machbar (Begründung in plot/history.js): ein
-      // Snapshot müsste Bindungen, die Strang-Zuordnung jedes Beats und ggf. die
-      // eigene Aktstruktur tragen und all ihre IDs neu vergeben → Historie leeren.
-      this._clearHistory();
-      if (this.editingThreadId === thread.id) this.editingThreadId = null;
-      if (this.isActionMenuOpen(`thread:${thread.id}`)) this.closeActionMenu();
-      if (hadOwnActs) {
-        await this.loadBoard();
-      } else {
+    return this._runMutation({
+      errorKey: 'plot.error.delete',
+      request: () => sendJson(`/plot/threads/${thread.id}`, 'DELETE'),
+      apply: async () => {
+        // Bewusst nicht rückgängig machbar (Begründung in plot/history.js): ein
+        // Snapshot müsste Bindungen, die Strang-Zuordnung jedes Beats und ggf. die
+        // eigene Aktstruktur tragen und all ihre IDs neu vergeben → Historie leeren.
+        this._clearHistory();
+        if (this.editingThreadId === thread.id) this.editingThreadId = null;
+        if (this.isActionMenuOpen(`thread:${thread.id}`)) this.closeActionMenu();
+        if (hadOwnActs) { await this.loadBoard(); return; }
         this.threads = this.threads.filter(t => t.id !== thread.id);
         // Server setzt thread_id der Beats auf NULL (SET NULL) — lokal spiegeln,
         // die Beats fallen in die „ohne Strang"-Lane.
         this.beats = this.beats.map(b => (b.thread_id === thread.id ? { ...b, thread_id: null } : b));
         this._memos = {};
-      }
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
-    } finally { m.end(); }
+      },
+    });
   },
 
   // Strang-Reihenfolge per Pfeil-Button (a11y, analog moveAct).
@@ -177,29 +135,7 @@ export const threadsMethods = {
     const orderBefore = ordered.map(t => t.id); // Undo-Ziel
     const orderAfter = [...orderBefore];
     [orderAfter[idx], orderAfter[swap]] = [orderAfter[swap], orderAfter[idx]];
-    const m = this._beginMutation();
-    if (!m) return;
-    // Unveränderlich (neue Objekte), damit der Snapshot beim PUT-Fehler zurückrollt.
-    const snapshot = this.threads;
-    const pos = new Map(orderAfter.map((id, i) => [id, i]));
-    this.threads = ordered
-      .map(t => ({ ...t, position: pos.get(t.id) }))
-      .sort((a, b) => a.position - b.position);
-    this._memos = {};
-    try {
-      await fetchJson('/plot/threads/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: m.bookId, order: orderAfter }),
-      });
-      if (!m.ok()) return;
-      this._recordThreadOrder(orderBefore, orderAfter);
-      this.errorMessage = '';
-    } catch (e) {
-      if (!m.ok()) return;
-      this.threads = snapshot;
-      this._memos = {};
-      this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    return this._runMutation(this._rowOrder('threads', orderAfter,
+      () => this._recordThreadOrder(orderBefore, orderAfter)));
   },
 };

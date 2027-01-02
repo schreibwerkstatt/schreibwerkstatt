@@ -4,7 +4,7 @@
   position: relative;
   margin-top: var(--space-14);
   padding-left: 28px;
-  border-left: 2px solid var(--color-border);
+  border-left: var(--border-thick) solid var(--color-border);
 }
 
 .figur-detail .global-zeitstrahl-body {
@@ -79,7 +79,7 @@
   height: 8px;
   border-radius: 50%;
   background: var(--color-primary);
-  border: 2px solid var(--color-surface);
+  border: var(--border-thick) solid var(--color-surface);
   box-shadow: 0 0 0 1.5px var(--color-border);
 }
 

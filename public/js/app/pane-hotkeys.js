@@ -2,7 +2,7 @@
 //   F6 / Shift+F6          — reihum: Seitenbaum → Hauptbereich → Leiste(n)
 //   ⌘/Strg+F6              — Höhe zweier Leisten übereinander: oben grösser → gleich
 //                            gross → unten grösser (aside-resize.js)
-//   ⌘/Strg+Shift+Komma     — Seitenbaum aus- und einblenden (app-chrome.js)
+//   ⌘/Strg+Shift+Komma     — Seitenbaum aus- und einblenden (sidebar.js)
 //
 // Nur wo es mehr als einen Bereich gibt: sonst behält der Browser F6 (Adresszeile).
 // Nicht im Focus-Editor und nicht hinter einem offenen Dialog.
@@ -10,7 +10,7 @@
 import { trackLayout } from '../usage-layout.js';
 import { NORMAL_SELECTOR } from '../editor/shared/active-editor.js';
 import { setStackLevel } from '../aside-resize.js';
-import { shown, firstShown, focusAside, focusMainContent, dialogOpen } from './pane-focus.js';
+import { shown, firstShown, focusAside, focusMainContent, hotkeyBlocked, takeHotkey } from './pane-focus.js';
 
 const ASIDE = '.aside-split-aside';
 
@@ -42,12 +42,12 @@ export const paneHotkeyMethods = {
   },
 
   handlePaneHotkey(event) {
-    if (event.defaultPrevented || event.altKey || event.isComposing) return;
+    if (event.altKey) return;
     const mod = event.metaKey || event.ctrlKey;
     const cycle = event.key === 'F6' && !mod;
     const tree = mod && event.shiftKey && event.code === 'Comma';
     const split = event.key === 'F6' && mod && !event.shiftKey;
-    if ((!cycle && !tree && !split) || this.focusActive || dialogOpen()) return;
+    if ((!cycle && !tree && !split) || this.focusActive || hotkeyBlocked(event)) return;
     if (tree) {
       if (!this.hasSidebar) return;
       event.preventDefault();
@@ -61,14 +61,12 @@ export const paneHotkeyMethods = {
     }
     const panes = this._panes();
     if (panes.length < 2) return;
-    event.preventDefault();
-    if (event.repeat) return;
     const active = document.activeElement;
     const main = panes.findIndex(p => p.main);
     // Die Leisten liegen im Hauptbereich: zuerst sie prüfen.
     let current = panes.findIndex(p => !p.main && p.el.contains(active));
     if (current < 0) current = main;
-    trackLayout('pane-cycle');
-    panes[nextPane(panes.length, current, event.shiftKey ? -1 : 1, main)].focus();
+    const next = panes[nextPane(panes.length, current, event.shiftKey ? -1 : 1, main)];
+    takeHotkey(this, event, () => { trackLayout('pane-cycle'); next.focus(); });
   },
 };

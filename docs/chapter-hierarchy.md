@@ -92,6 +92,7 @@ In [lib/content-store/backends/localdb.js](../lib/content-store/backends/localdb
 [public/js/book/tree.js](../public/js/book/tree.js) — flach mit Depth-Annotation:
 
 - `loadPages` walkt nested `tree.chapters` rekursiv → `this.tree` als flacher depth-first Array. Jedes Item: `{ ..., depth, parent_id, hasChildren }`.
+- Umgebaut werden `nav.tree`/`nav.pages` nur über [tree/mutate.js](../public/js/book/tree/mutate.js) (Bauplan der Einträge, Einfügen, Entfernen, Umbenennen, Umsortieren), danach `finishTreeChange`. **Why:** ein eigener Schreiber vergisst Indexe, `chapterName` oder das schon nachgezogene Kapitel. Gegated: [tree-mutate.test.mjs](../tests/unit/tree-mutate.test.mjs).
 - `hasChildren` (true wenn das Kapitel Sub-Kapitel hat) erlaubt Chevron + Collapse auch für Kapitel ohne eigene Seiten.
 - `filteredTree` ([public/js/app.js](../public/js/app.js)): zwei-Pass-Filter. Pass 1 matcht Abschnittsnamen **und Kapitelnamen** — trifft der Kapitelname, gehört das ganze Kapitel samt Unterbaum zum Ergebnis. Pass 2 fügt Vorfahren matchender Sub-Kapitel hinzu (mit leerer Page-Liste), damit Deep-Treffer Kontext zeigen. Die Treffer sind **Kopien** mit gefilterten `pages`: Kennzahlen am Kapitelkopf rechnen darum nie an der Kopie — der Bearbeitungsstand (`chapterEditStatus`) immer am echten Baum-Item über den ganzen Unterbaum, das Abschnitts-Tag (`_chapterPageCount`) als Treffer im Unterbaum (`subtreeHitCounts`), ohne Filter als `pageTotal`.
 - Einrückung: `sidebar.html` bindet `--depth` an jedes `.tree-chapter`; [tree-history.css](../public/css/page/tree-history.css) rückt um `(depth − 1) × --tree-indent-step` ein, eine Stufe = die Einrückung der Abschnitte eines Kapitels (`.tree-chapter-pages`). Ein Unterkapitel-Kopf steht so auf der Höhe der Abschnitte seines Elternkapitels, seine Abschnitte und die dritte Ebene je eine Stufe tiefer; die Klassen `.tree-chapter--depth-2/3` tragen nur Abstände und die abgestufte Schrift.
@@ -120,7 +121,7 @@ In [lib/content-store/backends/localdb.js](../lib/content-store/backends/localdb
 - Das Ergebnis trägt `includeSubchapters` und `pageCount` (Seiten mit Text). Ein Cache-Treffer schreibt nur dann einen Verlaufseintrag, wenn er sich vom jüngsten unterscheidet ([db/chapter-reviews.js](../db/chapter-reviews.js)).
 - Dedup pro Kapitel: läuft schon ein Lauf mit anderem Umfang, antwortet der POST `409 CHAPTER_REVIEW_OTHER_SCOPE_RUNNING` statt den fremden Lauf zurückzugeben.
 - Position im Prompt („Kapitel X von Y", Vorgänger/Nachfolger) zählt alle Kapitel des Baums depth-first, Sub-Kapitel und leere eingeschlossen — dieselbe Zählung wie die Positions-Kachel der Karte (`kdPosition`). Bei `true` ist der Nachfolger das erste Kapitel hinter dem Teilbaum.
-- Multi-Pass: die Teil-Analysen bekommen `teil: { nr, von }`, damit das Modell den Schnitt nicht als fehlenden Anfang/Schluss wertet. Die Teile schneidet `splitGroupsIntoChunks` an Abschnittsgrenzen; ein einzelner Abschnitt über `perChunk` wird an Absatz-/Satzgrenzen in Teile mit gleichem Titel zerlegt (Regeln: [komplett.md](komplett.md#single-pass-vs-multi-pass)) — so bleibt auch ein Kapitel aus einem einzigen langen Abschnitt auf Providern mit kleinem Kontextfenster bewertbar.
+- Multi-Pass: die Teil-Analysen bekommen `teil: { nr, von }`, damit das Modell den Schnitt nicht als fehlenden Anfang/Schluss wertet. Die Teile schneidet `splitGroupsIntoChunks` an Abschnittsgrenzen; ein einzelner Abschnitt über `perChunk` wird an Absatz-/Satzgrenzen in Teile mit gleichem Titel zerlegt (Regeln: [komplett.md](komplett/single-multi.md#single-pass-vs-multi-pass)) — so bleibt auch ein Kapitel aus einem einzigen langen Abschnitt auf Providern mit kleinem Kontextfenster bewertbar.
 
 Frontend [public/js/cards/kapitel-review-card.js](../public/js/cards/kapitel-review-card.js):
 
@@ -213,21 +214,3 @@ Auswertungen beschriften Kapitel mit **Nummer vor dem Namen** («12 · I'd final
 4. **`pages.position`** ist per-Bucket lückenlos. Buchweite Lesereihenfolge nur über `globalPageOrderSql()` (Kapitel-Position, dann Abschnitts-Position) — korrekt, weil der Tree kanonisch ist. SSoT bleibt order_json.
 5. **`mapChapter` muss `parent_chapter_id` exposeen** — alle Export-Builder + PDF-Renderer berechnen Tiefe daraus. Drop = stille Flach-Darstellung.
 6. **DnD-Validierung** prüft Self-Cycle + Max-Depth bevor Drop akzeptiert wird (`onMove`). Server-Validator ist letzte Verteidigungslinie; UI-Validation gibt visuelles Feedback (Cursor + ggf. Drop-Verbot-Indicator).
-
-## Tests
-
-- [tests/integration/book-order.test.js](../tests/integration/book-order.test.js)
-  - Validator: akzeptiert depth ≤ 3, wirft `MAX_DEPTH` bei 4
-  - bookTree: `subchapters[]` nested-Output
-  - `flattenTree`: depth-first Page-Liste + chapterName-Mapping
-  - `getDescendantChapterIds`: rekursive CTE
-  - Kanonische Reihenfolge (putOrder + Normalisierung eines alten Trees), SQL-Lesereihenfolge, `reconcile` ohne vierte Ebene, `createChapter` → `CHAPTER_MAX_DEPTH`, `deleteChapter` an Ort und Stelle, `savePage` ohne Struktur-Write, `OrderConflictError`, Strukturversion bei Umbenennen
-- [tests/integration/book-structure-api.test.js](../tests/integration/book-structure-api.test.js)
-  - `order_updated_at`/`structure_at`, `409 ORDER_CONFLICT`, `400 CHAPTER_MAX_DEPTH`, Chat-Filter = Teilbaum, Quellen-Fundstellen in Lesereihenfolge, Faktencheck-Kapitel per ID
-- [tests/unit/chapter-subtree-export.test.mjs](../tests/unit/chapter-subtree-export.test.mjs)
-  - Kapitel ohne eigenen Abschnitt: Überschriften-Gruppe (Live + Fassung), Tiefe 2/3, Nummern `1.1`/`1.1.1`, Vererbung `unnumbered`
-  - Kapitel-Scope = Teilbaum (`chapterScopeIds`), Probeseiten, HTML/MD/DOCX/EPUB/PDF
-- [tests/unit/pdf-export-defaults.test.js](../tests/unit/pdf-export-defaults.test.js)
-  - `numberingMode` Default `nested`, akzeptiert `flat`, verwirft Bogus
-  - `breakBeforeSubchapter` Default true, akzeptiert false
-  - `toc.depth: 3` akzeptiert

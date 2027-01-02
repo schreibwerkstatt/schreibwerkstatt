@@ -32,7 +32,7 @@ body.board-dnd-active .board-dnd-zone {
 .board-dnd-ghost {
   background: color-mix(in srgb, var(--board-dnd-accent, var(--card-accent)) 14%, transparent);
   border: 1px dashed var(--board-dnd-accent, var(--card-accent));
-  border-left-width: 3px;
+  border-left-width: var(--border-accent);
   opacity: 1;
 }
 .board-dnd-ghost > * { visibility: hidden; }
@@ -54,5 +54,26 @@ body.board-dnd-active .board-dnd-zone {
   opacity: var(--opacity-soft);
   cursor: grabbing;
   transition: none;
+}
+/* Schlanke Marke statt der ganzen Karte: eine Zeile (`data-dnd-label`) neben dem
+   Zeiger, damit das Ziel lesbar bleibt. Dauerhaft ueber `.board-dnd-slim` an der
+   Karte, sonst solange der Zeiger ueber dem Seitenbaum steht
+   (ideen-board/tree-drop.js). `!important`: SortableJS setzt die Masse inline. */
+.board-dnd-dragging.board-dnd-slim,
+body.ideen-tree-drop-over .board-dnd-dragging {
+  display: block;
+  width: 16rem !important;
+  height: auto !important;
+  padding: var(--space-3) var(--space-sm);
+  translate: var(--space-sm) calc(1lh + var(--space-md));
+}
+.board-dnd-dragging.board-dnd-slim :not(:has([data-dnd-label]), [data-dnd-label]),
+body.ideen-tree-drop-over .board-dnd-dragging :not(:has([data-dnd-label]), [data-dnd-label]) { display: none; }
+.board-dnd-dragging.board-dnd-slim [data-dnd-label],
+body.ideen-tree-drop-over .board-dnd-dragging [data-dnd-label] {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 }

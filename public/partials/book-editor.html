@@ -32,10 +32,10 @@
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg>
         </button>
         <span class="icon-btn-badge-wrap" x-show="commentTotalCount > 0" x-cloak>
-          <button type="button" class="icon-btn icon-btn--ghost" @click="toggleCommentRail()"
+          <button type="button" class="icon-btn icon-btn--ghost" data-hotkey="comments" @click="toggleCommentRail()"
                   :class="{ 'is-active': commentRailVisible }"
                   :aria-pressed="commentRailVisible"
-                  :data-tip="$app.t('share.rail.toggle')" :aria-label="$app.t('share.rail.toggle')">
+                  :data-tip="$app.withHotkey($app.t('share.rail.toggle'), 'comments')" :aria-label="$app.t('share.rail.toggle')">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#messages-square"/></svg>
           </button>
           <span class="icon-btn-badge" x-show="commentOpenCount > 0" x-text="commentOpenCount"
@@ -131,7 +131,7 @@
           <div class="book-editor-chapter-header" @contextmenu="$app.openChapterContextMenu($event, block.chapterId)" x-long-press>
             <span class="book-editor-chapter-name edit-status-meter" :class="$app.editStatusClass($app.chapterEditStatus(chapterTreeItem(block.chapterId)))" x-text="block.name"></span>
             <span x-show="$store.badges.chapterIdeenCounts[block.chapterId] > 0" class="count-badge count-badge--outline ideen-count-badge internal-link"
-                  @click.stop="$app.openIdeenForChapter(block.chapterId)" x-text="$store.badges.chapterIdeenCounts[block.chapterId]"
+                  data-hotkey="pageIdeen" :data-hotkey-label="$app.t('ideen.titleChapter')" @click.stop="$app.openIdeenForChapter(block.chapterId)" x-text="$store.badges.chapterIdeenCounts[block.chapterId]"
                   :data-tip="$app.t('ideen.openCountTitle', { n: $store.badges.chapterIdeenCounts[block.chapterId] })"></span>
           </div>
         </template>
@@ -160,7 +160,7 @@
 
             <!-- Titel-Kopf: Metadata, ausserhalb des Bodys (book-editor/head.js). -->
             <div class="book-editor-head" x-show="headShown(block)" x-cloak><template x-for="feld in headFieldList()" :key="feld">
-              <textarea rows="1" class="book-editor-head__field" :class="'book-editor-head__field--' + feld" x-show="headFieldShown(block, feld)" data-spellcheck="spelling" :data-head-page="block.pageId" :data-head-field="feld"
+              <textarea rows="1" x-fit-height.auto class="book-editor-head__field" :class="'book-editor-head__field--' + feld" x-show="headFieldShown(block, feld)" data-spellcheck="spelling" :data-head-page="block.pageId" :data-head-field="feld"
                         :value="headFieldValue(block.pageId, feld)" :placeholder="$app.t('headline.field.' + feld)" :aria-label="$app.t('headline.field.' + feld)"
                         :readonly="!_canEdit()" x-init="$nextTick(() => headAutosize($el))" @input="headInput(block, feld, $el)" @keydown="headKeydown(feld, $event)" @blur="headSave(block, feld, $event.target)"></textarea>
             </template></div>
@@ -217,8 +217,8 @@
       <div class="comment-rail__head">
         <span class="comment-rail__title" x-text="$app.tn('share.comments.countLabel', commentThreads.length + commentGeneralThreads.length)"></span>
         <button type="button" class="icon-btn icon-btn--ghost"
-                @click="toggleCommentRail()"
-                :data-tip="$app.t('share.rail.collapse')" :aria-label="$app.t('share.rail.collapse')">
+                data-hotkey="comments" @click="toggleCommentRail()"
+                :data-tip="$app.withHotkey($app.t('share.rail.collapse'), 'comments')" :aria-label="$app.t('share.rail.collapse')">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
         </button>
       </div>

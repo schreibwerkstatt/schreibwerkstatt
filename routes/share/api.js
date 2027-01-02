@@ -18,6 +18,7 @@ const H = require('../../lib/share-helpers');
 
 const { jsonBody, INTRO_MAX, resolveBidsToPages, backfillScopeBlockIds, serializeCommentForOwner } = H;
 const { chapterScopeIds } = require('../../lib/load-contents');
+const { toIntId } = require('../../lib/validate');
 
 // ── Auth-Mw ──────────────────────────────────────────────────────────────────
 function requireSession(req, res, next) {
@@ -128,8 +129,8 @@ function register(router) {
   // ohne Anker (oder mit verschwundenem) zählt die Seite eines Page-Shares, sonst keine.
   router.get('/api/page-comment-counts', requireSession, async (req, res) => {
     const ownerEmail = sessionEmail(req);
-    const bookId = parseInt(req.query.book_id, 10);
-    if (!Number.isInteger(bookId) || bookId <= 0) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
+    const bookId = toIntId(req.query.book_id);
+    if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
     if (!guardBook(req, res, bookId, 'viewer')) return;
     try {
       const rows = shareLinks.openReaderCommentsForBook(ownerEmail, bookId, { allLinks: req.bookRole === 'owner' });
@@ -159,8 +160,8 @@ function register(router) {
   // Buch-Share des Buchs.
   router.get('/api/page-link-counts', requireSession, async (req, res) => {
     const ownerEmail = sessionEmail(req);
-    const bookId = parseInt(req.query.book_id, 10);
-    if (!Number.isInteger(bookId) || bookId <= 0) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
+    const bookId = toIntId(req.query.book_id);
+    if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
     if (!guardBook(req, res, bookId, 'viewer')) return;
     try {
       const links = shareLinks.activeLinksForOwnerBook(ownerEmail, bookId);
@@ -204,8 +205,8 @@ function register(router) {
   // share_token → Reply/Resolve/Delete nutzen die bestehenden Owner-Endpoints.
   router.get('/api/book-comments/:book_id', requireSession, async (req, res) => {
     const ownerEmail = sessionEmail(req);
-    const bookId = parseInt(req.params.book_id, 10);
-    if (!Number.isInteger(bookId) || bookId <= 0) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
+    const bookId = toIntId(req.params.book_id);
+    if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
     if (!guardBook(req, res, bookId, 'viewer')) return;
     try {
       // Buch-Owner: auch die Kommentare auf Links seiner Mitarbeiter.
@@ -330,6 +331,8 @@ function register(router) {
     try {
       shareReview.withReviewers(token, req.body?.reviewers, req.body?.known_reviewer_ids,
         () => shareLinks.updateShareLink(token, ownerEmail, patch));
+      // Eine neue Schreibweise aendert den Namen an den Kommentaren (Owner-Leisten).
+      if (Array.isArray(req.body?.reviewers)) emitBookMeta(current.book_id, 'comments');
       res.json(_listRow(shareLinks.getShareLinkByToken(token), ownerEmail));
     } catch (e) {
       logger.error('[share/api/links PATCH] ' + e.message);
@@ -410,8 +413,8 @@ function register(router) {
   // die auch loeschen darf.
   router.get('/api/usage', requireSession, async (req, res) => {
     const kind = req.query.kind === 'chapter' ? 'chapter' : 'page';
-    const id = parseInt(req.query.id, 10);
-    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error_code: 'INVALID_ID' });
+    const id = toIntId(req.query.id);
+    if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
     let target;
     try { target = kind === 'chapter' ? await contentStore.loadChapter(id) : await contentStore.loadPage(id); }
     catch { return res.status(404).json({ error_code: 'NOT_FOUND' }); }
@@ -428,7 +431,7 @@ function register(router) {
     const body = String((req.body?.body || '')).trim();
     if (!body) return res.status(400).json({ error_code: 'BODY_REQUIRED' });
     if (body.length > H.BODY_MAX) return res.status(400).json({ error_code: 'BODY_TOO_LONG' });
-    const target = parseInt(req.body?.parent_id, 10);
+    const target = toIntId(req.body?.parent_id);
     if (!Number.isInteger(target)) return res.status(400).json({ error_code: 'INVALID_PARENT' });
     // Flacher Thread: Antwort auf eine Antwort hängt unter denselben Root.
     const parentId = shareLinks.resolveThreadRootId(target, token);
@@ -458,7 +461,7 @@ function register(router) {
   // Leser-Benachrichtigung). `:id` = Kommentar, auf den geantwortet wird.
   router.post('/api/comments/:id/replies', requireSession, jsonBody, (req, res) => {
     const ownerEmail = sessionEmail(req);
-    const target = parseInt(req.params.id, 10);
+    const target = toIntId(req.params.id);
     if (!target) return res.status(400).json({ error_code: 'INVALID_ID' });
     const link = guardComment(req, res, target);
     if (!link) return;
@@ -483,7 +486,7 @@ function register(router) {
   // Owner markiert einen Root-Thread als erledigt / oeffnet ihn wieder.
   router.patch('/api/comments/:id/resolve', requireSession, jsonBody, (req, res) => {
     const ownerEmail = sessionEmail(req);
-    const id = parseInt(req.params.id, 10);
+    const id = toIntId(req.params.id);
     if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
     const link = guardComment(req, res, id);
     if (!link) return;
@@ -505,7 +508,7 @@ function register(router) {
 
   router.delete('/api/comments/:id', requireSession, (req, res) => {
     const ownerEmail = sessionEmail(req);
-    const id = parseInt(req.params.id, 10);
+    const id = toIntId(req.params.id);
     if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
     const link = guardComment(req, res, id);
     if (!link) return;

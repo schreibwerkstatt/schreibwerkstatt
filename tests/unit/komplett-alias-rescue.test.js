@@ -119,3 +119,18 @@ test('resolveRemapOrtNames: umbenannter Ort aus Szenen wird dem Katalog zugeordn
   assert.equal(input.ortNamen.finde('Rumpel-Restaurant'), 'ort_1');
   assert.equal(input.ortNamen.finde('Strassenstrich'), null);
 });
+
+test('Alias-Cluster und Rescue: Schreibvariante ß/ss wird umbenannt bzw. nur einmal gefragt', async () => {
+  const chapterFiguren = [{ kapitel: 'K1', figuren: [{ id: 'fig_1', name: 'Anna Weber' }, { id: 'fig_2', name: 'die Große' }] }];
+  const { renamed } = applyAliasClusters(chapterFiguren, [{ kanonisch: 'Anna Weber', aliase: ['die Grosse'] }], captureLog().log);
+  assert.equal(renamed, 1);
+
+  const { ctx } = rescueCtx({ zuordnungen: [] });
+  let gefragt = null;
+  ctx.prompts.buildNameResolutionPrompt = (_b, namen) => { gefragt = namen; return 'p'; };
+  await resolveRemapNames(ctx, {
+    chapterSzenen: [{ szenen: [{ figuren_namen: ['der Große', 'der Grosse'] }] }], chapterAssignments: [],
+    figuren: [{ id: 'fig_1', name: 'Anna Weber' }], figNamen: karte(),
+  });
+  assert.deepEqual(gefragt, ['der Große']);
+});

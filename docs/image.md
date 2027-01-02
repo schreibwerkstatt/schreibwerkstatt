@@ -108,8 +108,3 @@ Danach im Buch-Chat (Provider Claude): „Zeichne mir ein Porträt von <Figur>".
 - **Host/API-Key bleiben server-seitig** — `/config` liefert sie nie.
 - **Abschaltbar** über `image.enabled=false` (Default) → Werkzeug nicht angeboten, Stream-Route bleibt (alte Bilder weiter abrufbar), Endpunkt nie gerufen.
 - **Nur OpenAI-Image-Protokoll** (`/v1/images/generations`, `b64_json`/`url`). Native A1111-/ComfyUI-APIs brauchen einen Adapter.
-
-## Tests
-
-- Integration: [tests/integration/image-gen.test.js](../tests/integration/image-gen.test.js) (disabled→Wurf, kein Prompt→Wurf, b64_json→Buffer + Bearer/size/model-Forward, url-Fallback, Upstream-Fehler→`image_upstream`, leere Antwort→`image_empty`).
-- Drift: `chat_images` in [erd.md](erd.md) + Squash gegated; Tool in [chat-tools.md](chat-tools.md).

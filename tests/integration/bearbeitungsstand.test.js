@@ -110,6 +110,23 @@ test('Kapitel setzen erreicht alle Abschnitte inkl. Unterkapitel, nicht das Nach
   assert.equal(c.json.entries[String(s.pages[2])], null);
 });
 
+test('Umbenennen laesst den Stand aktuell, geaenderter Text nicht', async () => {
+  const s = seed(7714, 'roman');
+  const store = require('../../lib/content-store');
+  const pid = s.pages[0];
+  const stale = async () => (await srv.api('GET', `/redaktion/${s.bookId}`)).json.pages[String(pid)].stale;
+  const { html } = await store.savePage(pid, { html: '<p>Text eins</p>' });
+  await srv.api('PUT', `/redaktion/page/${pid}`, { status: 'final' });
+  await store.savePage(pid, { name: 'Neuer Name' });
+  assert.equal(await stale(), false, 'nur der Name');
+  await store.savePage(pid, { name: 'Noch einer', html });
+  assert.equal(await stale(), false, 'Name + unveraenderter Text');
+  await store.savePage(pid, { html: '<p>Text zwei</p>' });
+  assert.equal(await stale(), true);
+  await store.savePage(pid, { name: 'Dritter' });
+  assert.equal(await stale(), true, 'Umbenennen macht einen ueberholten Stand nicht gueltig');
+});
+
 test('Kapitel eines fremden Buchs: 403', async () => {
   const fremd = seed(7705, 'roman', 'fremd@test.dev');
   const r = await srv.api('PUT', `/redaktion/chapter/${fremd.chA}`, { status: 'final' });

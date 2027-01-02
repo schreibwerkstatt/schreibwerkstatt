@@ -17,6 +17,7 @@
 import { loadChart } from '../../lazy-libs.js';
 import { createChartHolder, cssVar } from '../../cards/chart-holder.js';
 import { chartOptions, chartPalette, seriesColor, valueAxis, withAlpha } from '../../cards/chart-style.js';
+import { isChapterItem } from '../tree/chapter-items.js';
 
 // Ausserhalb von Alpine gehalten, damit der Reaktivitäts-Proxy die Chart.js-
 // Instanz nicht beschädigt (gleiche Begründung wie in book/bookstats.js).
@@ -196,7 +197,7 @@ export const mapMethods = {
   // Wirksame Färbung: die Wahl des Users, sonst nach Kapitelzahl (CHAPTER_COLOR_MAX).
   bookMapEffectiveColorMode() {
     if (this.bookMapColorMode) return this.bookMapColorMode;
-    const n = (Alpine.store('nav').tree || []).filter(i => i.type === 'chapter' && !i.solo).length;
+    const n = (Alpine.store('nav').tree || []).filter(i => isChapterItem(i)).length;
     return n > CHAPTER_COLOR_MAX ? 'order' : 'chapter';
   },
 

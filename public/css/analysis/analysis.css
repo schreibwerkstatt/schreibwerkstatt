@@ -17,7 +17,7 @@
   padding: var(--space-10) var(--space-md);
   margin-bottom: var(--space-md);
   border: var(--border-thin) solid var(--color-warn-text);
-  border-left-width: 3px;
+  border-left-width: var(--border-accent);
   border-radius: var(--radius-md);
   background: var(--color-warn-bg);
   color: var(--color-warn-text);
@@ -169,7 +169,7 @@
 .zitat-item {
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg);
-  border-left: 3px solid var(--color-border);
+  border-left: var(--border-accent) solid var(--color-border);
   border-radius: var(--radius-none);
 }
 .zitat-item--staerke   { border-left-color: var(--color-ok-border); }

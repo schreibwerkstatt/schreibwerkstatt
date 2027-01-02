@@ -113,26 +113,50 @@ test('ideen: scheitert das Abhaken, steht die Idee wieder offen da', async ({ pa
   await expect(page.locator(`#ideen-card [data-idee-id="${ids[0]}"] .idee-done-btn`)).toHaveCount(1);
 });
 
-// Der Haken hat eine durchscheinende Fläche: liegt er über dem Text, sind beide
-// unlesbar. Geprüft wird an den gesetzten Zeilen, nicht an der Box.
-test('ideen: Haken und ⋯ liegen nicht über dem Ideentext', async ({ page }) => {
+// Haken und ⋯ liegen beim Überfahren über dem Zeilenende: ohne deckende Fläche
+// wären sie und der Text unlesbar. In Ruhe hat der Text die ganze Breite.
+test('ideen: Text nutzt die ganze Breite, Haken und ⋯ decken beim Überfahren', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);
   const { pageId, ids } = await seedIdeen(page, bookId, ['mm '.repeat(120).trim()]);
   created = ids;
   await openIdeenAt(page, pageId);
   const item = page.locator(`#ideen-card [data-idee-id="${ids[0]}"]`);
+  const menu = item.locator('.idee-menu');
+  await page.mouse.move(0, 0);
+  await expect(menu).toHaveCSS('opacity', '0');
   await item.hover();
-  await expect(item.locator('.idee-done-btn')).toHaveCSS('opacity', '1');
-  const { textRight, menuLeft } = await item.evaluate((el) => {
+  await expect(menu).toHaveCSS('opacity', '1');
+  const { free, alpha } = await item.evaluate((el) => {
+    const bg = getComputedStyle(el.querySelector('.idee-menu')).backgroundColor;
+    const box = (sel) => el.querySelector(sel).getBoundingClientRect().right;
+    return { free: el.getBoundingClientRect().right - box('.idee-content'), alpha: /^rgb\(/.test(bg) };
+  });
+  expect(free).toBeLessThanOrEqual(2);
+  expect(alpha).toBe(true);
+
+  // Der Stufen-Punkt steht neben der ersten Zeile und rückt keine Zeile ein.
+  await page.evaluate((id) => {
+    const d = window.Alpine.$data(document.getElementById('ideen-card'));
+    return d.setIdeeStatus(d.ideen.find(i => i.id === id), 'in_arbeit');
+  }, ids[0]);
+  await page.mouse.move(0, 0);
+  await expect(item.locator('.idee-status-mark')).toHaveCSS('opacity', '1');
+  const mark = await item.evaluate((el) => {
+    const text = el.querySelector('.idee-content');
     const range = document.createRange();
-    range.selectNodeContents(el.querySelector('.idee-content'));
+    range.selectNodeContents(text);
+    const [first] = range.getClientRects();
+    const dot = el.querySelector('.idee-status-mark .dot').getBoundingClientRect();
     return {
-      textRight: Math.max(...[...range.getClientRects()].map(r => r.right)),
-      menuLeft: el.querySelector('.idee-menu').getBoundingClientRect().left,
+      indent: first.left - text.getBoundingClientRect().left,
+      gap: first.left - dot.right,
+      offCenter: Math.abs((dot.top + dot.bottom) / 2 - (first.top + first.bottom) / 2),
     };
   });
-  expect(textRight).toBeLessThanOrEqual(menuLeft);
+  expect(mark.indent).toBeLessThan(1);
+  expect(mark.gap).toBeGreaterThan(2);
+  expect(mark.offCenter).toBeLessThan(1.5);
 });
 
 test('ideen: Hinweis des Erledigt-Checks färbt die Plakette am ⋯-Knopf und steht im Menü', async ({ page }) => {

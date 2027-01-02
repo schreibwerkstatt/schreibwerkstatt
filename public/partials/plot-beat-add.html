@@ -1,0 +1,16 @@
+<!-- @expects act -->
+<!-- Plot-Werkstatt: «Beat hinzufügen» in einer Zelle. Fragment-Include aus
+     plot-board-flat.html und plot-board-grid.html; `laneId` (Strang oder null) setzt
+     das x-data der Einbettungsstelle;
+     Logik book/plot/beats.js. mousedown.prevent an den Knöpfen: das Feld behält den
+     Fokus, sonst legte sein Blur-Save in Safari den Beat an, den «Abbrechen» verwirft. -->
+<textarea class="plot-add-beat-input" x-model="newBeatTitel" rows="1"
+          data-spellcheck="spelling" :placeholder="$app.t('plot.beat.titelPlaceholder')"
+          @keydown.enter="$enter($event, () => saveNewBeat(act.id, laneId))"
+          x-unsaved="{ dirty: () => addingCell === _cellKey(act.id, laneId) && !!newBeatTitel.trim(), save: () => saveNewBeat(act.id, laneId, { keepAdding: false }), cancel: () => cancelAddBeat(), busy: () => busy }"
+          @keydown="$editKeys($event, { save: () => saveNewBeat(act.id, laneId), cancel: () => cancelAddBeat() })"
+          @blur="onAddBeatBlur(act.id, laneId, $event)"></textarea>
+<div class="plot-add-beat-actions" @mousedown.prevent>
+  <button type="button" data-hotkey="save" class="btn-compact" @click="saveNewBeat(act.id, laneId)" :disabled="busy" x-text="$app.t('plot.beat.add')"></button>
+  <button type="button" data-hotkey="cancel" class="btn-compact btn-compact--ghost" @click="cancelAddBeat()" x-text="$app.t('common.cancel')"></button>
+</div>

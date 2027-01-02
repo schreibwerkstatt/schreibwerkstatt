@@ -3,11 +3,7 @@
 
 // Fehler mit .code für die Route (400 + error_code). Ein Wurf innerhalb einer
 // db.transaction rollt die ganze Transaktion zurück — es wird nichts geschrieben.
-function _codedError(code) {
-  const e = new Error(code);
-  e.code = code;
-  return e;
-}
+const { codedError: _codedError } = require('../../lib/coded-error');
 
 // Effektives Kapitel eines Beats: eigenes `chapter_id`, sonst das Zielkapitel
 // seines Strangs (`plot_threads.chapter_id`, Live-Vererbung — nie auf den Beat

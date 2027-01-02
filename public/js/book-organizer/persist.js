@@ -5,6 +5,7 @@ import { isTempId } from '../repo/structure-queue.js';
 import { tFetchError } from '../i18n.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { nameFieldSel } from './view.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 // Fehlercode, mit dem `_runMutation` eine Mutation nach einem Buchwechsel
 // still abbricht (siehe dort).
@@ -84,7 +85,7 @@ export const persistMethods = {
     const nodes = [];
     const byId = new Map();
     for (const it of (nav.tree || [])) {
-      if (it.type !== 'chapter' || it.solo) continue;
+      if (!isChapterItem(it)) continue;
       const node = {
         id: it.id,
         name: it.name,

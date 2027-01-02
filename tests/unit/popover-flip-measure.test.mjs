@@ -32,8 +32,9 @@ function walk(dir, ext, out = []) {
   return out;
 }
 
-// (a) Downward-Fit-Test: ein `bottom + …`-Term, der gegen window.innerHeight prueft.
-const OVERFLOW_RE = /\bbottom\b\s*\+[^>\n;]*>\s*window\.innerHeight/;
+// (a) Downward-Fit-Test: ein `bottom + …`-Term, der gegen die Fensterhoehe prueft,
+// direkt oder ueber eine Variable (`const vh = window.innerHeight`).
+const OVERFLOW_RE = /\bbottom\b\s*\+[^>\n;]*>\s*(?:window\.innerHeight|vh\b|\w*[hH]eight\b)/;
 // (b) Reposition oberhalb des Ankers per Hoehen-Subtraktion: `.top … - <h> - <n>`.
 const ABOVE_RE = /\.top\b[^=\n;]*-\s*[\w.]+\s*-\s*\d+/;
 // Mess-Beleg: echte Popover-Groesse statt geratener Konstante.

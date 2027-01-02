@@ -10,6 +10,7 @@ import { beatRestoreMethods } from '../../public/js/book/plot/beat-restore.js';
 import { lifecycleMethods } from '../../public/js/book/plot/lifecycle.js';
 import { boardUiMethods } from '../../public/js/book/plot/board-ui.js';
 import { aiMethods } from '../../public/js/book/plot/ai.js';
+import { mutationMethods } from '../../public/js/book/plot/mutation.js';
 import { memoMethods } from '../../public/js/cards/card-memo.js';
 
 const rel = (id, from, to, typ = 'fuehrt-zu') => ({ id, from_beat_id: from, to_beat_id: to, typ });
@@ -166,7 +167,7 @@ function serverCtx(t, relations) {
     ...lifecycleMethods, ...historyMethods, ...beatRestoreMethods, ...relationMethods, ...linksMethods,
     beats: [beat(1, 1), beat(2, 2)], acts: [], threads: [], relations: relations.map(r => ({ ...r })),
     busy: false, errorMessage: '', _memos: {}, _undoStack: [], _redoStack: [], _inHistoryFlight: false,
-    _beginMutation: scope, _mutationScope: scope,
+    ...mutationMethods, _beginMutation: scope, _mutationScope: scope,
   };
   return { ctx, db };
 }

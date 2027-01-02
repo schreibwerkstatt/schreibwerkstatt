@@ -7,6 +7,8 @@
 // Gescrollt wird der nächste scrollende Vorfahre — im Vollbild ist das die
 // Karte, sonst das Fenster.
 
+import { reducedMotion } from '../utils/glide.js';
+
 function scrollerOf(el) {
   for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
     const o = getComputedStyle(n).overflowY;
@@ -41,9 +43,8 @@ export function scrollRangeSettled(range, offset) {
     window.addEventListener(type, () => stop.abort(), { signal: stop.signal, passive: true, capture: true });
   }
   const height = scroller ? scroller.clientHeight : window.innerHeight;
-  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   // Weite Sprünge ohne Animation: sie führe durch lauter ungerenderten Text.
-  const smooth = !reduce && Math.abs(first) < 2 * height;
+  const smooth = !reducedMotion() && Math.abs(first) < 2 * height;
   by(first, smooth ? 'smooth' : 'instant');
 
   let last = null;

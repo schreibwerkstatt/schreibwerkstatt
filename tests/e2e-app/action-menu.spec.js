@@ -2,7 +2,7 @@
 // Rechtsklick und Long-Press oeffnen DASSELBE Menue; Esc schliesst und gibt den
 // Fokus zurueck und laesst eine aufgeklappte Zeile darunter offen. Gegen das
 // Shell-CSS und den echten Template-Baum, darum e2e-app und kein Harness.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const RUN = Date.now();
@@ -82,7 +82,7 @@ test('ideen-karte: Rechtsklick zeigt dasselbe Menue wie der ⋯-Knopf, Esc gibt 
   await expect(menu.locator('[role="menuitemradio"][aria-checked="true"]')).toHaveCount(1);
   await stages.nth(1).click();
   await expect(menu).toHaveCount(0);
-  await expect(item.locator('.idee-status-badge')).not.toHaveClass(/stage--offen/);
+  await expect(item.locator('.idee-status-mark')).not.toHaveClass(/stage--offen/);
 });
 
 test('recherche: Long-Press oeffnet das Menue; in der aufgeklappten Zeile schliesst Esc nur das Menue', async ({ browser }) => {

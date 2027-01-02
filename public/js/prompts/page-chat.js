@@ -5,6 +5,7 @@
 import { formatPassage, passageInhaltNote, passageStatusNote } from './chat-pre-context.js';
 import { _obj, _str, _num, _nullableEnum } from './schema-utils.js';
 import { CHAT_IDEEN_MAX, CHAT_IDEEN_AENDERUNGEN_MAX } from './chat-caps.js';
+import { contradictionRule } from './chat-tool-rules.js';
 import { clipText } from '../utils/text-clip.js';
 
 const CLIP = 160;
@@ -216,7 +217,7 @@ export function buildPageChatBookContext(passages, status = null) {
   if (!list.length) return [head, note].join('\n');
   const out = [
     head,
-    '(Automatisch geholt: die semantisch nächsten Stellen zur Frage, nicht aus diesem Abschnitt; Ausschnitte können unvollständig sein. Nutze sie, um Bezüge zum übrigen Buch herzustellen — Figurenwissen, frühere Ereignisse, Widersprüche. Änderungsvorschläge (`vorschlaege`) beziehen sich AUSSCHLIESSLICH auf den aktuellen Abschnitt oben (`<abschnitt aktuell="ja">`); `original` nie aus einem `<abschnitt>` dieses Blocks nehmen.)',
+    '(Automatisch geholt: die semantisch nächsten Stellen zur Frage, nicht aus diesem Abschnitt; Ausschnitte können unvollständig sein. Nutze sie, um Bezüge zum übrigen Buch herzustellen — Figurenwissen, frühere Ereignisse, Widersprüche. ' + contradictionRule() + ' Änderungsvorschläge (`vorschlaege`) beziehen sich AUSSCHLIESSLICH auf den aktuellen Abschnitt oben (`<abschnitt aktuell="ja">`); `original` nie aus einem `<abschnitt>` dieses Blocks nehmen.)',
     ...passageInhaltNote(list),
     ...(note ? [note] : []),
   ];
@@ -225,6 +226,9 @@ export function buildPageChatBookContext(passages, status = null) {
   }
   return out.join('\n');
 }
+
+/** Das Innenleben umfasst das ganze Buch, der Abschnitt steht mittendrin. */
+export const PAGE_CHAT_INNENLEBEN_HINWEIS = '(`bogen` und Teile von `motivation` und `konflikt` reichen bis zum Buchende. Was SPÄTER im Buch geschieht als der aktuelle Abschnitt, weiss und fühlt die Figur hier noch nicht: schreib ihr keine spätere Einsicht, Wendung oder Trennung zu. Ist unklar, ob ein Wendepunkt schon war, sag das.)';
 
 /**
  * Kopf des Figuren-Blocks im Abschnitts-Chat — sagt, was der Block trägt, damit

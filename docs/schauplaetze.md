@@ -61,7 +61,7 @@ Wirkung:
 
 Deterministisch aus dem geladenen Katalog ([public/js/book/orte-insights.js](../public/js/book/orte-insights.js), kein KI-Call): Präsenz-Streifen über alle Kapitel des Buchs ohne die leeren (Achse: [kapitel-achse.js](../public/js/book/kapitel-achse.js), geteilt mit den Figuren; Intensität = Häufigkeit), Hinweis «nur am Anfang Schauplatz» (im ersten Drittel eingeführt, in der zweiten Hälfte nicht mehr, ab 6 Kapiteln), Begegnungen = Figurenpaare, die sich hier in derselben aktiven Szene treffen.
 
-Dazu «Im Buch festgehalten»: die Buchfakten der Kategorie `ort` zu diesem Namen ([komplett.md](komplett.md#welt-fakten-wer-den-index-liest)); bearbeitet werden sie in der Karte «Buchfakten».
+Dazu «Im Buch festgehalten»: die Buchfakten der Kategorie `ort` zu diesem Namen ([komplett.md](komplett/pruefung.md#welt-fakten-wer-den-index-liest)); bearbeitet werden sie in der Karte «Buchfakten».
 
 ## Schauplätze im Lektorat
 

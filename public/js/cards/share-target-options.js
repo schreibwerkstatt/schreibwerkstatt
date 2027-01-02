@@ -5,13 +5,12 @@
 //
 // Kapitel-Labels kommen aus `_chapterLabelMap` (tree/build.js, gleichnamige
 // Kapitel mit Elternkapitel davor) — dieselben Namen wie in allen Filtern.
-
-const isChapter = (it) => it?.type === 'chapter' && !it.solo;
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 // Pfad «Teil › Kapitel» je Kapitel-ID über die parent_id-Kette.
 function chapterPaths(tree) {
   const byId = new Map();
-  for (const it of tree) if (isChapter(it)) byId.set(it.id, it);
+  for (const it of tree) if (isChapterItem(it)) byId.set(it.id, it);
   const paths = new Map();
   const pathOf = (it, guard = 0) => {
     if (paths.has(it.id)) return paths.get(it.id);
@@ -42,7 +41,7 @@ export function sharePageOptions(tree) {
  *  ganzem Unterbaum kein Abschnitt liegt, fehlt — der Share-Link teilt den
  *  Unterbaum, ein leerer zeigte dem Leser eine leere Seite. */
 export function shareChapterOptions(tree, labels = null) {
-  const items = (tree || []).filter(isChapter);
+  const items = (tree || []).filter(isChapterItem);
   const total = new Map();
   for (const it of items) total.set(it.id, (it.pages || []).length);
   // depth-first: Kinder stehen hinter ihrem Parent → rückwärts aufsummieren.

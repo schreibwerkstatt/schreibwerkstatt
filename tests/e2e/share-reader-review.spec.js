@@ -114,6 +114,13 @@ test('Abschliessen mit verlorenem Anspruch → Erklärung + Wähler', async ({ p
   await expect(page.locator('#share-feedback .share-review__picker .share-comments__status')).toHaveText('review_not_claimed');
 });
 
+test('Abschliessen, wenn der Link kein Review-Link mehr ist → eigener Text', async ({ page }) => {
+  await gotoReview(page, ME_ANNA);
+  await page.evaluate(() => { window.__doneResponse = { status: 400, body: { error_code: 'NOT_REVIEW_LINK' } }; });
+  await page.locator('#share-feedback .share-feedback__submit').click();
+  await expect(page.locator('#share-feedback .share-comments__status')).toHaveText('review_ended');
+});
+
 test('410 beim Abschliessen blendet das Kommentieren sofort aus', async ({ page }) => {
   await gotoReview(page, ME_ANNA);
   await page.evaluate(() => { window.__doneResponse = { status: 410, body: { error_code: 'GONE' } }; });

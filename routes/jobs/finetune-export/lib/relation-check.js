@@ -1,6 +1,6 @@
 'use strict';
 
-// Konsistenzprüfung der Figurenbeziehungen vor dem Export (docs/finetuning.md#beziehungsprüfung).
+// Konsistenzprüfung der Figurenbeziehungen vor dem Export (docs/finetuning/qualitaet.md#beziehungsprüfung).
 // Ein falscher Verwandtschaftsfakt, in vielen Varianten gelernt, ist das
 // Teuerste, was das Set enthalten kann. Darum werden die Beziehungsdaten als
 // Graph gelesen und gegen Regeln und gegen die Texte der Analyse geprüft.

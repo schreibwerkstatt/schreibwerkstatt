@@ -32,7 +32,7 @@
    «zusammenführen mit…» sind auf genau diesen Zeilen die eigentliche Handlung
    und dürfen nicht deaktiviert aussehen. */
 .entity-row:is(.entity-row--stale, .entity-row--resolved) > :not(.entity-row-action, .row-end) {
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
 }
 .entity-row--stale .entity-row-title { font-style: italic; }
 
@@ -48,7 +48,7 @@
    Sichtbar nur, wenn .entity-list--accented gesetzt + --card-accent vorhanden.
    Macht jede Karte (Orte/Szenen/Kontinuität) optisch unterscheidbar. */
 .entity-list--accented .entity-row {
-  border-left: 3px solid transparent;
+  border-left: var(--border-accent) solid transparent;
   padding-left: calc(var(--space-sm) - var(--space-3));
 }
 .entity-list--accented .entity-row::before {
@@ -65,7 +65,7 @@
   .entity-list--accented .entity-row:hover::before { opacity: 1; }
 }
 .entity-list--accented .entity-detail {
-  border-left: 3px solid var(--card-accent, var(--color-border));
+  border-left: var(--border-accent) solid var(--card-accent, var(--color-border));
   padding-left: calc(var(--space-lg) - var(--space-3));
 }
 /* Titel behält mindestens 10rem: reicht die Zeile nicht für Titel + Badges +
@@ -115,7 +115,7 @@
 }
 /* Verwaiste Zeile trägt zusätzlich Plakette und zwei Aktionen: hier gibt die
    Nebenangabe Platz ab, sonst rutscht das Zeilen-Ende allein in eine zweite Zeile. */
-@media (min-width: 601px) {
+@media (min-width: 600.02px) {
   .entity-row--stale > .entity-row-meta { flex: 1 1 4rem; text-align: right; }
 }
 .entity-typ-tag {
@@ -261,9 +261,9 @@
   box-sizing: border-box;
 }
 .entity-list--accented .entity-skeleton-row {
-  border-left: 3px solid var(--card-accent, transparent);
+  border-left: var(--border-accent) solid var(--card-accent, transparent);
   padding-left: calc(var(--space-sm) - var(--space-3));
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
 }
 .entity-skeleton-cell {
   height: 11px;
@@ -280,7 +280,7 @@
    fällt aus dem Box-Tree, die Platzhalter sind Grid-Items des umgebenden
    `.overview-grid` und übernehmen Rahmen/Abstand von `.overview-tile`. */
 .skeleton-tiles { display: contents; }
-.skeleton-tile { opacity: var(--opacity-disabled); }
+.skeleton-tile { opacity: var(--opacity-dimmed); }
 
 /* Verzögert einblenden: ein schneller Ladevorgang (lokal, Cache) ist fertig,
    bevor das Skelett erscheint, statt es für ein, zwei Frames aufblitzen zu

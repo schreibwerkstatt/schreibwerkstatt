@@ -49,7 +49,7 @@
 
   /* === Spalten-Geometrie — Seitenbaum, Leiste, Klebe-Abstand ===
      Seitenbaum: Breite per Griff zwischen min und max, gedeckelt auf 40vw (der
-     Griff in app-chrome.js liest min/max von hier). Leiste: die rechte Spalte
+     Griff in app/sidebar.js liest min/max von hier). Leiste: die rechte Spalte
      eines `.aside-split` (layout/aside-split.css); `-wide` nur, wo die Antworten
      Zeilenbreite brauchen (Recherche-Chat mit Web-Quellen); per Griff
      (aside-resize.js) zwischen min und max, gedeckelt auf 50vw. Klebe-Abstand: oben
@@ -83,6 +83,7 @@
      Controls nur dann sicher, wenn alle dieselbe Randstufe tragen — nie 0.5px
      neben literalem 1px mischen. */
   --border-thin:   0.5px;
+  --border-accent: 3px;   /* Akzentkante einer Fläche (Karte, Zeile, Hinweis), meist links */
   --border-thick:  2px;
 
   /* === Fokus-Ring-Geometrie === Farbe/Strichstaerke: --focus-ring (tokens/colors.css).

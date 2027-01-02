@@ -2,7 +2,7 @@ import { CHARS_PER_TOKEN, charBadgeLabel, charsToNormseiten, dateTimeFormat, loc
 import { htmlToPlainText } from '../../html-text.js';
 import { EVT } from '../../events.js';
 import { sameStructureTitle } from '../../structure-title.js';
-import { isChapterItem } from './chapter-items.js';
+import { childChapterMap, isChapterItem } from './chapter-items.js';
 import { noteOwnSprintChars } from '../../cards/sprint-store.js';
 
 // Seiten-Status (Lektorat-Aktualität), Tooltip-Zeilen, Page-Stats-Sync nach Save
@@ -140,6 +140,7 @@ export const treeStatsMethods = {
     if (page.updated_at) {
       const entry = (this.$store?.nav?.pages || []).find(p => String(p.id) === String(page.id));
       if (entry && !(entry.updated_at > page.updated_at)) entry.updated_at = page.updated_at;
+      this.noteEditStatusSaved?.(page.id, page.updated_at);
     }
     // Gespeicherte Seite kann Abbildungen hinzugefuegt oder entfernt haben — die
     // Anker im Index sind jetzt andere, also darf der Ziel-Picker seine
@@ -242,13 +243,7 @@ export const treeStatsMethods = {
   _refreshChapterStats() {
     const ts = this.tokEsts || {};
     const items = (this.$store.nav.tree || []).filter(it => it.type === 'chapter');
-    const childMap = new Map();
-    for (const it of items) {
-      if (it.solo || !it.parent_id) continue;
-      const arr = childMap.get(it.parent_id) || [];
-      arr.push(it);
-      childMap.set(it.parent_id, arr);
-    }
+    const childMap = childChapterMap(items);
     const cache = new Map();
     const subtree = (item) => {
       if (cache.has(item.id)) return cache.get(item.id);

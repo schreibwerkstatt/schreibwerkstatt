@@ -3,7 +3,7 @@
 // (Brainstorm, Consistency) + Plot-Chat-Panel (Vorschläge ans Board). Fachdaten leben lokal in der Karte (nicht im
 // catalog-store), weil sie rein planend und nicht mit Figuren/Orten geteilt sind.
 
-import { setBoardChat } from '../chat/board-chat.js';
+import { changeAsides } from '../app/aside-change.js';
 import { plotMethods } from '../book/plot.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { attachFullscreenSync } from '../fullscreen.js';
@@ -114,19 +114,17 @@ export function registerPlotCard() {
     // Klapp-Zustand der Beat-Edit-Sektionen; bleibt beim Beat-Wechsel stehen.
     beatEditDetailsOpen: false,
     beatEditRelOpen: false,
-    addingActId: null,
-    // Grid-Add-Beat: Zell-Schlüssel `${actId}:${threadId|null}` (statt addingActId).
+    // Offenes «Beat hinzufügen»: Zell-Schlüssel `${actId}:${threadId|null}`.
     addingCell: null,
     newBeatTitel: '',
+    lastNewBeatId: null, // für den Hinweis «durch den Filter ausgeblendet» (hiddenNewBeat)
 
     // Akt-Edit / -Add (Farbe: colorPicker-Instanz je Akt-Kopf)
     editingActId: null,
     actDraft: '',
-    addingAct: false,
     newActName: '',
-    // Grid-Add-Akt-Scope: false = nicht im Add-Modus, null = geteilter Akt,
-    // <threadId> = strang-eigener Akt (Hybrid). Eigene Variable neben `addingAct`
-    // (flaches Board), weil das Grid scoped hinzufügt.
+    // Offenes «Akt hinzufügen»: false = aus, null = geteilter Akt (flaches Board
+    // immer), <threadId> = strang-eigener Akt (Hybrid).
     addingActScope: false,
 
     // Strang-Edit / -Add / -Farbe (Swimlanes)
@@ -296,9 +294,21 @@ export function registerPlotCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'plot',
         showFlag: 'showPlotCard',
-        // Timer-Cleanup läuft ausschliesslich über _clearJobs (SSoT): book:changed/
-        // view:reset via resetPlot, destroy() ruft es unten selbst. Kein timerKeys
-        // hier (sonst zwei Quellen für dieselben drei Poll-Timer).
+        // Poller und Laufanzeigen führt der Lifecycle, nicht resetPlot.
+        jobRuns: [
+          { type: 'plot-brainstorm', timer: '_brainstormPollTimer',
+            idle: { brainstormLoading: false, brainstormProgress: 0, brainstormStatus: '', _brainstormJobId: null, brainstormActId: null, brainstormThreadId: null },
+            attach: (job) => this._attachBrainstorm(job) },
+          { type: 'plot-consistency', timer: '_consistencyPollTimer',
+            idle: { consistencyLoading: false, consistencyProgress: 0, consistencyStatus: '', _consistencyJobId: null },
+            attach: (job) => this._attachPlotJob('consistency', '_pollConsistency', job) },
+          { type: 'beat-anchor', timer: '_anchorPollTimer',
+            idle: { anchorLoading: false, anchorProgress: 0, anchorStatus: '', _anchorJobId: null },
+            attach: (job) => this._attachPlotJob('anchor', '_pollBeatAnchor', job) },
+          { type: 'plot-abgleich', timer: '_abgleichPollTimer',
+            idle: { abgleichLoading: false, abgleichProgress: 0, abgleichStatus: '' },
+            attach: (job) => this._attachPlotJob('abgleich', '_pollAbgleich', job) },
+        ],
         // Sortable vor dem ersten Board-Render laden — _reattachSortables (via
         // loadBoard / $watch) bindet die Beat-Zellen, sobald window.Sortable da ist.
         onShow: async () => { await loadSortable(); return this.loadBoard(); },
@@ -311,7 +321,7 @@ export function registerPlotCard() {
           this._destroySortables();
           this.resetPlot();
           this.resetPlotChat();
-          setBoardChat('plot', false);
+          changeAsides(window.__app, { type: 'chat', board: 'plot', open: false });
           const bookId = Alpine.store('nav').selectedBookId;
           if (window.__app.showPlotCard && bookId) {
             // book:changed hat den Katalog-Store geleert; der Figuren-Picker
@@ -322,7 +332,7 @@ export function registerPlotCard() {
         },
         onViewReset: () => {
           this._destroySortables(); this.resetPlot();
-          this.resetPlotChat(); setBoardChat('plot', false);
+          this.resetPlotChat(); changeAsides(window.__app, { type: 'chat', board: 'plot', open: false });
         },
         onCardRefresh: () => this.loadBoard(),
         wake: () => this.loadBoard({ silent: true }),
@@ -351,10 +361,12 @@ export function registerPlotCard() {
       // Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z + Cmd/Ctrl+Y — Guards (Karte sichtbar,
       // kein Eingabefeld, kein offener Dialog) in board-history-keys.js.
       // Zusätzlich gesperrt, solange der Fokus im offenen Beat-Edit-Panel
-      // steht (Combobox-Trigger, Knöpfe): Undo verwürfe dort den Entwurf.
+      // steht (Combobox-Trigger, Knöpfe) oder der Entwurf Ungespeichertes trägt:
+      // Undo verwürfe ihn.
       bindBoardHistoryKeys({
         isVisible: () => !!window.__app?.showPlotCard,
-        isBlocked: (e) => this.editingBeatId != null && !!e.target?.closest?.('.plot-beat-edit'),
+        isBlocked: (e) => this.editingBeatId != null
+          && (!!e.target?.closest?.('.plot-beat-edit') || this.beatDirty()),
         onUndo: () => this.historyUndo(),
         onRedo: () => this.historyRedo(),
         signal: this._lifecycle.signal,
@@ -385,7 +397,6 @@ export function registerPlotCard() {
     destroy() {
       this.closeActionMenu();
       this.cancelLink();
-      this._clearJobs();
       this.resetPlotChat();
       this._destroySortables();
       this._detachOccPopoverListeners?.();

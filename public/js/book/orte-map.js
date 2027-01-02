@@ -551,9 +551,10 @@ export const orteMapMethods = {
     marker.openPopup();
   },
 
-  _teardownMap() {
-    // Laufende KI-Verortung loslassen (ihr Poll-Timer räumt der Lifecycle ab).
-    this._geocodeCancel?.();
+  // `keepJob` (Startseite): die KI-Verortung läuft weiter. Sonst loslassen — ihren
+  // Poll-Timer räumt der Lifecycle ab.
+  _teardownMap({ keepJob = false } = {}) {
+    if (!keepJob) this._geocodeCancel?.();
     this._teardownMapPlace();
     this._resetGeoHistory();
     this._unlocatedLatLng = {};

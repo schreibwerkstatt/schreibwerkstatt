@@ -41,3 +41,14 @@ test('hoechsteNummer: nur Lauf-IDs des Präfixes zählen', () => {
   assert.equal(hoechsteNummer([{ id: 'fig_2' }, { id: 'fig_10' }, { id: 'ort_99' }, { id: 'fig_x' }, {}, null], 'fig'), 10);
   assert.equal(hoechsteNummer(null, 'ort'), 0);
 });
+
+test('finde: Schreibvariante (ß/ss, zerlegter Umlaut) trifft, die genaue Schreibweise geht vor', () => {
+  const k = new NamensKarte();
+  k.setze('Strauss', 'fig_1');
+  k.setze('Jörg', 'fig_2');
+  assert.equal(k.finde('Strauß'), 'fig_1');
+  assert.equal(k.finde('Jörg'.normalize('NFD')), 'fig_2');
+  k.setze('Strauß', 'fig_3');
+  assert.equal(k.finde('Strauss'), 'fig_1');
+  assert.equal(k.finde('Strauß'), 'fig_3');
+});

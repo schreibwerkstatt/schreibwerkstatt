@@ -26,6 +26,7 @@ import { draftToPayload, draftFromSource } from './fields.js';
 import { lsSet } from '../safe-storage.js';
 import { afterUnsaved } from '../unsaved.js';
 import { dedupeByWork, workIdentityKey } from './work-identity.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 // Reconnect-Anker: ueberlebt den Reload, damit ein laufender Buch-Lauf nach
 // F5 weiterverfolgt wird (app-jobs-core.js#checkPendingJobs liest denselben Key).
@@ -73,7 +74,7 @@ export const sourcesDetectMethods = {
     const out = [];
     const walk = (items, depth) => {
       for (const it of items) {
-        if (it.type !== 'chapter' || it.solo) continue;
+        if (!isChapterItem(it)) continue;
         out.push({ value: String(it.id), label: '— '.repeat(depth) + it.name });
         if (it.subchapters?.length) walk(it.subchapters, depth + 1);
       }

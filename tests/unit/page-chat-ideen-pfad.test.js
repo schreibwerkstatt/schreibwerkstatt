@@ -2,7 +2,7 @@
 // Abschnitts-Chat: offene Ideen des Abschnitts und ALLER Kapitel seines Pfads
 // (routes/jobs/shared/queries.js#getOpenIdeen mit `chapterIds`). Eine Pendenz am
 // Oberkapitel gilt für jeden Abschnitt darunter — sie steht mit [#id] im Prompt und
-// kann als erledigt vorgeschlagen werden (docs/chats.md#abschnitts-chat).
+// kann als erledigt vorgeschlagen werden (docs/chats/abschnitts-chat.md#abschnitts-chat).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

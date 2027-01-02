@@ -1,34 +1,24 @@
-// Drift guard: jede in public/index.html via <link> eingebundene CSS-Datei
-// (css/…) MUSS im „CSS-File-Inventar" von DESIGN.md als (public/css/…)-Referenz
-// stehen. Hält die harte Regel „UI-Patterns nur aus DESIGN.md" + das Inventar
-// gegen index.html synchron — neue CSS-Datei eingehängt, aber nicht dokumentiert
-// → CI rot.
+// Wozu eine CSS-Datei da ist, sagt ihr Kopfkommentar (docs/design/css-inventar.md);
+// das ersetzt eine Liste in der Doku nur, solange jede Datei einen hat.
 //
-// Reverse-Richtung wird NICHT geprüft: DESIGN.md dokumentiert bewusst auch
-// Dateien, die nicht im SPA-Bundle hängen (share/-Module via share.html,
-// landing.css). vendor/-Stylesheets sind ausgenommen (kein eigener Code).
-
+// Geprueft wird: jede Datei in public/css traegt den Kommentar am Anfang und ist
+// irgendwo eingebunden (Seite, @import oder Nachladen per JS), sonst wirkt sie nicht.
 import { test } from 'node:test';
-import { strict as assert } from 'node:assert';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { PUBLIC_DIR, cssSources, rel, walk } from './_helpers/scan.mjs';
 
-const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..', '..');
+test('jede CSS-Datei sagt am Anfang, wozu sie da ist', () => {
+  const bad = cssSources().filter((s) => !/^\s*(@layer[^{;]*[{;]\s*)?\/\*/.test(s.raw)).map((s) => s.rel);
+  assert.deepEqual(bad, [], 'Kopfkommentar mit dem Zweck ergaenzen');
+});
 
-const html = readFileSync(join(ROOT, 'public', 'index.html'), 'utf8');
-const design = readFileSync(join(ROOT, 'DESIGN.md'), 'utf8');
-
-// Nur projekteigene CSS unter css/… (vendor/ ausgeschlossen).
-const linked = [...html.matchAll(/<link[^>]+href="(css\/[^"]+\.css)"/g)].map((m) => m[1]);
-
-test('jede CSS-<link>-Datei aus index.html steht im DESIGN.md-Inventar', () => {
-  assert.ok(linked.length > 0, 'keine CSS-Links in index.html gefunden — Regex kaputt?');
-  const missing = linked.filter((rel) => !design.includes(`(public/${rel})`));
-  assert.deepEqual(
-    missing,
-    [],
-    `Diese CSS-Dateien sind in index.html verlinkt, fehlen aber im „CSS-File-Inventar" von DESIGN.md:\n  - ${missing.join('\n  - ')}\n` +
-      'Pro Datei eine Inventar-Zeile im passenden Abschnitt ergänzen.',
-  );
+test('jede CSS-Datei ist eingebunden', () => {
+  // sw-manifest.js listet alle Dateien und belegt keine Einbindung.
+  const refs = walk(PUBLIC_DIR, { ext: ['.html', '.js', '.css'], skipDirs: ['vendor', 'i18n'] })
+    .filter((f) => !f.endsWith('sw-manifest.js'))
+    .map((f) => readFileSync(f, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '')).join('\n');
+  const bad = cssSources().filter((s) => !refs.includes(`/${s.rel.split('/').pop()}`) && !refs.includes(`"${s.rel.split('/').pop()}"`));
+  assert.deepEqual(bad.map((s) => rel(s.file)), [], 'in index.html bzw. der passenden Seite einhaengen');
 });

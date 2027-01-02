@@ -19,6 +19,7 @@ import { isSelectedBook } from './book-guard.js';
 import { tFetchError, jobErrorText } from '../i18n.js';
 import { runRowAdapter } from '../run-history.js';
 import { kapitelReviewEntryMethods } from '../book/kapitel-review-entries.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 function emptySlot() {
   return { loading: false, progress: 0, status: '', out: '', pollTimer: null };
@@ -249,7 +250,7 @@ export function registerKapitelReviewCard() {
       // Seitenbaum/Hash gezielt gewähltes neues Kapitel nicht überschrieben wird.
       const tree = Alpine.store('nav').tree || [];
       const stillValid = current && tree.some(i =>
-        i.type === 'chapter' && !i.solo && String(i.id) === String(current)
+        isChapterItem(i) && String(i.id) === String(current)
       );
       if (!stillValid) {
         const eligible = root.kapitelReviewChapterOptions();
@@ -304,7 +305,7 @@ export function registerKapitelReviewCard() {
       if (!chapterId) return false;
       const tree = Alpine.store('nav').tree || [];
       const ch = tree.find(it =>
-        it.type === 'chapter' && !it.solo && String(it.id) === String(chapterId),
+        isChapterItem(it) && String(it.id) === String(chapterId),
       );
       return !!ch?.hasChildren;
     },
@@ -318,7 +319,7 @@ export function registerKapitelReviewCard() {
       while (added) {
         added = false;
         for (const it of tree) {
-          if (it.type !== 'chapter' || it.solo) continue;
+          if (!isChapterItem(it)) continue;
           if (ids.has(String(it.parent_id)) && !ids.has(String(it.id))) {
             ids.add(String(it.id));
             added = true;
@@ -351,13 +352,13 @@ export function registerKapitelReviewCard() {
       if (!id) return 0;
       const tree = Alpine.store('nav').tree || [];
       if (!this.kapitelReviewIncludeSubchapters(id)) {
-        const ch = tree.find(i => i.type === 'chapter' && !i.solo && String(i.id) === String(id));
+        const ch = tree.find(i => isChapterItem(i) && String(i.id) === String(id));
         return ch?.pages?.length || 0;
       }
       const ids = this._kapitelReviewDescendantIds(id);
       let n = 0;
       for (const it of tree) {
-        if (it.type !== 'chapter' || it.solo) continue;
+        if (!isChapterItem(it)) continue;
         if (ids.has(String(it.id))) n += it.pages?.length || 0;
       }
       return n;
@@ -372,7 +373,7 @@ export function registerKapitelReviewCard() {
       const tree = Alpine.store('nav').tree || [];
       const byParent = new Map();
       for (const it of tree) {
-        if (it.type !== 'chapter' || it.solo) continue;
+        if (!isChapterItem(it)) continue;
         const pk = String(it.parent_id || '');
         if (!byParent.has(pk)) byParent.set(pk, []);
         byParent.get(pk).push(it);
@@ -411,7 +412,7 @@ export function registerKapitelReviewCard() {
     kapitelReviewSelectedChapter() {
       if (!window.__app.kapitelReviewChapterId) return null;
       return (Alpine.store('nav').tree || []).find(i =>
-        i.type === 'chapter' && !i.solo && String(i.id) === String(window.__app.kapitelReviewChapterId)
+        isChapterItem(i) && String(i.id) === String(window.__app.kapitelReviewChapterId)
       ) || null;
     },
 
@@ -425,7 +426,7 @@ export function registerKapitelReviewCard() {
         : new Set([String(ch.id)]);
       let max = 0;
       for (const it of Alpine.store('nav').tree || []) {
-        if (it.type !== 'chapter' || it.solo || !ids.has(String(it.id))) continue;
+        if (!isChapterItem(it) || !ids.has(String(it.id))) continue;
         for (const p of it.pages || []) {
           const t = p.updated_at ? new Date(p.updated_at).getTime() : 0;
           if (t > max) max = t;
@@ -446,7 +447,7 @@ export function registerKapitelReviewCard() {
         : new Set([String(ch.id)]);
       let chars = 0, words = 0, tok = 0, any = false;
       for (const it of tree) {
-        if (it.type !== 'chapter' || it.solo) continue;
+        if (!isChapterItem(it)) continue;
         if (!chapterIds.has(String(it.id))) continue;
         for (const p of it.pages || []) {
           const e = ests[p.id];

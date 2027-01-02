@@ -16,7 +16,7 @@
 //      für einen Beitrag mit verfehlter Form.
 
 const { test, expect } = require('./_helpers/warm-app');
-const { bootApp, selectSeededBook, setBuchtyp } = require('./_helpers/app');
+const { bootApp, selectSeededBook, setBuchtyp, json } = require('./_helpers/app');
 const { card } = require('./_helpers/book-editor');
 
 const cardData = (page) => page.evaluate(() => {
@@ -151,23 +151,24 @@ test.describe('Bucheditor: Titel-Kopf · Struktur-Karte: Freigabe-Übersicht', (
       });
     }, pageId);
 
+    // Bedenken als Serverantwort, nicht in den Karten-State gelegt: dort überschriebe
+    // sie die echte Antwort, die erst nach der Tabelle eintrifft. Geprüft wird das
+    // Rendern der Übersicht (Expressions, Entity-Refs, Plaketten).
+    const bedenken = '**/redaktion/*/bedenken';
+    await page.route(bedenken, json({ enabled: true, pages: {
+      [pageId]: { struktur: { urteil: 'verfehlt' }, otone: [{ source_id: 999999, title: 'Gespräch Probe', oton_auth: 'ausstehend', count: 1 }] },
+    } }));
     await page.evaluate(() => window.__app.toggleStrukturCard());
     const sk = page.locator('.card--struktur');
     await expect(sk).toBeVisible({ timeout: 15000 });
     await expect(sk.locator('.struktur-table')).toBeVisible();
-
-    // Bedenken in den Karten-State legen, wie sie der Server liefern würde, und
-    // das Rendern der Übersicht prüfen (Expressions, Entity-Refs, Plaketten).
-    await page.evaluate((id) => {
-      const d = window.Alpine.$data(document.querySelector('.card--struktur'));
-      d.strukturBedenken = { [id]: { struktur: { urteil: 'verfehlt' }, otone: [{ source_id: 999999, title: 'Gespräch Probe', oton_auth: 'ausstehend', count: 1 }] } };
-    }, pageId);
     const section = sk.locator('.struktur-bedenken');
     await expect(section).toBeVisible();
     await expect(section.locator('.struktur-bedenken-item')).toHaveCount(1);
     await expect(section.locator('.struktur-urteil--verfehlt')).toBeVisible();
     await expect(section.locator('.struktur-bedenken-oton .badge-warn')).toBeVisible();
 
+    await page.unroute(bedenken);
     // Und der echte Endpunkt antwortet im Blog (enabled) — ohne Befund leer.
     const real = await page.evaluate(async () => {
       const bookId = window.Alpine.store('nav').selectedBookId;
@@ -180,5 +181,35 @@ test.describe('Bucheditor: Titel-Kopf · Struktur-Karte: Freigabe-Übersicht', (
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ textsorte: null }),
       });
     }, pageId);
+  });
+
+  // Browser ohne `field-sizing: content` (Firefox, ältere iPhones) messen die
+  // Höhe per JS; Chromium kann es, darum hier abgeschaltet.
+  test('langer Lead bleibt ohne field-sizing ganz lesbar, wenn das Feld schmaler wird', async ({ page }) => {
+    await page.evaluate(() => {
+      const supports = CSS.supports.bind(CSS);
+      window.__restoreSupports = () => { delete CSS.supports; };
+      CSS.supports = (...args) => args[0] !== 'field-sizing' && supports(...args);
+    });
+    const style = await page.addStyleTag({ content: '.book-editor-head__field { field-sizing: fixed !important; }' });
+    await setBuchtyp(page, 'journalismus');
+    const id = await page.evaluate(() => window.Alpine.store('nav').pages[0].id);
+    await putHead(page, id, { lead: 'Ein langer Lead über den ersten und letzten Besuch im alten Haus am Fluss. '.repeat(3).trim() });
+    const before = page.viewportSize();
+    try {
+      await page.setViewportSize({ width: 1200, height: 800 });
+      await page.evaluate(() => window.__app.toggleBookEditorCard());
+      const lead = card(page).locator(`[data-outline-page-id="${id}"] .book-editor-head__field--lead`);
+      await expect(lead).toHaveValue(/letzten Besuch/, { timeout: 15000 });
+      const hidden = () => lead.evaluate(el => el.scrollHeight - el.clientHeight);
+      await expect.poll(hidden).toBeLessThanOrEqual(0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(hidden, 'nach dem Schmalerwerden ist nichts abgeschnitten').toBeLessThanOrEqual(0);
+    } finally {
+      await page.setViewportSize(before);
+      await style.evaluate(el => el.remove());
+      await page.evaluate(() => window.__restoreSupports());
+      await putHead(page, id, { lead: '' });
+    }
   });
 });

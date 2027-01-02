@@ -1,11 +1,12 @@
 import { EVT } from '../../events.js';
 import { contentRepo } from '../../repo/content.js';
 import { tFetchError } from '../../i18n.js';
-import { dateInsertIndex, diaryDayKey } from '../diary-date.js';
+import { singleLineName } from '../../utils/text-clip.js';
+import { addPageToChapter, finishTreeChange, removeChapter, renameChapter } from './mutate.js';
 
 // Struktur-Pflege des Seitenbaums ohne Reload: frisch angelegte Abschnitte
-// einhaengen, den ersten Abschnitt eines neuen Kapitels anlegen, ein geloeschtes
-// Kapitel entfernen. Konsumenten: Seitenbaum-Kontextmenue (tree-context-menu.js)
+// einhaengen, den ersten Abschnitt eines neuen Kapitels anlegen, Kapitel
+// umbenennen, aus-/einschliessen und entfernen. Konsumenten: Seitenbaum-Kontextmenue (tree-context-menu.js)
 // und Kapitel-Anlage (tree/load.js#createChapter). `this` = die Alpine-Komponente.
 
 export const treeStructureMethods = {
@@ -21,42 +22,8 @@ export const treeStructureMethods = {
     // (tree/catchup.js) kann nav.tree in der Zeit durch neue Objekte ersetzen.
     // Am alten Objekt fehlte der Abschnitt im Seitenbaum.
     const item = this._findTreeChapter?.(chapterItem.id) || chapterItem;
-    // Hat der Nachzug den Abschnitt schon aus dem Server-Baum geholt, nicht
-    // doppelt einhaengen (doppelter x-for-Key, doppelte Zeile).
-    const existing = this.$store.nav.pages.find(p => p.id === created.id);
-    const newPage = existing || {
-      ...created,
-      priority: created.position, // Sort-Alias wie decoratePage
-      chapterName: item.name,
-    };
-    const siblings = item.pages || [];
-    const dayKey = byDate ? diaryDayKey(newPage.name) : null;
-    const slot = dayKey
-      ? dateInsertIndex(siblings.map(p => diaryDayKey(p.name)), dayKey) : siblings.length;
-    if (!existing) {
-      // nav.pages folgt der Lese-Reihenfolge (Sortier-Indexe in
-      // tree/build.js#_rebuildTreeOrderMaps): die neue Seite gehoert hinter die
-      // letzte Seite ihres Kapitels, nicht ans Buchende.
-      // Ist das Kapitel leer, zaehlt die letzte Seite des naechsten Vorgaengers
-      // mit Seiten (nav.tree ist depth-first, Invariante in tree/load.js).
-      const tree = this.$store.nav.tree;
-      let anchorId = null;
-      for (let i = tree.indexOf(item); i >= 0 && anchorId == null; i--) {
-        const prev = tree[i] === item ? siblings.slice(0, slot) : tree[i].pages;
-        if (prev?.length) anchorId = prev[prev.length - 1].id;
-      }
-      const pages = [...this.$store.nav.pages];
-      const at = anchorId != null ? pages.findIndex(p => p.id === anchorId) : -1;
-      pages.splice(at + 1, 0, newPage);
-      this.$store.nav.pages = pages;
-    }
-    // Reassignment statt push: Property-Set auf `.pages` triggert die
-    // Alpine-Watcher zuverlässig — nested-Array-push tut das nicht immer.
-    if (!siblings.some(p => p.id === newPage.id)) {
-      item.pages = [...siblings.slice(0, slot), newPage, ...siblings.slice(slot)];
-    }
-    this._bumpTreeRev();
-    this._rebuildTreeOrderMaps();
+    const newPage = addPageToChapter(this.$store.nav, item, created, { byDate });
+    finishTreeChange(this);
     // Kapitel (und alle Vorfahren) aufklappen, sonst springt der Editor auf
     // eine Seite, die im Seitenbaum unsichtbar unter einem zugeklappten
     // Parent haengt.
@@ -127,18 +94,56 @@ export const treeStructureMethods = {
   // Umbenanntes Kapitel in den Store spiegeln: Name am Baum-Item, die
   // `chapterName`-Aliase seiner Abschnitte (Palette, Editorkopf, Filter) und die
   // namens-keyenden Sortier-Indexe. SSoT fuer beide Umbenenn-Wege — Seitenbaum
-  // (tree-context-menu.js#renameChapterById) und Buchorganizer
+  // (renameChapterById) und Buchorganizer
   // (book-organizer/crud.js#_doRenameChapter). Kein Event: das setzt der Aufrufer
   // (der Organizer darf sich nicht selbst neu rendern, das kostete den Fokus).
   _mirrorChapterRename(chapterId, name) {
-    const item = this._findTreeChapter(chapterId);
-    if (item) item.name = name;
-    for (const p of this.$store.nav.pages) {
-      if (String(p.chapter_id) === String(chapterId)) p.chapterName = name;
-    }
-    this._bumpTreeRev();
-    this._rebuildTreeOrderMaps();
+    const item = renameChapter(this.$store.nav, chapterId, name);
+    finishTreeChange(this);
     return item;
+  },
+
+  // Kapitel umbenennen: Server, dann In-Place-Mirror auf nav.tree, die
+  // `chapterName`-Aliase der Seiten und die namens-keyenden Sortier-Indexe.
+  // Gegenstueck zu app-view/page.js#renamePageById. Hat das Kapitel genau einen
+  // Abschnitt, der bisher gleich hiess, wird er mitbenannt (_renameTwinTitle) —
+  // sonst liefen die Namen auseinander, und Export/Bucheditor zeigten ab dann
+  // zwei Ueberschriften.
+  async renameChapterById(chapterId, newName) {
+    const name = singleLineName(newName).trim();
+    if (chapterId == null || !name) return false;
+    const oldName = this._findTreeChapter(chapterId)?.name;
+    try {
+      await contentRepo.updateChapter(chapterId, { name }, { bookId: this.$store.nav.selectedBookId });
+    } catch (e) {
+      this.setStatus?.(this.t('bookOrganizer.saveFailed', { detail: tFetchError(e) }));
+      return false;
+    }
+    const item = this._mirrorChapterRename(chapterId, name);
+    window.dispatchEvent(new CustomEvent(EVT.TREE_RENAMED, { detail: { kind: 'chapter', id: chapterId } }));
+    const twin = item && item.pages?.length === 1 && !item.hasChildren ? item.pages[0] : null;
+    if (twin && this.sameStructureTitle(twin.name, oldName) && !this.sameStructureTitle(twin.name, name)) {
+      await this.renamePageById(twin.id, name);
+    }
+    return true;
+  },
+
+  // Kapitel aus Export/Bewertung/Komplettanalyse aus- bzw. wieder einschliessen.
+  // Lektorat + Fassungen bleiben unberuehrt. In-Place-Mirror auf nav.tree (flach,
+  // inkl. Sub-Kapitel) fuer sofortiges Greying. Geteilt zwischen Seitenbaum-Kontext-
+  // menue und Kapitelbewertungs-Meatball.
+  async setChapterExcluded(chapterId, next) {
+    if (chapterId == null) return;
+    try {
+      await contentRepo.updateChapter(chapterId, { excluded: !!next }, { bookId: this.$store.nav.selectedBookId });
+      const item = this._findTreeChapter(chapterId);
+      if (item) item.excluded = !!next;
+      // Suchtreffer sind Kopien der Items (app.js#filteredTree) — ohne Reset
+      // zeigte eine laufende Suche den alten Ausschluss weiter.
+      this._bumpTreeRev();
+    } catch (e) {
+      this.setStatus?.(this.t('bookOrganizer.saveFailed', { detail: tFetchError(e) }));
+    }
   },
 
   // Leeres Kapitel serverseitig loeschen und lokal aus nav.tree nehmen. Der
@@ -151,18 +156,9 @@ export const treeStructureMethods = {
       this.setStatus?.(this.t('bookOrganizer.deleteFailed', { detail: tFetchError(e) }));
       return false;
     }
-    const nav = this.$store.nav;
-    const item = this._findTreeChapter(chapterId);
-    const parentId = item?.parent_id ?? null;
-    nav.tree = nav.tree.filter(it => !(it.type === 'chapter' && !it.solo && String(it.id) === String(chapterId)));
-    if (parentId != null) {
-      const parent = this._findTreeChapter(parentId);
-      if (parent) parent.hasChildren = nav.tree.some(it => it.type === 'chapter' && !it.solo && it.parent_id === parentId);
-    }
+    removeChapter(this.$store.nav, chapterId);
     if (String(this.kapitelReviewChapterId) === String(chapterId)) this.kapitelReviewChapterId = '';
-    this._bumpTreeRev();
-    this._rebuildTreeOrderMaps();
-    this._refreshChapterStats();
+    finishTreeChange(this, { stats: true });
     this._persistTreeOpenState();
     window.dispatchEvent(new CustomEvent(EVT.CHAPTER_REMOVED, { detail: { chapterId } }));
     return true;

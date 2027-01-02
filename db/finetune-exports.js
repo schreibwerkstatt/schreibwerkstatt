@@ -17,6 +17,7 @@ const { promisify } = require('util');
 const { db } = require('./connection');
 require('./migrations');
 const { requireUserEmail } = require('./write-helpers');
+const { parseJsonCol } = require('../lib/json-col');
 
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
@@ -80,8 +81,7 @@ function bookFingerprint(pages, scope = null) {
 
 function _row(r) {
   if (!r) return null;
-  let stats = {};
-  try { stats = JSON.parse(r.stats_json); } catch { /* leere Statistik */ }
+  const stats = parseJsonCol(r.stats_json, {});
   return { id: r.id, createdAt: r.created_at, fingerprint: r.fingerprint, stats };
 }
 

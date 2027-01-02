@@ -14,11 +14,11 @@
   <div class="plot-beat-edit"
        x-id="['pbe-int', 'pbe-chap', 'pbe-zeit', 'pbe-fig', 'pbe-motif', 'pbe-ort', 'pbe-rel', 'pbe-move']"
        x-unsaved="{ dirty: () => beatDirty(), save: () => saveEditBeat(beat), cancel: () => cancelEditBeat(), busy: () => busy }"
-       @keydown="$editKeys($event, { save: () => commitEditBeat(beat), cancel: () => cancelEditBeat() })"
+       @keydown="$editKeys($event, { save: () => saveEditBeat(beat), cancel: () => cancelEditBeat() })"
        @click.outside="$editOutside($event, () => editingBeatId === beat.id && commitEditBeat(beat))">
     <input type="text" class="plot-beat-edit-titel" x-model="beatDraft.titel"
            data-spellcheck="spelling" :placeholder="$app.t('plot.beat.titelPlaceholder')"
-           @keydown.enter="$enter($event, () => commitEditBeat(beat))">
+           @keydown.enter="$enter($event, () => saveEditBeat(beat))">
     <textarea class="plot-beat-edit-desc" x-model="beatDraft.beschreibung" rows="3"
               data-spellcheck="spelling" :placeholder="$app.t('plot.beat.descPlaceholder')"></textarea>
     <div class="plot-status-seg" x-data="segToggle({ label: () => $app.t('plot.beat.statusLabel') })"

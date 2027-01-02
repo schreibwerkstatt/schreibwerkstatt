@@ -1,6 +1,7 @@
 // Persistenter Collapse-State des Seitenbaums pro (User, Buch) + Chapter-Header-
 // Aktivierung. `this` = die Alpine-Komponente.
 import { claimNav } from '../../app/nav-intent.js';
+import { isChapterItem } from './chapter-items.js';
 
 export const treeOpenStateMethods = {
   // `create: false`: ein leeres Kapitel nur zeigen, nie einen Abschnitt anlegen
@@ -70,7 +71,7 @@ export const treeOpenStateMethods = {
       if (!key) return;
       const state = {};
       for (const item of this.$store.nav.tree) {
-        if (item.type === 'chapter' && !item.solo) state[item.id] = !!item.open;
+        if (isChapterItem(item)) state[item.id] = !!item.open;
       }
       localStorage.setItem(key, JSON.stringify(state));
     } catch { /* quota / disabled storage — ignore */ }
@@ -92,7 +93,7 @@ export const treeOpenStateMethods = {
   setAllChaptersOpen(value) {
     if (this._treeIsFiltered()) return;
     for (const item of this.$store.nav.tree) {
-      if (item.type === 'chapter' && !item.solo) item.open = !!value;
+      if (isChapterItem(item)) item.open = !!value;
     }
     this._persistTreeOpenState();
   },

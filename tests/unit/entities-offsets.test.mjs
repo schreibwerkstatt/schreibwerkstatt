@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { buildRanges } = await import('../../public/js/editor/notebook/entities.js');
+const { buildRanges, containsWholeWord } = await import('../../public/js/editor/notebook/entities.js');
 const { locateOffsets } = await import('../../public/js/shared/dom-text.js');
 
 const F = (id, name) => ({ id, name, kind: 'figure' });
@@ -61,4 +61,14 @@ test('locateOffsets: Treffer am Knotenanfang beginnt in seinem Knoten, nicht am 
   const nodes = ['Er war ', 'wirklich', ' gut'].map(nodeValue => ({ nodeValue }));
   const [p] = locateOffsets(nodes, [0, 7, 15], [{ start: 7, end: 15 }]);
   assert.deepEqual([p.startNode, p.startOffset, p.endNode, p.endOffset], [nodes[1], 0, nodes[1], 8]);
+});
+
+test('buildRanges: ß und ss treffen einander, die Marke deckt das Wort im Text', () => {
+  const text = 'Strauß ging. Dann kam Strauss, nicht Straussberg. Bern.';
+  for (const name of ['Strauß', 'Strauss']) {
+    const out = buildRanges(text, [F(1, name), F(2, 'Bern')]);
+    assert.deepEqual(out.map(r => text.slice(r.start, r.end)), ['Strauß', 'Strauss', 'Bern'], name);
+  }
+  assert.ok(containsWholeWord(text, 'STRAUSS'));
+  assert.ok(!containsWholeWord('Straussberg', 'Strauß'));
 });

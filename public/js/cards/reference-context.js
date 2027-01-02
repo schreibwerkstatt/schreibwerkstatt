@@ -145,7 +145,7 @@ export const referenceContextMethods = {
     return this._refPageText;
   },
 
-  // Ganzes Wort, gleiche Regel wie die Editor-Highlights (containsWholeWord).
+  // Ganzes Wort, gleiche Regel wie die Editor-Highlights (containsWholeWord, ß = ss).
   _nameInPage(names) {
     const txt = this._pageText();
     if (!txt) return false;

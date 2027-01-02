@@ -39,7 +39,7 @@
 .chat-vorschlag {
   --chat-vorschlag-field-w: 6.5rem;
   border: var(--border-thin) solid var(--color-border);
-  border-left: 2px solid var(--color-primary);
+  border-left: var(--border-thick) solid var(--color-primary);
   padding: var(--space-sm) var(--space-10);
   background: var(--color-surface);
   font-size: var(--font-size-sm);
@@ -87,7 +87,7 @@
   background: var(--color-primary);
   color: var(--color-on-primary);
 }
-.chat-vorschlag-btn:disabled { opacity: var(--opacity-muted); cursor: default; }
+.chat-vorschlag-btn:disabled { opacity: var(--opacity-disabled); cursor: default; }
 .chat-vorschlag-btn--ghost { border-color: var(--color-border); color: var(--color-muted); }
 
 /* ── Inhalt ─────────────────────────────────────────────────────────────── */

@@ -1,6 +1,6 @@
 'use strict';
 
-// Ablehnen lernen (Familie `refusal`, docs/finetuning.md#ablehnen):
+// Ablehnen lernen (Familie `refusal`, docs/finetuning/leser-modell.md#ablehnen-lernen):
 //   - unknownEntity: erfundene Figuren, Orte und Ereignisse → «kommt in meiner
 //     Geschichte nicht vor». Gefragt wird überwiegend in GENAU den Frageformen,
 //     mit denen echte Figuren porträtiert werden (core-facts/figures.js

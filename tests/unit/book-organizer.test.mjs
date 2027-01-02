@@ -33,7 +33,7 @@ const { contentRepo } = await import('../../public/js/repo/content.js');
 const { treeBuildMethods } = await import('../../public/js/book/tree/build.js');
 const { viewMethods, _computeChapterLengthDist } = await import('../../public/js/book-organizer/view.js');
 const { MAX_CHAPTER_DEPTH } = await import('../../public/js/book-organizer/constants.js');
-const { insertChapterItem } = await import('../../public/js/book/tree/load.js');
+const { insertChapterItem } = await import('../../public/js/book/tree/mutate.js');
 
 // Minimale Card-Instanz: die Slice-Methoden brauchen nur `this` + $nextTick.
 function makeCard() {

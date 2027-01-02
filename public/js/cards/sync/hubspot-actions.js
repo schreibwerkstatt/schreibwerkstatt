@@ -15,7 +15,7 @@ export const hubspotCardMethods = {
   /** Aktionen am verknüpften Beitrag: ['unpublish', 'archive'] bzw. Teilmenge. */
   remoteActions(page) {
     const link = page && this.connected ? this.linksMap[page.id] : null;
-    if (!link || this.pushBusy[page.id]) return [];
+    if (!link || this.pushBusy[page.id] || !window.__app?.canEdit?.()) return [];
     const state = String(link.hubspot_state || '').toUpperCase();
     return LIVE.has(state) ? ['unpublish', 'archive'] : ['archive'];
   },

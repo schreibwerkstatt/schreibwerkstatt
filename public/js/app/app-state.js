@@ -1,6 +1,7 @@
 import { actionMenuState } from '../action-menu.js';
 import { normalizeKomplettScope, normalizeDeltaScope } from '../komplett-scope.js';
 import { treeSummariesState } from '../book/tree/summaries.js';
+import { EXCLUSIVE_CARDS } from '../cards/feature-registry.js';
 
 // Feature-Flag für den Block-Level-Merge bei Stale-Write-Konflikten (Notebook +
 // Focus-Editor). Off → klassischer Überschreiben/Übernehmen-Banner. Client-Konstante
@@ -90,6 +91,8 @@ const navigationState = () => ({
   // Navigation: jüngster Wechsel (Ansicht, Leiste) und URL-Sperre, app/nav-intent.js.
   _navSeq: 0,
   _asideSeq: 0,
+  _asideOpenNr: 0, // jüngstes Öffnen einer Leiste (app-view/aside.js#_openAside)
+  _asideOpenSlot: null,
   _applyingHash: 0,
   _navOvertaken: 0, // unter der URL-Sperre überholt: Adresse danach abgleichen
   _navPageId: null, // Abschnitt, den ein laufendes `selectPage` öffnet
@@ -301,80 +304,25 @@ const editorPopupState = () => ({
 // Sichtbarkeit der Hauptkarten. Exklusiv: `_closeOtherMainCards(keep)`
 // schliesst alle anderen und den Editor.
 const cardsState = () => ({
+  // Ein `showXxxCard` je Hauptkarte: `flag` in cards/feature-registry.js#EXCLUSIVE_CARDS.
+  ...Object.fromEntries(EXCLUSIVE_CARDS.map(c => [c.flag, false])),
   showBookCard: false,
   showEditorCard: false,
-  showBookOverviewCard: false,
-  showBookReviewCard: false,
-  showKapitelReviewCard: false,
-  showFiguresCard: false,
-  showFigurWerkstattCard: false,
   showGlobalZeitstrahl: false,
-  showEreignisseCard: false,
-  showPlotCard: false,
-  showMotivCard: false,
-  showSzenenCard: false,
-  showOrteCard: false,
-  showSongsCard: false,
-  showWorldFactsCard: false,
-  showRechercheCard: false,
-  showIdeenBoardCard: false,
-  showSourcesCard: false,
-  showKontinuitaetCard: false,
-  showErzaehlprofilCard: false,
-  showTagebuchRueckblickCard: false,
-  showBookStatsCard: false,
-  showStilCard: false,
-  showFehlerHeatmapCard: false,
-  showBuchlandkarteCard: false,
   // Tab der Buchlandkarte ('map' | 'matrix' | 'redundanz'). Im Root, weil Hash-
   // Router (#landkarte/#buchverlauf/#redundanz) und Job-Sprung ihn setzen.
   buchlandkarteTab: 'map',
-  showWortschatzCard: false,
-  showStrukturCard: false,
-  showTitelwerkstattCard: false,
   // Leiste neben dem Editor bzw. der Kapitelbewertung, zuletzt geoeffnet:
-  // 'chat' | 'ideen' | 'reference' | 'kontinuitaet' | 'peek' | null.
-  // showChatCard/showIdeenCard/showReferenceCard/showKontinuitaetAsideCard/showSectionPeekCard
-  // sind davon abgeleitete Getter/Setter (app-root-getters.js).
+  // ein `slot` aus aside-modules.js oder null. Geschrieben nur ueber aside-change.js.
+  // showChatCard/showIdeenCard/… sind davon abgeleitete Getter/Setter (app-root-getters.js).
   // Bei genug Platz stehen zwei zusammen: `asideSecond` (app-view/aside.js).
   asideSlot: null, asideSecond: null, asideRecent: [], // zuletzt benutzte Leisten, neueste zuerst (editor/aside-hotkeys.js)
   asideZoom: false, // Leiste kurz gross
   ablagePanelOpen: false, ablageOnTop: false, // Ablage offen, nach der Leiste daneben geöffnet (`asideTop`); wo sie steht: ablage/ablage-panel.js#ablageDock
-  showBookChatCard: false,
-  showBookSettingsCard: false,
-  showUserSettingsCard: false,
-  showMyStatsCard: false,
-  showMyBooksCard: false,
-  showAutorenprofilCard: false,
-  showHelpCard: false,
-  showOnboardingCard: false,
   // Willkommens-Banner (welcomeDismissed) + Beispielbuch-Import: app-onboarding.js.
   onboardingWelcome: false,
   demoBookBusy: false,
-  showAdminUsersCard: false,
-  showAdminSettingsCard: false,
-  showAdminUsageCard: false,
-  showAdminCategoriesCard: false,
-  showAdminBooksCard: false,
-  showAdminLogsCard: false,
-  showAdminParseFailsCard: false,
-  showAdminJsErrorsCard: false,
-  showAdminDevicesCard: false,
-  showAdminBackupCard: false,
   adminUsageTab: 'users',
-  showFinetuneExportCard: false,
-  showSnapshotsCard: false,
-  showExportCard: false,
-  showPdfExportCard: false,
-  showEpubExportCard: false,
-  showDocxExportCard: false,
-  showFolderImportCard: false,
-  showBookOrganizerCard: false,
-  showBookEditorCard: false,
-  showSearchCard: false,
-  showShareLinksCard: false,
-  showSubmissionsCard: false,
-  showDruckreifeCard: false,
   showKomplettStatus: false,
   // Panel per Hover aufgegangen (nicht per Klick): nur dann schliesst es beim Verlassen
   // wieder — ein bewusst geöffnetes Panel bleibt stehen, bis daneben geklickt wird.
@@ -498,7 +446,8 @@ const treeState = () => ({
   ...treeSummariesState(), // Inhaltsangaben in der Gliederung (book/tree/summaries.js)
 });
 
-// Ideen-Leiste neben Editor bzw. Kapitelbewertung (asideSlot === 'ideen').
+// Ideen-Leiste neben Editor bzw. Kapitelbewertung (asideSlot 'ideen' bzw. 'ideen-chapter').
+// Gesetzt nur von app-view/aside.js#_setIdeenScope.
 const ideenAsideState = () => ({
   // Scope der aktuell offenen Ideen-Karte: 'page' (neben Editor) oder
   // 'chapter' (neben Kapitelreview). ideenChapterId nur in 'chapter'-Modus

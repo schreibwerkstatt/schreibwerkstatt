@@ -96,7 +96,7 @@ body.snapshot-reader-open { overflow: hidden; overscroll-behavior: contain; }
 .snapshot-reader__body::-webkit-scrollbar-thumb {
   background: var(--color-border);
   border-radius: var(--radius-none);
-  border: 2px solid var(--color-bg);
+  border: var(--border-thick) solid var(--color-bg);
 }
 .snapshot-reader__body::-webkit-scrollbar-thumb:hover { background: var(--color-muted); }
 

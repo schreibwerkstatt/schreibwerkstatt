@@ -2,7 +2,8 @@
 // Buchrealität), persistierte Lauf-Historie, Fullscreen-Toggle und das
 // Aufräumen der Poll-Timer. Die KI plant/prüft nur Struktur — kein Fliesstext.
 
-import { fetchJson, escHtml } from '../../utils.js';
+import { fetchJson, sendJson, escHtml } from '../../utils.js';
+import { scrollToWhenReady, jumpToRow, flashRow } from '../../utils/scroll-when-ready.js';
 import { startPoll, runningJobStatus, isCancelledJob } from '../../cards/job-helpers.js';
 import { dragIdle } from '../../sortable-dnd.js';
 import { toggleWrapFullscreen } from '../../fullscreen.js';
@@ -36,39 +37,7 @@ export const aiMethods = {
       // Buch inzwischen gewechselt → resetPlot hat den Lauf-State schon geräumt;
       // kein Poll mehr ans neue Board hängen.
       if (!isSelectedBook(bookId)) return;
-      this._brainstormJobId = resp.jobId;
-      startPoll(this, {
-        timerProp: '_brainstormPollTimer',
-        jobId: resp.jobId,
-        progressProp: 'brainstormProgress',
-        onProgress: (job) => {
-          this.brainstormStatus = runningJobStatus(app.t.bind(app),
-            job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut,
-            job.progress, job.tokensPerSec, job.statusParams);
-        },
-        onDone: (job) => {
-          this.brainstormLoading = false;
-          this.brainstormStatus = '';
-          this._brainstormJobId = null;
-          this.brainstormResult = { actId: job.result.actId, threadId: job.result.threadId ?? null, vorschlaege: job.result.vorschlaege || [] };
-          // Frisch persistierten Lauf als ausgewählt markieren + Historie neu laden.
-          this.selectedBrainstormRunId = job.result.runId || null;
-          this.loadBrainstormRuns();
-        },
-        onError: (job) => {
-          this.brainstormLoading = false;
-          this.brainstormStatus = '';
-          this._brainstormJobId = null;
-          // Abgebrochen ist kein Fehler (Abbruch z. B. aus der Job-Leiste).
-          if (isCancelledJob(job)) { this.brainstormProgress = 0; return; }
-          this.errorMessage = jobErrorText(job, 'common.error');
-        },
-        onNotFound: () => {
-          this.brainstormLoading = false;
-          this.brainstormStatus = '';
-          this._brainstormJobId = null;
-        },
-      });
+      this._pollBrainstorm(resp.jobId);
     } catch (e) {
       if (!isSelectedBook(bookId)) return;
       this.brainstormLoading = false;
@@ -77,32 +46,61 @@ export const aiMethods = {
     }
   },
 
+  _pollBrainstorm(jobId) {
+    const app = window.__app;
+    this._brainstormJobId = jobId;
+    startPoll(this, {
+      timerProp: '_brainstormPollTimer',
+      jobId,
+      progressProp: 'brainstormProgress',
+      onProgress: (job) => {
+        this.brainstormStatus = runningJobStatus(app.t.bind(app),
+          job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut,
+          job.progress, job.tokensPerSec, job.statusParams);
+      },
+      onDone: (job) => {
+        this.brainstormLoading = false;
+        this.brainstormStatus = '';
+        this._brainstormJobId = null;
+        this.brainstormResult = { actId: job.result.actId, threadId: job.result.threadId ?? null, vorschlaege: job.result.vorschlaege || [] };
+        // Frisch persistierten Lauf als ausgewählt markieren + Historie neu laden.
+        this.selectedBrainstormRunId = job.result.runId || null;
+        this.loadBrainstormRuns();
+      },
+      onError: (job) => {
+        this.brainstormLoading = false;
+        this.brainstormStatus = '';
+        this._brainstormJobId = null;
+        // Abgebrochen ist kein Fehler (Abbruch z. B. aus der Job-Leiste).
+        if (isCancelledJob(job)) { this.brainstormProgress = 0; return; }
+        this.errorMessage = jobErrorText(job, 'common.error');
+      },
+      onNotFound: () => {
+        this.brainstormLoading = false;
+        this.brainstormStatus = '';
+        this._brainstormJobId = null;
+      },
+    });
+  },
+
   async applyBrainstorm(idx) {
     if (!this.brainstormResult) return;
     const v = this.brainstormResult.vorschlaege[idx];
     const actId = this.brainstormResult.actId;
     if (!v || v._state || !actId) return;
-    // Mutations-Guard (mutation.js): gesperrt während Undo/Redo/anderer Mutation;
-    // nach Buchwechsel landet der Beat nicht im neuen Board.
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const beat = await fetchJson('/plot/beats', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: m.bookId, act_id: actId, thread_id: this.brainstormResult.threadId ?? null, titel: v.label, beschreibung: v.begruendung || '' }),
-      });
-      if (!m.ok()) return;
-      this.beats = [...this.beats, beat];
-      this._memos = {};
-      // Übernommener Vorschlag ist ein normaler Beat-Create → per Undo entfernbar.
-      // Die Karte bleibt im Panel stehen (Zustand «übernommen»).
-      this._recordCreate('beat', beat?.id);
-      v._state = 'applied';
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    const threadId = this.brainstormResult.threadId ?? null;
+    return this._runMutation({
+      request: (bookId) => sendJson('/plot/beats', 'POST',
+        { book_id: bookId, act_id: actId, thread_id: threadId, titel: v.label, beschreibung: v.begruendung || '' }),
+      apply: (beat) => {
+        this.beats = [...this.beats, beat];
+        this._memos = {};
+        // Übernommener Vorschlag ist ein normaler Beat-Create → per Undo entfernbar.
+        // Die Karte bleibt im Panel stehen (Zustand «übernommen»).
+        this._recordCreate('beat', beat?.id);
+        v._state = 'applied';
+      },
+    });
   },
 
   // Vorschlag verwerfen bzw. (discard=false) wieder anbieten. Rein lokal — der
@@ -183,11 +181,8 @@ export const aiMethods = {
   // Das eine sichtbare Vorschlags-Panel (flach ODER Grid-Zelle) ins Bild holen —
   // beim Reopen eines Laufs steht der Ziel-Akt evtl. ausserhalb des Sichtfelds.
   _scrollToBrainstormPanel() {
-    this.$nextTick(() => {
-      const panels = [...(this._plotRoot()?.querySelectorAll('.plot-brainstorm-panel') || [])];
-      const vis = panels.find(p => p.offsetParent !== null);
-      vis?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
+    this.$nextTick(() => scrollToWhenReady(() => [...(this._plotRoot()?.querySelectorAll('.plot-brainstorm-panel') || [])]
+      .find(p => p.offsetParent !== null)));
   },
 
   // ── KI: Consistency ─────────────────────────────────────────────────────
@@ -221,48 +216,53 @@ export const aiMethods = {
         body: JSON.stringify({ book_id: bookId }),
       });
       if (!isSelectedBook(bookId)) return;
-      this._consistencyJobId = resp.jobId;
-      startPoll(this, {
-        timerProp: '_consistencyPollTimer',
-        jobId: resp.jobId,
-        progressProp: 'consistencyProgress',
-        onProgress: (job) => {
-          this.consistencyStatus = runningJobStatus(app.t.bind(app),
-            job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut,
-            job.progress, job.tokensPerSec, job.statusParams);
-        },
-        onDone: (job) => {
-          this.consistencyLoading = false;
-          this.consistencyStatus = '';
-          this._consistencyJobId = null;
-          // createdAt = Stichtag des Laufs (Kontext-Laden) — Bezug für veraltete
-          // Aktionen bei Befunden ohne beat_updated_at (konflikt-actions.js).
-          this.consistencyResult = { konflikte: job.result.konflikte || [], fazit: job.result.fazit || '', erledigt: Array.isArray(job.result.erledigt) ? job.result.erledigt : [], createdAt: job.result.contextAt || null };
-          this.selectedKonfliktIdx = null;
-          this.checksOpen.konsistenz = true;
-          // Frisch persistierten Lauf als ausgewählt markieren + Historie neu laden.
-          this.selectedRunId = job.result.runId || null;
-          this.loadConsistencyRuns();
-        },
-        onError: (job) => {
-          this.consistencyLoading = false;
-          this.consistencyStatus = '';
-          this._consistencyJobId = null;
-          // Abgebrochen ist kein Fehler: neutrale Statuszeile.
-          if (isCancelledJob(job)) { this.consistencyProgress = 0; this.consistencyStatus = escHtml(app.t('job.cancelled')); return; }
-          this.errorMessage = jobErrorText(job, 'common.error');
-        },
-        onNotFound: () => {
-          this.consistencyLoading = false;
-          this.consistencyStatus = '';
-          this._consistencyJobId = null;
-        },
-      });
+      this._pollConsistency(resp.jobId);
     } catch (e) {
       if (!isSelectedBook(bookId)) return;
       this.consistencyLoading = false;
       this.errorMessage = app.t('plot.error.consistency');
     }
+  },
+
+  _pollConsistency(jobId) {
+    const app = window.__app;
+    this._consistencyJobId = jobId;
+    startPoll(this, {
+      timerProp: '_consistencyPollTimer',
+      jobId,
+      progressProp: 'consistencyProgress',
+      onProgress: (job) => {
+        this.consistencyStatus = runningJobStatus(app.t.bind(app),
+          job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut,
+          job.progress, job.tokensPerSec, job.statusParams);
+      },
+      onDone: (job) => {
+        this.consistencyLoading = false;
+        this.consistencyStatus = '';
+        this._consistencyJobId = null;
+        // createdAt = Stichtag des Laufs (Kontext-Laden) — Bezug für veraltete
+        // Aktionen bei Befunden ohne beat_updated_at (konflikt-actions.js).
+        this.consistencyResult = { konflikte: job.result.konflikte || [], fazit: job.result.fazit || '', erledigt: Array.isArray(job.result.erledigt) ? job.result.erledigt : [], createdAt: job.result.contextAt || null };
+        this.selectedKonfliktIdx = null;
+        this.checksOpen.konsistenz = true;
+        // Frisch persistierten Lauf als ausgewählt markieren + Historie neu laden.
+        this.selectedRunId = job.result.runId || null;
+        this.loadConsistencyRuns();
+      },
+      onError: (job) => {
+        this.consistencyLoading = false;
+        this.consistencyStatus = '';
+        this._consistencyJobId = null;
+        // Abgebrochen ist kein Fehler: neutrale Statuszeile.
+        if (isCancelledJob(job)) { this.consistencyProgress = 0; this.consistencyStatus = escHtml(app.t('job.cancelled')); return; }
+        this.errorMessage = jobErrorText(job, 'common.error');
+      },
+      onNotFound: () => {
+        this.consistencyLoading = false;
+        this.consistencyStatus = '';
+        this._consistencyJobId = null;
+      },
+    });
   },
 
   // Consistency-Panel + Lauf-Auswahl leeren (geteilt von dismiss/toggle-close/delete).
@@ -290,20 +290,13 @@ export const aiMethods = {
   // Scrollt einen Beat ins Sichtfeld und hebt ihn kurz hervor (funktioniert
   // auch im Vollbild). Kein Auto-Edit — der User entscheidet.
   scrollToBeat(beatId) {
-    const el = this._visibleBeatEl(beatId);
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    this.flashBeat(beatId);
+    jumpToRow(() => this._visibleBeatEl(beatId), 'plot-beat--flash');
   },
 
   // Nur hervorheben, ohne zu scrollen (Plot-Chat-Übernahme).
   flashBeat(beatId) {
     const el = this._visibleBeatEl(beatId);
-    if (!el) return;
-    el.classList.remove('plot-beat--flash');
-    void el.offsetWidth; // Reflow erzwingen → Animation startet auch beim zweiten Klick neu
-    el.classList.add('plot-beat--flash');
-    setTimeout(() => el.classList.remove('plot-beat--flash'), 1600);
+    if (el) flashRow(el, 'plot-beat--flash');
   },
 
   // Aus einem Konsistenz-Befund zum betroffenen Beat springen: stabile beat_id
@@ -362,10 +355,9 @@ export const aiMethods = {
     this.checksOpen.konsistenz = true;
     this.konfliktTypFilter = ''; // sonst bliebe der Befund womöglich weggefiltert
     this.selectedKonfliktIdx = list[0].idx;
-    this.$nextTick(() => {
-      // Nicht über $root: aus einem collapsible heraus zeigt es auf dessen Kasten.
-      document.querySelectorAll('.plot-consistency-panel .plot-konflikt')[list[0].idx]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
+    // Nicht über $root: aus einem collapsible heraus zeigt es auf dessen Kasten.
+    this.$nextTick(() => scrollToWhenReady(
+      () => document.querySelectorAll('.plot-consistency-panel .plot-konflikt')[list[0].idx]));
   },
 
   // ── KI: Konsistenz-Prüfungs-Historie ─────────────────────────────────────
@@ -415,43 +407,48 @@ export const aiMethods = {
         body: JSON.stringify({ book_id: bookId }),
       });
       if (!isSelectedBook(bookId)) return;
-      this._anchorJobId = resp.jobId;
-      startPoll(this, {
-        timerProp: '_anchorPollTimer',
-        jobId: resp.jobId,
-        progressProp: 'anchorProgress',
-        onProgress: (job) => {
-          this.anchorStatus = runningJobStatus(app.t.bind(app),
-            job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut,
-            job.progress, job.tokensPerSec, job.statusParams);
-        },
-        onDone: async () => {
-          this.anchorLoading = false;
-          this.anchorStatus = '';
-          this._anchorJobId = null;
-          this.beatAnchorStale = false;
-          await dragIdle(); // Lauf fertig, waehrend eine Karte gegriffen ist
-          await this.loadBoard(); // occ_count/occ_top neu → Badges aktualisieren sich
-        },
-        onError: (job) => {
-          this.anchorLoading = false;
-          this.anchorStatus = '';
-          this._anchorJobId = null;
-          // Abgebrochen ist kein Fehler: neutrale Statuszeile.
-          if (isCancelledJob(job)) { this.anchorProgress = 0; this.anchorStatus = escHtml(app.t('job.cancelled')); return; }
-          this.errorMessage = jobErrorText(job, 'plot.error.anchor');
-        },
-        onNotFound: () => {
-          this.anchorLoading = false;
-          this.anchorStatus = '';
-          this._anchorJobId = null;
-        },
-      });
+      this._pollBeatAnchor(resp.jobId);
     } catch (e) {
       if (!isSelectedBook(bookId)) return;
       this.anchorLoading = false;
       this.errorMessage = app.t('plot.error.anchor');
     }
+  },
+
+  _pollBeatAnchor(jobId) {
+    const app = window.__app;
+    this._anchorJobId = jobId;
+    startPoll(this, {
+      timerProp: '_anchorPollTimer',
+      jobId,
+      progressProp: 'anchorProgress',
+      onProgress: (job) => {
+        this.anchorStatus = runningJobStatus(app.t.bind(app),
+          job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut,
+          job.progress, job.tokensPerSec, job.statusParams);
+      },
+      onDone: async () => {
+        this.anchorLoading = false;
+        this.anchorStatus = '';
+        this._anchorJobId = null;
+        this.beatAnchorStale = false;
+        await dragIdle(); // Lauf fertig, waehrend eine Karte gegriffen ist
+        await this.loadBoard(); // occ_count/occ_top neu → Badges aktualisieren sich
+      },
+      onError: (job) => {
+        this.anchorLoading = false;
+        this.anchorStatus = '';
+        this._anchorJobId = null;
+        // Abgebrochen ist kein Fehler: neutrale Statuszeile.
+        if (isCancelledJob(job)) { this.anchorProgress = 0; this.anchorStatus = escHtml(app.t('job.cancelled')); return; }
+        this.errorMessage = jobErrorText(job, 'plot.error.anchor');
+      },
+      onNotFound: () => {
+        this.anchorLoading = false;
+        this.anchorStatus = '';
+        this._anchorJobId = null;
+      },
+    });
   },
 
   // ── Anchor-Fundstellen-Popover ────────────────────────────────────────────
@@ -536,28 +533,9 @@ export const aiMethods = {
   // schon im Text steht (starker Textbeleg), auf „im Buch" setzen. Der Autor hat
   // die Fundstellen im Popover davor gesehen und bestätigt so bewusst.
   async promoteBeat(beat) {
-    const app = window.__app;
     if (!beat || beat.status === 'im_buch') return;
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const updated = await fetchJson(`/plot/beats/${beat.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'im_buch' }),
-      });
-      if (!m.ok()) return;
-      // _replaceBeat merged über _mergeBeatRow: fehlen occ_count/occ_top in der
-      // Antwort, bleiben die bisherigen stehen → Badge wechselt von 'promote' auf
-      // 'confirmed' statt fälschlich auf 'drift'.
-      this._replaceBeat(updated);
-      this._recordBeatFields(beat.id, { status: beat.status }, { status: 'im_buch' });
-      this.closeBeatOccPopover();
-      app.refreshPlotBeatCounts?.();
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    return this._patchBeatFields(beat, { status: beat.status }, { status: 'im_buch' },
+      () => this.closeBeatOccPopover());
   },
 
   // Ganze Plot-Karte ins Native-Vollbild — mehr horizontaler Platz fürs Akt-Board.
@@ -570,19 +548,23 @@ export const aiMethods = {
     }
   },
 
-  _clearJobs() {
-    this._clearAbgleichJob();
-    if (this._brainstormPollTimer) { clearInterval(this._brainstormPollTimer); this._brainstormPollTimer = null; }
-    if (this._consistencyPollTimer) { clearInterval(this._consistencyPollTimer); this._consistencyPollTimer = null; }
-    if (this._anchorPollTimer) { clearInterval(this._anchorPollTimer); this._anchorPollTimer = null; }
-    this.brainstormLoading = false;
-    this.consistencyLoading = false;
-    this.anchorLoading = false;
-    this.brainstormStatus = '';
-    this.consistencyStatus = '';
-    this.anchorStatus = '';
-    this._brainstormJobId = null;
-    this._consistencyJobId = null;
-    this._anchorJobId = null;
+  /** Laufenden Job übernehmen (cards/card-job-runs.js): Neuladen, zurück zum Buch, anderer Tab.
+   *  `run`: Feld-Präfix der Laufanzeige, `poll`: Poller-Methode. */
+  _attachPlotJob(run, poll, job) {
+    const app = window.__app;
+    this[`${run}Loading`] = true;
+    this[`${run}Progress`] = job.progress || 0;
+    this[`${run}Status`] = runningJobStatus(app.t.bind(app),
+      job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut,
+      job.progress, job.tokensPerSec, job.statusParams);
+    this[poll](job.id);
+  },
+
+  // Akt und Strang stehen im Dedup-Schlüssel (`buch|brainstorm|akt|strang`, routes/jobs/plot.js).
+  _attachBrainstorm(job) {
+    const [, , actId, threadId] = String(job.dedupId || '').split('|');
+    this.brainstormActId = Number(actId) || null;
+    this.brainstormThreadId = Number(threadId) || null;
+    this._attachPlotJob('brainstorm', '_pollBrainstorm', job);
   },
 };

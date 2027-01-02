@@ -61,6 +61,11 @@ test.describe('ideen-leiste', () => {
     await cleanup(page, bookId);
     pageIds = await firstPageIds(page, bookId);
     test.skip(pageIds.length < 2, 'Seed-Buch braucht zwei Abschnitte');
+    // Reihenfolgen zählen ab dem Listenanfang: liegen gebliebene Ideen früherer Specs weg.
+    await page.evaluate(async (pid) => {
+      const rows = await fetch(`/ideen?page_id=${pid}`).then(r => r.json());
+      await Promise.all(rows.map(i => fetch(`/ideen/${i.id}`, { method: 'DELETE' })));
+    }, pageIds[0]);
   });
 
   test.afterEach(async ({ page }) => { await cleanup(page, bookId); });
@@ -228,5 +233,178 @@ test.describe('ideen-leiste', () => {
     await page.mouse.click(box.x, box.y);
     await expect(card(page).locator('.idee-item.idee-reveal-flash')).toContainText(phrase);
     await expect(input).not.toBeFocused();
+  });
+
+  test('Ziehen: Reihenfolge in der Leiste, Ort über den Seitenbaum, sortiert nur der Ort', async ({ page }) => {
+    await selectPage(page, pageIds[0]);
+    const ids = [];
+    for (const n of ['A', 'B', 'C']) ids.push((await createIdee(page, bookId, pageIds[0], PREFIX + n)).id);
+    const begun = (await createIdee(page, bookId, pageIds[0], `${PREFIX}Z begonnen`, 'in_arbeit')).id;
+    await page.evaluate(() => window.__app.toggleIdeenCard());
+    const order = () => card(page).locator('.ideen-dnd-list .idee-item')
+      .evaluateAll(els => els.map(e => Number(e.dataset.ideeId)));
+    const serverIds = (pid) => page.evaluate(async (id) => (await fetch(`/ideen?page_id=${id}`).then(r => r.json()))
+      .sort((a, b) => a.sort_order - b.sort_order).map(i => i.id), pid);
+    await expect.poll(order).toEqual([ids[2], ids[1], ids[0], begun]);
+    await expect.poll(() => cardData(page, '!!d._ideenSortable')).toBe(true);
+    await page.waitForTimeout(400); // Einblenden der Karte
+
+    const drag = async (id, target, { below = false, mid } = {}) => {
+      const g = await card(page).locator(`[data-idee-id="${id}"] .idee-grip`).boundingBox();
+      await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(g.x + g.width / 2 + 8, g.y + g.height / 2, { steps: 4 });
+      await expect(page.locator('body.board-dnd-active')).toHaveCount(1);
+      const t = await target.boundingBox();
+      await page.mouse.move(t.x + Math.min(t.width / 2, 60), t.y + t.height * (below ? 0.9 : 0.5), { steps: 12 });
+      await page.waitForTimeout(100);
+      await mid?.();
+      await page.mouse.up();
+      await expect(page.locator('body.board-dnd-active')).toHaveCount(0);
+    };
+    const row = (id) => card(page).locator(`[data-idee-id="${id}"]`);
+
+    await drag(ids[2], row(ids[0]), { below: true });
+    await expect.poll(order).toEqual([ids[1], ids[0], ids[2], begun]);
+    await expect.poll(async () => (await serverIds(pageIds[0])).filter(i => i !== begun)).toEqual([ids[1], ids[0], ids[2]]);
+
+    // Gewählte Sortierung: Umordnen bleibt ohne Wirkung, der Seitenbaum nimmt weiter an.
+    await page.evaluate(() => window.Alpine.$data(document.getElementById('ideen-card')).setIdeenSort('title'));
+    await expect.poll(order).toEqual([ids[0], ids[1], ids[2], begun]);
+    await drag(ids[0], row(ids[2]), { below: true });
+    expect(await order()).toEqual([ids[0], ids[1], ids[2], begun]);
+
+    const entry = page.locator(`.page-tree [data-tree-key="p${pageIds[1]}"]`);
+    await expect(entry).toBeVisible();
+    await drag(begun, entry, { mid: () => expect(entry).toHaveClass(/tree-drop-target/) });
+    await expect(row(begun)).toHaveCount(0);
+    expect(await serverIds(pageIds[1])).toContain(begun);
+    await expect(page.locator('.tree-drop-target')).toHaveCount(0);
+    expect(await page.evaluate(() => window.__app.currentPage.id)).toBe(pageIds[0]);
+    await page.evaluate(() => window.Alpine.$data(document.getElementById('ideen-card')).setIdeenSort('manual'));
+  });
+
+  // Mess-Grundlage der folgenden Tests: drei offene Ideen, Leiste offen, Griff-Helfer.
+  async function openThree(page) {
+    await selectPage(page, pageIds[0]);
+    const ids = [];
+    for (const n of ['A', 'B', 'C']) ids.push((await createIdee(page, bookId, pageIds[0], PREFIX + n)).id);
+    await page.evaluate(() => window.__app.toggleIdeenCard());
+    const list = card(page).locator('.ideen-dnd-list');
+    const order = () => list.locator('.idee-item').evaluateAll(els => els.map(e => Number(e.dataset.ideeId)));
+    await expect.poll(order).toEqual([ids[2], ids[1], ids[0]]);
+    await expect.poll(() => cardData(page, '!!d._ideenSortable')).toBe(true);
+    await page.waitForTimeout(400); // Einblenden der Karte
+    const grab = async (id) => {
+      const g = await card(page).locator(`[data-idee-id="${id}"] .idee-grip`).boundingBox();
+      await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(g.x + g.width / 2 + 8, g.y + g.height / 2, { steps: 4 });
+      await expect(page.locator('body.board-dnd-active')).toHaveCount(1);
+    };
+    const serverOrder = () => page.evaluate(async (id) => (await fetch(`/ideen?page_id=${id}`).then(r => r.json()))
+      .sort((a, b) => a.sort_order - b.sort_order).map(i => i.id), pageIds[0]);
+    return { ids, list, order, grab, serverOrder };
+  }
+
+  test('Ziehen: knapp neben der Liste losgelassen gilt der Platzhalter, im Editor nicht', async ({ page }) => {
+    const { ids: [a, b, c], list, order, grab } = await openThree(page);
+    const box = await list.boundingBox();
+    const toTop = async () => {
+      await grab(a);
+      await page.mouse.move(box.x + 30, box.y + 6, { steps: 12 });
+      await expect.poll(order).toEqual([a, c, b]);
+    };
+    // Neben die Leiste (Text): abgebrochen.
+    await toTop();
+    await page.mouse.move(box.x - 90, box.y + 6, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(order).toEqual([c, b, a]);
+    // Über dem ersten Eintrag, auf dem Abschnitts-Kopf der Leiste: gilt.
+    await toTop();
+    await page.mouse.move(box.x + 30, box.y - 20, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+    expect(await order()).toEqual([a, c, b]);
+  });
+
+  test('Ziehen in Serie: der zweite Zug gilt, während der erste noch speichert', async ({ page }) => {
+    const { ids: [a, b, c], list, order, grab, serverOrder } = await openThree(page);
+    let release;
+    const gate = new Promise(r => { release = r; });
+    await page.route('**/ideen/order', async (route) => { await gate; return route.continue(); });
+    const box = await list.boundingBox();
+    const toTop = async (id) => {
+      await grab(id);
+      await page.mouse.move(box.x + 30, box.y + 6, { steps: 12 });
+      await page.waitForTimeout(80);
+      await page.mouse.up();
+    };
+    await toTop(a);
+    await expect.poll(order).toEqual([a, c, b]);
+    await toTop(b);
+    await expect.poll(order).toEqual([b, a, c]);
+    release();
+    await expect.poll(serverOrder).toEqual([b, a, c]);
+    expect(await order()).toEqual([b, a, c]);
+  });
+
+  test('Ziehen auf den Baum: sofort weg aus der Liste, nach einem Fehler wieder da', async ({ page, consoleGuard }) => {
+    consoleGuard.ignore(/500|Internal Server Error/);
+    const { ids: [a, b, c], order, grab } = await openThree(page);
+    let release;
+    const gate = new Promise(r => { release = r; });
+    await page.route(`**/ideen/${a}`, async (route) => {
+      await gate;
+      return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error_code":"INTERNAL"}' });
+    });
+    const count = () => page.evaluate((p) => window.Alpine.store('badges').ideenCounts[p] || 0, pageIds[1]);
+    const before = await count();
+    const t = await page.locator(`.page-tree [data-tree-key="p${pageIds[1]}"]`).boundingBox();
+    await grab(a);
+    await page.mouse.move(t.x + 40, t.y + t.height / 2, { steps: 12 });
+    await expect(page.locator('.tree-drop-target')).toHaveCount(1);
+    await page.mouse.up();
+    await expect.poll(order).toEqual([c, b]);
+    expect(await count()).toBe(before + 1);
+    release();
+    await expect.poll(order).toEqual([c, b, a]);
+    await expect(card(page).locator('.card-status--error')).toBeVisible();
+    expect(await count()).toBe(before);
+  });
+
+  test('Ziehen auf den Baum: Ziel folgt dem Scrollen, zugeklapptes Kapitel klappt auf', async ({ page }) => {
+    const { ids: [a], grab } = await openThree(page);
+    const chapters = await page.evaluate(() => window.Alpine.store('nav').tree
+      .filter(i => i.type === 'chapter' && !i.solo && i.pages.length > 1).map(i => i.id));
+    const last = chapters.at(-1);
+    const chapterOpen = () => page.evaluate((id) => window.__app._findTreeChapter(id).open, last);
+    await page.evaluate((id) => window.__app.setChapterOpen(window.__app._findTreeChapter(id), false), last);
+    const head = page.locator(`.page-tree [data-tree-key="c${last}"]`);
+    await grab(a);
+    let t = await head.boundingBox();
+    await page.mouse.move(t.x + 60, t.y + t.height / 2, { steps: 12 });
+    // Die Marke am Zeiger bleibt eine Zeile und lässt den Namen des Ziels frei.
+    const clone = await page.locator('.board-dnd-dragging').boundingBox();
+    expect(clone.height).toBeLessThan(40);
+    expect(clone.y).toBeGreaterThan(t.y + t.height / 2);
+    await expect.poll(chapterOpen).toBe(true);
+
+    // Der Baum rutscht unter dem ruhenden Zeiger weg (Autoscroll am Rand).
+    const under = await page.evaluate(({ x, y }) => {
+      document.querySelector('.page-tree').style.marginTop = '-60px';
+      const key = document.elementFromPoint(x, y)?.closest('[data-tree-key]')?.dataset.treeKey;
+      document.querySelector('.page-tree').dispatchEvent(new Event('scroll'));
+      return key;
+    }, { x: t.x + 60, y: t.y + t.height / 2 });
+    expect(under).not.toBe(`c${last}`);
+    await expect(page.locator('.tree-drop-target')).toHaveAttribute('data-tree-key', under);
+    await page.keyboard.press('Shift'); // Zeiger bleibt stehen
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(async ({ id, bookId }) => {
+      const { ideen } = await fetch(`/ideen/board?book_id=${bookId}`).then(r => r.json());
+      const i = ideen.find(x => x.id === id);
+      return i.page_id ? `p${i.page_id}` : `c${i.chapter_id}`;
+    }, { id: a, bookId })).toBe(under);
   });
 });

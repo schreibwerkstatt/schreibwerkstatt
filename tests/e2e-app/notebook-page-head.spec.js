@@ -163,6 +163,44 @@ test.describe('Notebook: Titel-Kopf des Beitrags', () => {
     expect(stampAfter).toBe(stampBefore);
   });
 
+  // Beim Schliessen per Tastatur verschwindet das Feld, ohne dass sein `@blur`
+  // läuft (Alpine baut die Listener vor dem Entfernen ab).
+  test('zweimal Strg+S aus dem Titelfeld speichert den Kopf und schliesst', async ({ page }) => {
+    await setBuchtyp(page, 'journalismus');
+    const pageId = await openPage(page, 2);
+    await waitHeadLoaded(page);
+    await startEdit(page);
+    await page.fill(`${HEAD} #page-head-titel`, 'Einmal gespeichert');
+    await page.keyboard.press('Control+s');
+    await expect.poll(async () => (await headlineOf(page, pageId))?.titel, { timeout: 5000 }).toBe('Einmal gespeichert');
+    expect(await page.evaluate(() => window.__app.editMode)).toBe(true);
+
+    await page.waitForTimeout(700); // Doppel-Druck-Fenster ablaufen lassen
+    await page.fill(`${HEAD} #page-head-titel`, 'Und geschlossen');
+    await page.keyboard.press('Control+s');
+    await page.keyboard.press('Control+s');
+    await page.waitForFunction(() => window.__app.editMode === false, null, { timeout: 15000 });
+    await expect(page.locator(`${HEAD} .page-head__title`)).toHaveText('Und geschlossen');
+    expect((await headlineOf(page, pageId)).titel).toBe('Und geschlossen');
+  });
+
+  test('scheitert der Kopf beim Schliessen, bleibt der Editor mit der Eingabe offen', async ({ page }) => {
+    await setBuchtyp(page, 'journalismus');
+    await openPage(page, 3);
+    await waitHeadLoaded(page);
+    await startEdit(page);
+    await page.route('**/headline/page/*', (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 500, body: '{}' }) : r.continue()));
+    await page.fill(`${HEAD} #page-head-titel`, 'Geht nicht');
+    await page.evaluate(() => window.__app.saveEdit());
+    expect(await page.evaluate(() => window.__app.editMode)).toBe(true);
+    await expect(page.locator(`${HEAD} #page-head-titel`)).toHaveValue('Geht nicht');
+    await expect(page.locator(`${HEAD} .page-head__error`)).toBeVisible();
+    await page.unroute('**/headline/page/*');
+    await page.evaluate(() => window.__app.saveEdit());
+    await page.waitForFunction(() => window.__app.editMode === false, null, { timeout: 15000 });
+    await expect(page.locator(`${HEAD} .page-head__title`)).toHaveText('Geht nicht');
+  });
+
   test('Leseansicht zeigt den Stand nach einem Reload', async ({ page }) => {
     await setBuchtyp(page, 'journalismus');
     const pageId = await openPage(page, 2);

@@ -11,7 +11,7 @@ import { fetchJson, sendJson } from '../../utils/net.js';
 import { statusLabelKey, weakestStatus } from '../../redaktion/status.js';
 import { bedenkenHinweis } from '../../redaktion/bedenken.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
-import { findChapterItem, childChapterMap } from './chapter-items.js';
+import { findChapterItem, childChapterMap, filteredTreeCopies } from './chapter-items.js';
 
 // Memos ausserhalb von Alpine: in den reaktiven Root geschrieben, loeste jedes
 // Nachtragen (Map.set im Render) einen erneuten Render aus. Es gibt genau eine
@@ -34,6 +34,21 @@ export const treeEditStatusMethods = {
     const badges = this.$store.badges;
     badges.editStatus = r?.pages || {};
     badges.editStatusChain = r?.stufen || [];
+  },
+
+  // Eigener Save: `stale` rechnet sonst nur der Server beim Laden, und Seitenbaum,
+  // Filter und Abschnittskoepfe zeigten die Stufe bis dahin als aktuell. Gleiche
+  // Regel wie dort: geaenderter Text ueberholt den Stand, ein reines Umbenennen
+  // (`textChanged: false`) nimmt den Anker mit.
+  noteEditStatusSaved(pageId, updatedAt, { textChanged = true } = {}) {
+    const key = String(pageId);
+    const entry = this.$store?.badges?.editStatus?.[key];
+    if (!entry?.status || entry.stale || !entry.content_updated_at) return;
+    if (!(Date.parse(updatedAt || '') > Date.parse(entry.content_updated_at))) return;
+    this.$store.badges.editStatus = {
+      ...this.$store.badges.editStatus,
+      [key]: textChanged ? { ...entry, stale: true } : { ...entry, content_updated_at: updatedAt },
+    };
   },
 
   pageEditStatus(pageId) {
@@ -121,16 +136,7 @@ export const treeEditStatusMethods = {
       const pages = (item.pages || []).filter(keep);
       if (pages.length) matched.set(item.id, pages);
     }
-    const byId = new Map(source.map(it => [it.id, it]));
-    const addAncestors = (id) => {
-      const it = byId.get(id);
-      if (!it?.parent_id) return;
-      if (!matched.has(it.parent_id)) matched.set(it.parent_id, []);
-      addAncestors(it.parent_id);
-    };
-    for (const id of [...matched.keys()]) addAncestors(id);
-    const val = source.filter(it => matched.has(it.id))
-      .map(it => ({ ...it, pages: matched.get(it.id), open: true }));
+    const val = filteredTreeCopies(source, matched);
     _filterMemo = { source, map, chain, rev, val };
     return val;
   },
@@ -250,13 +256,17 @@ export const treeEditStatusMethods = {
     this.toggleStrukturCard();
   },
 
-  // Steht jeder Abschnitt des Buchs auf der letzten Stufe der Kette?
+  // Steht jeder Abschnitt des Buchs auf der letzten Stufe der Kette, mit seither
+  // unveraendertem Text? Ein ueberarbeitetes Buch wird so erneut fertig.
   _bookDone() {
     const chain = this.$store.badges.editStatusChain || [];
     const done = chain[chain.length - 1];
     const map = this.$store.badges.editStatus;
     const pages = this.$store.nav.pages || [];
-    return !!done && pages.length > 0 && pages.every(p => map[String(p.id)]?.status === done);
+    return !!done && pages.length > 0 && pages.every(p => {
+      const e = map[String(p.id)];
+      return e?.status === done && !e.stale;
+    });
   },
 
   // Wird durch die letzte Aenderung das ganze Buch fertig, bietet die App an,
@@ -265,17 +275,21 @@ export const treeEditStatusMethods = {
   // aufgerufen (window.__app).
   async offerSnapshotIfBookDone(before) {
     if (before || !this._bookDone()) return;
-    const bookId = this.$store.nav.selectedBookId;
     const name = this.selectedBookName;
     const status = this.editStatusLabel((this.$store.badges.editStatusChain || []).at(-1));
-    if (!await this.appConfirm({
-      message: this.t('editStatus.snapshotOfferBook', { name, status }),
-      confirmLabel: this.t('editStatus.snapshotOfferOk'),
-    })) return;
+    await this.offerSnapshot(
+      this.t('editStatus.snapshotOfferBook', { name, status }),
+      this.t('editStatus.snapshotLabelBook', { name, status }),
+    );
+  },
+
+  // Rueckfrage «als Fassung speichern?» und Speichern. Auch vom Bucheditor beim
+  // Beginn einer Durchlese-Runde (cards/book-editor/review.js).
+  async offerSnapshot(message, label) {
+    const bookId = this.$store.nav.selectedBookId;
+    if (!await this.appConfirm({ message, confirmLabel: this.t('editStatus.snapshotOfferOk') })) return;
     try {
-      await sendJson(`/snapshots/${bookId}`, 'POST', {
-        label: this.t('editStatus.snapshotLabelBook', { name, status }),
-      });
+      await sendJson(`/snapshots/${bookId}`, 'POST', { label });
       this.setStatus(this.t('editStatus.snapshotSaved'), false, 4000);
     } catch {
       this.setStatus(this.t('editStatus.snapshotFailed'), false, 6000);

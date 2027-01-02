@@ -44,7 +44,7 @@ jobs:
       # Einheiten des CPU-Budgets der CI-VM (ci-slot, Schritt «CPU-Budget der
       # CI-VM holen»). Auf der CI-VM richtet sich auch die Parallelitaet danach,
       # nicht nach nproc – sonst belegt der Lauf mehr Kerne, als er holt.
-      CI_SLOT_EINHEITEN: 16
+      CI_SLOT_EINHEITEN: 20
 
     steps:
       # clean: false — der Default (`git clean -ffdx`) loescht node_modules, was
@@ -78,12 +78,12 @@ jobs:
             echo "$want" > "$stamp"
           fi
 
-      # Kerne → Parallelitaet. Ein App-Shard ist latenzgebunden und belegt
-      # gegen das Bündel ~1,5 Kerne, gegen die Einzeldateien ~2,5 (gemessen auf
-      # der CI-VM, 26.12.2026). Auf der CI-VM zaehlen die Budget-Einheiten statt
-      # nproc, damit Platz fuer andere Repos bleibt. Mit 16 Einheiten: 8 Shards +
-      # 6 Test-Worker, im Mittel ~15 der 20 Kerne belegt, waehrend der
-      # Unit-Phase ~18; auf einem GitHub-Runner (4 Kerne, Fork-PRs) 2 + 4.
+      # Kerne → Parallelitaet. Auf der CI-VM zaehlen die Budget-Einheiten statt
+      # nproc: der Lauf nimmt sie ganz (20), andere Repos warten so lange. 10 Shards +
+      # 6 Test-Worker lassen im Mittel rund ein Viertel der CPU frei; gemessen am
+      # 02.01.2027: 8 Shards 617–643 s, 10 Shards 493–506 s, 12 Shards 461 s, bei belegtem
+      # Host aber 691 s und rot — ohne Reserve dauert jeder Test doppelt so lang und
+      # laeuft in Timeouts. GitHub-Runner (4 Kerne, Fork-PRs): 2 + 4.
       # TEST_CI_SHARDS liest scripts/test-ci.js, TEST_CONCURRENCY Unit +
       # Integration (scripts/test-unit.sh, package.json), CI_KERNE den
       # Syntax-Check.
@@ -91,8 +91,8 @@ jobs:
         run: |
           cores=$(nproc)
           if command -v ci-slot >/dev/null; then cores=$CI_SLOT_EINHEITEN; fi
-          shards=$(( cores / 2 )); [ "$shards" -lt 2 ] && shards=2; [ "$shards" -gt 8 ] && shards=8
-          conc=$(( cores * 3 / 8 )); [ "$conc" -lt 4 ] && conc=4; [ "$conc" -gt 10 ] && conc=10
+          shards=$(( cores / 2 )); [ "$shards" -lt 2 ] && shards=2; [ "$shards" -gt 10 ] && shards=10
+          conc=$(( cores * 3 / 10 )); [ "$conc" -lt 4 ] && conc=4; [ "$conc" -gt 10 ] && conc=10
           echo "TEST_CI_SHARDS=$shards" >> "$GITHUB_ENV"
           echo "TEST_CONCURRENCY=$conc" >> "$GITHUB_ENV"
           echo "CI_KERNE=$cores" >> "$GITHUB_ENV"
@@ -127,7 +127,7 @@ jobs:
       # Shell-CSS. Pro Shard `workers: 1`, die Specs einer Datei-Gruppe teilen
       # einen Seed-Stand. Nur Chromium (SMOKE_ENGINES); Firefox bleibt lokal.
       #
-      # Drei Viertel der App-Shards laufen gegen das Prod-Bündel
+      # Die meisten App-Shards laufen gegen das Prod-Bündel
       # (scripts/build-bundle.js), der Rest gegen die Einzeldateien; welche Spec
       # wohin, scripts/app-spec-sets.js. bundle.spec.js prueft, dass das Bündel wirklich geladen
       # wurde, dass der SW es precacht und offline daraus bootet, und dass das
@@ -141,8 +141,8 @@ jobs:
       # § CPU-Budget): sechs Repos teilen sich ihre 20 vCPU, und GitHub-
       # Concurrency gilt nur je Repo — liefen fremde Testphasen gleichzeitig,
       # stieg die Last auf 60–120 und die App-Specs scheiterten an Timeouts.
-      # Ab hier belegt der Job CI_SLOT_EINHEITEN (oben, 16) Einheiten ≈ Kerne
-      # (8 App-Shards, E2E und Gates, Parallelitaet im Schritt «Parallelitaet
+      # Ab hier belegt der Job CI_SLOT_EINHEITEN (oben, 20) Einheiten ≈ Kerne
+      # (10 App-Shards, E2E und Gates, Parallelitaet im Schritt «Parallelitaet
       # nach Kernzahl»), gehalten bis «CPU-Budget freigeben» bzw. Jobende.
       # Auf einem GitHub-Runner (Fork-PRs) gibt es ci-slot nicht → ohne Budget.
       - name: CPU-Budget der CI-VM holen

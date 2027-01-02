@@ -6,7 +6,7 @@
 // ihre eigene Breite. Gerechnet wird am echten Template-Baum, darum hier und
 // nicht im Fixture-Harness. Mutationsgeprüft: ohne `--grid`-Regel bzw. mit
 // `--sidebar-w` wieder auf `.layout` fallen die Bündig-Fälle.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, reboot } = require('./_helpers/app');
 
 // Rand 0,5 px (`--border-thin`) rundet je nach Zoom auf ±1 px.

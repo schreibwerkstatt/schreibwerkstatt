@@ -83,4 +83,13 @@ test('Tippen und gleich markieren: gespeichert, gezählt, nicht «seither bearbe
     return (await (await fetch('/redaktion/' + book)).json()).pages[pid];
   }, id);
   expect(server).toMatchObject({ status: 'redigiert', stale: false });
+
+  // Neue Runde: alles wieder offen, die Stufe am Server bleibt; Beenden zählt wieder.
+  await goal.click();
+  await card(page).getByRole('menuitem', { name: 'Neue Runde beginnen' }).click();
+  await page.locator('dialog[open], [role="dialog"]:visible, [role="alertdialog"]:visible').getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(goal).toContainText('Neue Runde, redigiert: 0 von');
+  await goal.click();
+  await card(page).getByRole('menuitem', { name: 'Runde beenden' }).click();
+  await expect(goal).toHaveText(new RegExp(`^redigiert: ${before + 1} von`));
 });

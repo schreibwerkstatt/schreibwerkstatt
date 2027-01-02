@@ -480,6 +480,12 @@ export {
 } from './prompts/figur-alter.js';
 
 export {
+  buildFigurInnenlebenSystemPrompt,
+  buildFigurInnenlebenPrompt,
+  SCHEMA_FIGUR_INNENLEBEN,
+} from './prompts/figur-innenleben.js';
+
+export {
   buildSchulwegSystemPrompt,
   buildSchulwegPrompt,
   buildSchulwegSchema,

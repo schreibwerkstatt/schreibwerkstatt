@@ -115,7 +115,7 @@
   row-gap: var(--space-xs);
   padding: var(--space-md);
   border: var(--border-thin) solid var(--color-border);
-  border-left: 3px solid var(--sync-accent, var(--card-accent-blog));
+  border-left: var(--border-accent) solid var(--sync-accent, var(--card-accent-blog));
   border-radius: var(--radius-none);
   background: var(--color-bg);
   font-size: var(--font-size-sm);

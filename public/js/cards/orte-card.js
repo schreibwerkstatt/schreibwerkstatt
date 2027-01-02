@@ -148,8 +148,13 @@ export function registerOrteCard() {
         name: 'orte',
         showFlag: 'showOrteCard',
         tabRequest: { key: CARD_REQUEST.ORTE_TAB, apply: (tab) => { this.viewMode = tab; }, current: () => this.viewMode },
-        timerKeys: ['_geocodeJobTimer', '_orteMapStatusTimer'],
-        resetState: { plotBacklinks: {}, orteError: '', staleDeleting: false, orteRealEnabled: false, geocodingId: null, geocodingAll: false, geoHistoryBusy: false, parentSuggestBusy: false, highlightOrtId: null, orteMapStatus: '', ...entityMergePickerResetState(), ...listWindowState(LIST_WINDOW_STEP_HEAVY) },
+        timerKeys: ['_orteMapStatusTimer'],
+        jobRuns: [{
+          type: 'geocode-resolve', timer: '_geocodeJobTimer',
+          idle: { geocodingId: null, geocodingAll: false, orteMapStatus: '' },
+          attach: (job) => this._attachGeocode(job),
+        }],
+        resetState: { plotBacklinks: {}, orteError: '', staleDeleting: false, orteRealEnabled: false, geoHistoryBusy: false, parentSuggestBusy: false, highlightOrtId: null, ...entityMergePickerResetState(), ...listWindowState(LIST_WINDOW_STEP_HEAVY) },
         onHide: () => this.cancelPlaceOrt(),
         load: (root) => { this.loadPlotBacklinks('location'); return root.loadOrte(Alpine.store('nav').selectedBookId); },
         onShow: async (root) => {
@@ -161,7 +166,7 @@ export function registerOrteCard() {
           // Buchwechsel: Map verwerfen + auf Liste zuruecksetzen — neues Buch ist
           // evtl. nicht orte_real, und Marker-Daten stammen vom alten Buch.
           { type: EVT.BOOK_CHANGED, handler: () => { this._teardownMap(); this.ortEdit = closedOrtEdit(); this.ortIdentityNotice = ''; if (this.viewMode === 'map') this.viewMode = 'list'; } },
-          { type: EVT.VIEW_RESET, handler: () => { this._teardownMap(); if (this.viewMode === 'map') this.viewMode = 'list'; } },
+          { type: EVT.VIEW_RESET, handler: () => { this._teardownMap({ keepJob: true }); if (this.viewMode === 'map') this.viewMode = 'list'; } },
         ],
       });
     },

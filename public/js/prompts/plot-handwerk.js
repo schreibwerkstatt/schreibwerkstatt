@@ -6,13 +6,11 @@
 // Buch-Kontext (core.js#getResearchPromptContext), nicht hier.
 // Deep-Doc: docs/plot-chat.md
 
+import { clipText } from '../utils/text-clip.js';
+
 const KLAPPENTEXT_MAX = 1200;
 const ANGABE_MAX = 400;
 
-const _clip = (v, max) => {
-  const t = String(v || '').replace(/\s+/g, ' ').trim();
-  return t.length > max ? `${t.slice(0, max)}…` : t;
-};
 
 // Gerundet auf Tausend («1210000»), unter 1000 «weniger als 1000».
 const _tausend = (n) => (n >= 1000 ? `${Math.round(n / 1000)}000` : 'weniger als 1000');
@@ -43,15 +41,15 @@ export function plotMassstabLines() {
 export function plotBuchrahmenLines(r) {
   if (!r) return [];
   const out = [];
-  const genre = _clip(r.genreSchwerpunkt, ANGABE_MAX);
+  const genre = clipText(r.genreSchwerpunkt, ANGABE_MAX);
   if (genre) out.push(`- Worauf es in diesem Genre ankommt: ${genre}`);
-  const ziel = _clip(r.zielgruppe, ANGABE_MAX);
+  const ziel = clipText(r.zielgruppe, ANGABE_MAX);
   if (ziel) out.push(`- Zielgruppe: «${ziel}»`);
-  const klappe = _clip(r.klappentext, KLAPPENTEXT_MAX);
+  const klappe = clipText(r.klappentext, KLAPPENTEXT_MAX);
   if (klappe) out.push(`- Klappentext (das Versprechen an die Leser, das der Plot einlösen muss): «${klappe}»`);
-  const vergleich = _clip(r.vergleichstitel, ANGABE_MAX);
+  const vergleich = clipText(r.vergleichstitel, ANGABE_MAX);
   if (vergleich) out.push(`- Vergleichstitel (Lage im Markt, keine Vorlage): «${vergleich}»`);
-  const reihe = _clip(r.reihe, ANGABE_MAX);
+  const reihe = clipText(r.reihe, ANGABE_MAX);
   if (reihe) out.push(`- Reihe: «${reihe}»${r.reihenBand ? `, Band ${r.reihenBand}` : ''}. Was über den Band hinausreicht, darf offen bleiben; der Bogen dieses Bandes muss schliessen.`);
   if (r.abgeschlossen) {
     out.push('- Das Buch ist vom Autor als abgeschlossen markiert. Beurteile die Handlung, wie sie ist. Umbauten schlägst du nur vor, wenn der Autor ausdrücklich darum bittet, und erinnerst dabei an diesen Stand.');

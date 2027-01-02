@@ -55,6 +55,13 @@ Abschnitt sähe darüber weiterhin «unverändert» aus. Der Anker kommt aus der
 Seite, **nie vom Aufrufer**: sonst könnte ein Client eine Stufe auf einen
 Textstand stempeln, den es nie gab.
 
+**Umbenennen und Verschieben überholen nichts:** sie bewegen `pages.updated_at`,
+nicht den Text. Ein bis dahin aktueller Anker zieht mit
+(`localdb-noop.js#carryEditStatus`), ein überholter bleibt überholt. Nach einem
+eigenen Save führt der Client dieselbe Regel in der Map nach
+(`noteEditStatusSaved`), sonst zeigten Seitenbaum und Filter die Stufe bis zum
+nächsten Laden als aktuell.
+
 ## Verlauf
 
 `page_editorial_status_events` protokolliert jeden **Wechsel** (gleiche Stufe
@@ -82,10 +89,10 @@ keine Ansicht.
 Alle lesen **eine** Map: `$store.badges.editStatus` (+ `editStatusChain`). Sie
 wird mit den Seitenbaum-Plaketten geladen
 ([tree/build.js](../public/js/book/tree/build.js)#`_applySidebarBadges`) und
-nach jedem Setzen mit der Server-Antwort ersetzt. Nichts ist optimistisch: die
+nach jedem Setzen mit der Server-Antwort ersetzt. Gesetzt wird nichts optimistisch: die
 Antwort trägt `stale` und den Anker, die der Client nicht selbst bilden kann.
 
-- **Review-Link** ([share-links-card.js](../public/js/cards/share-links-card.js)#`markReviewed`): ist ein Review über den Share-Link vollständig (alle Reviewer fertig, nichts offen, [share-link.md → „Review-Modus"](share-link.md#review-modus)), bietet die Karte «Geteilte Links» in redaktionellen Büchern «Als gegengelesen markieren» an — nur, solange das Ziel darunter steht. Gesetzt wird über dieselben Setter wie im Seitenbaum, nie automatisch.
+- **Review-Link** ([share-links-card.js](../public/js/cards/share-links-card.js)#`markReviewed`): ist ein Review über den Share-Link vollständig (alle Reviewer fertig, nichts offen, [share-link.md → „Review-Modus"](share-link/review-modus.md#review-modus)), bietet die Karte «Geteilte Links» in redaktionellen Büchern «Als gegengelesen markieren» an — nur, solange das Ziel darunter steht. Gesetzt wird über dieselben Setter wie im Seitenbaum, nie automatisch.
 - **Seitenbaum** ([tree/edit-status.js](../public/js/book/tree/edit-status.js)):
   vier Segmente hinter dem Namen, gefüllt bis zur Stufe, gedämpft bei `stale`.
   Am Kapitelkopf steht der abgeleitete Kapitelstand. Gesetzt wird per
@@ -109,7 +116,7 @@ Antwort trägt `stale` und den Anker, die der Client nicht selbst bilden kann.
   im Kapitel.
 - **Bucheditor, Durchlesen:** Fortschritt je Kapitel und «Als … markieren und
   weiter» am Abschnittsende
-  ([book-editor.md](book-editor.md#durchlesen-kapitel-für-kapitel)).
+  ([book-editor.md](book-editor/werkzeuge.md#durchlesen-kapitel-für-kapitel)).
 - **Seitenbaum-Filter** (`treeEditFilter`, Knopf neben Auf-/Zuklappen): nur
   Abschnitte, die nicht auf der letzten Stufe stehen oder seither bearbeitet
   wurden; wirkt zusammen mit der Suche. Der Filter ist ein Filtermodus wie die
@@ -168,7 +175,7 @@ wieder mit. Die Rückfrage nennt die Zahl, das Ergebnis `skippedFinal`.
 ## Fassung beim Abschluss
 
 Steht durch eine Änderung jeder Abschnitt des Buchs auf der letzten Stufe der
-Kette, bietet die App an, den Stand als Fassung zu speichern
+Kette und ist seither unverändert (ein überarbeitetes Buch wird so erneut fertig), bietet die App an, den Stand als Fassung zu speichern
 (`offerSnapshotIfBookDone`, `POST /snapshots/:bookId`). Nur beim Übergang,
 nicht bei jedem Setzen, und nicht je Kapitel. **Why:** pro Kapitel entstanden
 bei Kapiteln mit einem Abschnitt Fassungen im Sekundentakt. Gilt für jeden
@@ -177,10 +184,3 @@ Setz-Weg: Seitenbaum, Editor-Kopf, Kapitel-Setzen und Buchorganizer.
 Der Lektorats-Punkt im Baum ist eine **andere** Achse (wann zuletzt geprüft,
 abgeleitet). Dasselbe gilt für die Kachel «Fortschritt» im Kapitel-Dashboard.
 Geprüft heisst nicht fertig.
-
-## Tests
-
-- Unit: [redaktion-status.test.mjs](../tests/unit/redaktion-status.test.mjs).
-  Ketten-Drift, CHECK, i18n, Kapitel-Ableitung, Verteilung, Stale.
-- Integration: [bearbeitungsstand.test.js](../tests/integration/bearbeitungsstand.test.js).
-  Kette je Buchtyp, Kapitel-Setzen inkl. Unterkapitel, ACL, Verlauf.

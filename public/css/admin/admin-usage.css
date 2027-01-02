@@ -31,7 +31,7 @@
    Verzoegerung gedimmt — schnelle Loads tauschen nur die Zahlen, ohne dass
    ein Hinweis den Inhalt verschiebt oder die Flaeche aufblitzt. */
 .admin-usage-pane[aria-busy="true"] {
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
   transition-delay: var(--duration-emphasized);
 }
 

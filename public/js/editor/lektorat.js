@@ -271,7 +271,8 @@ export const lektoratMethods = {
     this.updatePageView();
   },
 
-  async runCheck() {
+  // `via`: Startweg für das Nutzungs-Event `lektorat.start`.
+  async runCheck(via) {
     if (!this.currentPage || this.checkLoading) return;
     // Vor dem ersten Await pinnen: ein Abschnittswechsel während des Vorab-
     // Speicherns startet keinen Lauf auf dem neuen Abschnitt.
@@ -310,6 +311,7 @@ export const lektoratMethods = {
           page_name: this.currentPage.name || null,
         }),
       });
+      trackUsageEvent('lektorat.start', { via });
       if (this.currentPage?.id !== pageIdAtStart) return;
       lsSet('lektorat_check_job_' + this.currentPage.id, jobId);
       this.startCheckPoll(jobId);

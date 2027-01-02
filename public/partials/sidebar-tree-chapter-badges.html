@@ -6,7 +6,7 @@
      steht — sonst navigierte der Klick mit. -->
 <span x-show="$store.badges.chapterIdeenCounts[item.id] > 0"
       class="count-badge count-badge--outline ideen-count-badge internal-link" tabindex="-1"
-      @click.stop.prevent="openIdeenForChapter(item.id)"
+      data-hotkey="pageIdeen" :data-hotkey-label="t('ideen.titleChapter')" @click.stop.prevent="openIdeenForChapter(item.id)"
       x-text="$store.badges.chapterIdeenCounts[item.id]"
       :data-tip="t('ideen.openCountTitle', { n: $store.badges.chapterIdeenCounts[item.id] })"
       :aria-label="t('ideen.openCountTitle', { n: $store.badges.chapterIdeenCounts[item.id] })"></span>

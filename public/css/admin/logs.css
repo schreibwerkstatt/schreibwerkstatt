@@ -76,7 +76,7 @@
     animation: adminLogsPulse var(--duration-pulse) ease-in-out infinite;
   }
   @keyframes adminLogsPulse {
-    0%, 100% { opacity: var(--opacity-disabled); }
+    0%, 100% { opacity: var(--opacity-dimmed); }
     50%      { opacity: 1; }
   }
 
@@ -97,7 +97,7 @@
     padding: var(--space-xs) var(--space-sm);
     border-bottom: 1px solid var(--color-border);
     align-items: baseline;
-    border-left: 3px solid transparent;
+    border-left: var(--border-accent) solid transparent;
     min-width: 1220px;
   }
   .log-row--error { border-left-color: var(--color-err-border); }

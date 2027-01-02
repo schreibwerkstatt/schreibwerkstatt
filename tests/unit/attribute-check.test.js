@@ -315,3 +315,18 @@ test('Speichern: ist nur eine Stelle verankert, bleibt jedes Kapitel einmal und 
     assert.deepEqual(ids, k, `nur Stelle ${seite.toUpperCase()} verankert`);
   }
 });
+
+test('B: Subjekt in Schreibvariante ß/ss ist dasselbe; gleicher Fakt in Variante ist kein Widerspruch', () => {
+  const bookId = newBook();
+  const k1 = addChapter(bookId, 'Eins', 1);
+  const k2 = addChapter(bookId, 'Zwei', 2);
+  addFact(bookId, 'ort', 'Schloßhof', 'Der Platz liegt nördlich am Fluss.', k1, 0);
+  addFact(bookId, 'ort', 'Schlosshof', 'Der Platz liegt südlich am Fluss.', k2, 1);
+  addFact(bookId, 'ort', 'Turm', 'Der Turm steht an der Hauptstraße.', k1, 2);
+  addFact(bookId, 'ort', 'Turm', 'Der Turm steht an der Hauptstrasse.', k2, 3);
+  assert.deepEqual(factCands(bookId).map(c => c.entity), ['Schloßhof']);
+});
+
+test('_stelleQuote: Kapitelname in Schreibvariante ß/ss ist kein Beleg', () => {
+  assert.equal(_stelleQuote('«Auf der langen Straße»', { kapitel: ['Auf der langen Strasse'] }), '');
+});

@@ -10,7 +10,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp } = require('./_helpers/app');
 
@@ -100,29 +100,32 @@ test('geaenderte Zuordnung aendert die Gliederung', async ({ page }) => {
   guard.assertClean('Manuskript-Vorschau (geaenderte Zuordnung)');
 });
 
-test('Import legt Kapitel und Seiten nach der Zuordnung an', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
-  await openManuscriptImport(page);
+test.describe('frischer Start', () => {
+  test.use({ freshApp: true }); // die Karte muss unberührt sein
+  test('Import legt Kapitel und Seiten nach der Zuordnung an', async ({ page }) => {
+    const guard = attachConsoleGuard(page);
+    await openManuscriptImport(page);
 
-  const bookName = `Manuskript-Probe ${Date.now()}`;
-  await page.locator('#folder-import-card .form-radio-option', { hasText: 'Neues Buch anlegen' }).click();
-  await page.fill('#folder-import-card .folder-import-input', bookName);
-  await page.setInputFiles('#folder-import-card .folder-import-drop input[type=file]', DOC);
-  await page.getByRole('button', { name: 'Import starten' }).click();
+    const bookName = `Manuskript-Probe ${Date.now()}`;
+    await page.locator('#folder-import-card .form-radio-option', { hasText: 'Neues Buch anlegen' }).click();
+    await page.fill('#folder-import-card .folder-import-input', bookName);
+    await page.setInputFiles('#folder-import-card .folder-import-drop input[type=file]', DOC);
+    await page.getByRole('button', { name: 'Import starten' }).click();
 
-  await expect(page.locator('.folder-import-result')).toBeVisible({ timeout: 60000 });
-  await expect(page.locator('.folder-import-result')).toContainText('4 Abschnitte angelegt');
-  await expect(page.locator('.folder-import-result')).toContainText('2 Kapitel angelegt');
-  // Die verwendete Zuordnung steht im Ergebnis — sie ist die Erklaerung dafuer,
-  // warum die Gliederung so aussieht, wie sie aussieht.
-  await expect(page.locator('.folder-import-result')).toContainText('chapter,page');
-  // Import-Log: übersetzte Zeilen aus { key, params }, kein roher Key.
-  const logBlock = page.locator('.folder-import-log-block');
-  await logBlock.locator('.collapsible-toggle').click();
-  await expect(logBlock.locator('.folder-import-log')).toContainText(`Buch «${bookName}» angelegt`);
-  await expect(logBlock.locator('.folder-import-log')).toContainText('Import abgeschlossen: 4 Abschnitte, 2 Kapitel, 0 Fehler');
-  await expect(logBlock.locator('.folder-import-log')).not.toContainText('importLog.');
-  guard.assertClean('Manuskript-Import');
+    await expect(page.locator('.folder-import-result')).toBeVisible({ timeout: 60000 });
+    await expect(page.locator('.folder-import-result')).toContainText('4 Abschnitte angelegt');
+    await expect(page.locator('.folder-import-result')).toContainText('2 Kapitel angelegt');
+    // Die verwendete Zuordnung steht im Ergebnis — sie ist die Erklaerung dafuer,
+    // warum die Gliederung so aussieht, wie sie aussieht.
+    await expect(page.locator('.folder-import-result')).toContainText('chapter,page');
+    // Import-Log: übersetzte Zeilen aus { key, params }, kein roher Key.
+    const logBlock = page.locator('.folder-import-log-block');
+    await logBlock.locator('.collapsible-toggle').click();
+    await expect(logBlock.locator('.folder-import-log')).toContainText(`Buch «${bookName}» angelegt`);
+    await expect(logBlock.locator('.folder-import-log')).toContainText('Import abgeschlossen: 4 Abschnitte, 2 Kapitel, 0 Fehler');
+    await expect(logBlock.locator('.folder-import-log')).not.toContainText('importLog.');
+    guard.assertClean('Manuskript-Import');
+  });
 });
 
 test('Vorschau zeigt Import-Hinweise (Bilder werden verworfen)', async ({ page }) => {

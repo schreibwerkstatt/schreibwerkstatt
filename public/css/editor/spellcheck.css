@@ -96,7 +96,7 @@
 
 .lt-badge[data-state="disabled"] {
   color: var(--color-subtle);
-  opacity: var(--opacity-muted);
+  opacity: var(--opacity-disabled);
 }
 
 .lt-badge__icon .icon {

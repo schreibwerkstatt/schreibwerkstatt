@@ -54,7 +54,7 @@
   color: var(--color-text);
 }
 .icon-btn--ghost:disabled {
-  opacity: var(--opacity-faint);
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 .icon-btn--ghost.is-active,
@@ -139,8 +139,7 @@
    Toast 16px, Find 15px, Synonym/Figur ~17.6px, Heatmap 13px …) — sichtbar
    uneinheitlich. Direkter Child-Selektor (0,2,0) schlägt `.icon` (0,1,0).
    Auf Touch wachsen diese Knöpfe nicht (DESIGN.md „Touch“: Touch ändert das
-   Verhalten, nicht die Grösse). Gegatet durch
-   tests/unit/icon-size-consistency.test.mjs. */
+   Verhalten, nicht die Grösse). */
 .icon-btn > .icon,
 .btn-card-close > .icon,
 .btn-close > .icon,

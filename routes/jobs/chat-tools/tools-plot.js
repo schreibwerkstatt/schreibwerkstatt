@@ -7,9 +7,43 @@
 const { listActs, listThreads, listBeats, listBeatRelations, beatOccurrenceMap } = require('../../../db/plot');
 const { listDraftFigures } = require('../../../db/draft-figures');
 const { listFigureNamesForUser } = require('../../../db/book-chat/figures');
-const { _truncateResult, clip, groupBy, invalidEnum } = require('./shared');
+const { _truncateResult, resultCapFor, clip, groupBy, invalidEnum } = require('./shared');
 
 const BEAT_DESC_PREVIEW = 600;
+// Länge der Beat-Beschreibungen, wenn das Board nicht in den Deckel passt (0 = ohne).
+const DESC_STEPS = [BEAT_DESC_PREVIEW, 400, 250, 120, 60, 0];
+
+// Leere Felder kosten im gekürzten Board den Platz der Beschreibungen.
+const _dropEmpty = (b) => Object.fromEntries(Object.entries(b)
+  .filter(([, v]) => v != null && !(Array.isArray(v) && !v.length)));
+
+/** Zu grosses Board: jeder Akt bleibt stehen. Zuerst werden die Beschreibungen kürzer,
+ *  dann die Beats JE AKT. Die allgemeine Kürzung schneidet die Akt-Liste hinten ab — es
+ *  fehlte der Schluss der Handlung, ohne dass das Modell ihn vermisst. */
+function _fitBoard(board, maxChars) {
+  const size = (o) => JSON.stringify(o).length;
+  if (size(board) <= maxChars) return board;
+  const { acts, threads, ...head } = board;
+  const build = (hint, mapBeats) => ({
+    ...head, truncated: true, hint, ...(threads ? { threads } : {}),
+    acts: acts.map(a => ({ ...a, beats: mapBeats(a.beats) })),
+  });
+  const ofAct = 'Vollständig je Akt: mit act_id erneut aufrufen, bevor du über Beats eines Akts urteilst.';
+  let out = board;
+  for (const len of DESC_STEPS) {
+    out = build(`Board gekürzt: alle Akte und Beats sind da, die Beschreibungen ${len ? `nur bis ${len} Zeichen` : 'fehlen'}, leere Felder sind weggelassen. ${ofAct}`,
+      beats => beats.map(({ beschreibung, ...b }) => _dropEmpty({ ...b, beschreibung: len && beschreibung ? clip(beschreibung, len) : null })));
+    if (size(out) <= maxChars) return out;
+  }
+  const most = Math.max(...acts.map(a => a.beats.length));
+  for (let n = most - 1; n >= 0; n--) {
+    out = build(`Board gekürzt: alle Akte sind da, je Akt aber höchstens ${n} Beats (beat_count = wirkliche Anzahl), ohne Beschreibung. ${ofAct}`,
+      beats => beats.slice(0, n).map(b => ({ id: b.id, titel: b.titel, status: b.status, ...(b.verworfen ? { verworfen: true } : {}), thread: b.thread })));
+    if (size(out) <= maxChars) return out;
+  }
+  return _truncateResult(out, maxChars);
+}
+
 const _imText = (a) => ({
   ergebnis: a.ergebnis, ...(a.page_id ? { page_id: a.page_id, abschnitt: a.page_name } : {}),
   ...(a.satz ? { abweichung: a.satz } : {}), ...(a.gewollt ? { so_gewollt: true } : {}),
@@ -148,9 +182,8 @@ function tool_get_plot_board(input, ctx) {
       };
     });
 
-  // Summen und Legenden vor den Listen: die strukturierte Kürzung halbiert die
-  // Listen, die Zusammenfassung bleibt stehen.
-  return _truncateResult({
+  // Summen und Legenden vor den Listen, gekürzt wird nur innerhalb der Akte.
+  return _fitBoard({
     total_acts: acts.length,
     total_beats: allBeats.length,
     status_counts: statusCounts,
@@ -160,7 +193,7 @@ function tool_get_plot_board(input, ctx) {
     ...(threadList.length ? { strang_hinweis: 'threads = parallele Erzähllinien (Swimlanes), oft je Hauptfigur, optional mit gebundenem Kapitel. Jeder Beat trägt sein thread-Feld (Strang-Name oder null = ohne Strang). Beats erben die Hauptfigur (geerbte_figur) und — ohne eigenes Kapitel — das Kapitel (geerbtes_kapitel) ihres Strangs implizit. Akte ohne eigener_akt_von_strang sind GETEILT (gelten für alle Stränge); ein Akt mit eigener_akt_von_strang gehört nur diesem Strang (Hybrid — dieser Strang plant mit einer eigenen Aktstruktur).' } : {}),
     ...(threadList.length ? { threads: threadList } : {}),
     acts: actList,
-  });
+  }, resultCapFor(ctx));
 }
 
 module.exports = {

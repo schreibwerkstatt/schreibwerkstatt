@@ -20,6 +20,7 @@ const { localIsoDate } = require('../../lib/local-date');
 const { words } = require('../../lib/text-search');
 const subs = require('../../db/book-submissions');
 const publication = require('../../db/book-publication');
+const { nameKey } = require('../../public/js/shared/fold-sharp-s.js');
 
 const { SUBMISSION_PROPOSAL_KINDS } = esmSync('public/js/prompts/recherche-submission.js');
 
@@ -38,23 +39,23 @@ function _text(v, max) {
   if (typeof v !== 'string') return '';
   return v.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, max);
 }
-/** Vergleichsform eines Namens: klein, ohne Satzzeichen und doppelten Leerraum. */
-function nameKey(s) {
-  return words(s).join(' ');
+/** Vergleichsform eines Adressaten oder Titels: wie `nameKey`, dazu ohne Satzzeichen. */
+function looseKey(s) {
+  return words(nameKey(s)).join(' ');
 }
 
-/** Einreichung mit demselben Adressaten in diesem Buch (Vergleich über nameKey). */
+/** Einreichung mit demselben Adressaten in diesem Buch (Vergleich über looseKey). */
 function findSubmissionByRecipient(bookId, recipient) {
-  const key = nameKey(recipient);
+  const key = looseKey(recipient);
   if (!key) return null;
-  return subs.listSubmissions(bookId).find(s => nameKey(s.recipient) === key) || null;
+  return subs.listSubmissions(bookId).find(s => looseKey(s.recipient) === key) || null;
 }
 
 /** Steht der Titel schon in den Vergleichstiteln? Verglichen wird der Teil vor « – ». */
 function vergleichstitelExists(bookId, text) {
   const current = publication.getMeta(bookId)?.vergleichstitel || '';
-  const head = nameKey(String(text).split(/\s[–-]\s/)[0]);
-  return !!head && nameKey(current).includes(head);
+  const head = looseKey(String(text).split(/\s[–-]\s/)[0]);
+  return !!head && looseKey(current).includes(head);
 }
 
 function proposeSubmission(input, ctx) {
@@ -73,8 +74,8 @@ function proposeSubmission(input, ctx) {
   if (ctx.submissionProposals.length >= MAX_SUBMISSION_PROPOSALS) {
     return { ok: false, error: `Maximal ${MAX_SUBMISSION_PROPOSALS} Einreichungs-Vorschläge pro Antwort.`, errorKey: 'chat.toolError.proposalCap', errorParams: { max: MAX_SUBMISSION_PROPOSALS } };
   }
-  const key = nameKey(name);
-  if (ctx.submissionProposals.some(p => nameKey(p.fields.recipient || p.fields.text) === key)) {
+  const key = looseKey(name);
+  if (ctx.submissionProposals.some(p => looseKey(p.fields.recipient || p.fields.text) === key)) {
     return { ok: false, error: 'Dieser Vorschlag steht in dieser Antwort schon.', errorKey: 'chat.toolError.proposalDuplicate' };
   }
   const begruendung = _str(input.begruendung, CAP.begruendung);
@@ -127,5 +128,5 @@ function proposeSubmission(input, ctx) {
 
 module.exports = {
   proposeSubmission, SUBMISSION_TYPES, MAX_SUBMISSION_PROPOSALS, CAP,
-  findSubmissionByRecipient, vergleichstitelExists, nameKey,
+  findSubmissionByRecipient, vergleichstitelExists,
 };

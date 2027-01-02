@@ -1,12 +1,14 @@
 'use strict';
 const { db } = require('../../../db/schema');
 const { activeFigureSql } = require('../../../db/figures');
+const { manualFieldSet } = require('../../../db/figures/fields');
 const { openStatusSql } = require('../../../lib/ideen-status');
 const { listFigureAges } = require('../../../db/figure-ages');
 const { birthCandidates, resolveBirth } = require('../../../lib/figure-birth');
 const { birthEventsForBook } = require('../../../lib/figure-years');
 const { pageFindings } = require('../../../lib/lektorat-findings');
 const { qMarks } = require('../../../lib/validate');
+const { parseJsonCol, parseJsonArray } = require('../../../lib/json-col');
 
 /**
  * Offene Ideen einer Seite + der umliegenden Kapitel (user-spezifisch).
@@ -127,9 +129,7 @@ function getLatestPageCheck(pageId, userEmail) {
   const { open: fehler, all } = pageFindings(row, appliedRows);
   // Szenen-Bewertungen (titel/wertung/kommentar): die Kritik, über die der Autor
   // im Abschnitts-Chat am häufigsten spricht.
-  let szenen = [];
-  try { szenen = JSON.parse(row.szenen_json || '[]'); } catch { szenen = []; }
-  if (!Array.isArray(szenen)) szenen = [];
+  const szenen = parseJsonArray(row.szenen_json);
   return {
     checked_at: row.checked_at,
     error_count: row.error_count,
@@ -150,7 +150,24 @@ function getLatestReview(bookId, userEmail) {
     ORDER BY reviewed_at DESC LIMIT 1
   `).get(bookId, userEmail);
   if (!row) return null;
-  try { return JSON.parse(row.review_json); } catch { return null; }
+  return parseJsonCol(row.review_json);
+}
+
+// Innenleben einer Figur für die Chat-Prompts (prompts/figuren-block.js): nur gefüllte
+// Felder. Hat der Autor die Entwicklung selbst geschrieben, gilt sein Text statt des Bogens.
+function _innenleben(r) {
+  const arc = parseJsonCol(r.arc);
+  const bogen = arc && typeof arc === 'object' && arc.typ !== 'statisch' && !manualFieldSet(r).has('entwicklung')
+    ? arc : r.entwicklung;
+  const zitate = parseJsonArray(r.schluesselzitate);
+  const out = {
+    ...(r.motivation ? { motivation: r.motivation } : {}),
+    ...(r.konflikt ? { konflikt: r.konflikt } : {}),
+    ...(r.hintergrund ? { vorgeschichte: r.hintergrund } : {}),
+    ...(bogen ? { bogen } : {}),
+    ...(zitate?.length ? { zitate } : {}),
+  };
+  return Object.keys(out).length ? { innenleben: out } : {};
 }
 
 /** Alle AKTIVEN Figuren eines Buchs (user-spezifisch) als kompaktes Objekt-Array —
@@ -168,6 +185,8 @@ function getFiguren(bookId, userEmail, chapterId = null) {
   const rows = db.prepare(`
     SELECT f.id AS db_id, f.fig_id, f.name, f.kurzname, f.typ, f.beschreibung, f.beruf, f.geschlecht, f.geburtstag,
            f.verstorben, f.todestag,
+           f.motivation, f.konflikt, f.hintergrund, f.entwicklung, f.arc, f.schluesselzitate,
+           f.manually_edited, f.manual_fields,
            GROUP_CONCAT(DISTINCT ft.tag) AS tags,
            GROUP_CONCAT(DISTINCT c.chapter_name) AS kapitel
     FROM figures f
@@ -304,6 +323,7 @@ function getFiguren(bookId, userEmail, chapterId = null) {
     ...(r.verstorben ? { verstorben: r.todestag || true } : {}),
     eigenschaften: r.tags ? r.tags.split(',') : [],
     kapitel: r.kapitel ? r.kapitel.split(',') : [],
+    ..._innenleben(r),
     ...(eventsByFigId[r.fig_id]?.length  ? { lebensereignisse: eventsByFigId[r.fig_id]  } : {}),
     ...(relsByFigId[r.fig_id]?.length    ? { beziehungen:      relsByFigId[r.fig_id]    } : {}),
     ...(locsByFigId[r.fig_id]?.length    ? { schauplätze:      locsByFigId[r.fig_id]    } : {}),
@@ -483,8 +503,7 @@ function currentIsNachtrag(sessionId) {
     SELECT role, context_info FROM chat_messages
     WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1
   `).get(sessionId);
-  if (!row || row.role !== 'user' || !row.context_info) return false;
-  try { return JSON.parse(row.context_info)?.nachtrag === true; } catch { return false; }
+  return row?.role === 'user' && parseJsonCol(row.context_info)?.nachtrag === true;
 }
 
 module.exports = { getOpenIdeen, getOpenBookIdeen, getSzenenMitFiguren, getLatestReview, getLatestPageCheck, getFiguren, getFigurenNamen, buildChatMessageHistory, splitCurrentTurn, openQuestions };

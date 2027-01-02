@@ -25,6 +25,8 @@ import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { figurAnzeigeName } from '../book/figur-name.js';
 import { isSelectedBook } from './book-guard.js';
 import { compareText } from '../i18n.js';
+import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
+import { scrollMotion } from '../utils/glide.js';
 
 export { hasEventYear, formatEventDateParts };
 export { subtypIcon, eventSpanYears };
@@ -382,8 +384,8 @@ export function registerEreignisseCard() {
     scrollToEventIndex(index) {
       this.listWindowReveal(index);
       this.$nextTick(() => {
-        const node = this.$root?.querySelector(`.global-zeitstrahl-body--card [data-ev-index="${index}"]`);
-        node?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const root = this.$root;
+        scrollToWhenReady(() => root?.querySelector(`.global-zeitstrahl-body--card [data-ev-index="${index}"]`));
       });
     },
 
@@ -408,7 +410,7 @@ export function registerEreignisseCard() {
       // DOM und `$refs` leer.
       const el = this.$refs.grafikScroll;
       this.$nextTick(() => {
-        el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        el?.scrollIntoView({ behavior: scrollMotion(), block: 'nearest' });
         this.grafikScrollToEvent(index, el);
       });
     },

@@ -1,6 +1,6 @@
 'use strict';
 
-// Ich-Form der Hauptfiguren ohne KI (Typ `readerPersona`, docs/finetuning.md#leser-modell):
+// Ich-Form der Hauptfiguren ohne KI (Typ `readerPersona`, docs/finetuning/leser-modell.md#leser-modell):
 // der Leser bittet um die Figur und fragt sie nach ihren Beziehungen, Eckdaten
 // und ihrem Innenleben; sie antwortet durchgehend in der 1. Person, aus den
 // geprüften Kernfakten (Beziehungen ohne Konflikt-Paare, eigenes Geburtsjahr,

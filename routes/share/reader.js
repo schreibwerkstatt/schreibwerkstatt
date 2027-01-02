@@ -25,6 +25,7 @@ const {
 } = H;
 
 const { sessionEmail } = require('../../lib/acl');
+const { toIntId } = require('../../lib/validate');
 
 // Lesezeit-Schaetzung: durchschnittliche stille Lesegeschwindigkeit ~1100
 // Zeichen/Min (≈200 WpM Prosa). Zeichen ist die primaere Umfangs-Kennzahl.
@@ -37,8 +38,8 @@ function register(router) {
   // gehoeren — derselbe Scope, den die Leseansicht rendert (share-helpers#pageInScope:
   // ausgeschlossene Kapitel eines Buch-Shares gehoeren nicht dazu).
   router.get('/:token/page-image/:id', async (req, res) => {
-    const id = parseInt(req.params.id, 10);
-    if (!Number.isInteger(id) || id <= 0) return res.status(404).type('html').send('Not found');
+    const id = toIntId(req.params.id);
+    if (!id) return res.status(404).type('html').send('Not found');
     const link = publicLink(req, res, 'image');
     if (!link) return;
     if (!withinLimit(req, res, rateLimit.checkLight(`img:${link.token}`, ipHashOf(req)), { mode: 'image' })) return;
@@ -191,7 +192,7 @@ function register(router) {
       'review_pick_intro_open', 'review_pick_other', 'review_name_placeholder', 'review_join', 'review_taken_badge',
       'review_full', 'suggestion_open', 'suggestion_decided', 'identity_sync_failed', 'tts_unavailable',
       'suggestion_quote_too_long', 'suggestion_erase', 'suggestion_erase_hint', 'suggestion_label_delete',
-      'comment_rate_limited_min', 'comment_rate_limited_minOne', 'review_bar_text', 'review_bar_pick', 'review_not_claimed', 'review_take_over_confirm',
+      'comment_rate_limited_min', 'comment_rate_limited_minOne', 'review_bar_text', 'review_bar_pick', 'review_not_claimed', 'review_ended', 'review_take_over_confirm',
       // Lesestand (share-reader/review-progress.js)
       'mark_cta', 'mark_label', 'mark_goto', 'mark_remove', 'progress_hint', 'progress_drafts', 'progress_mark_hint'];
     const readerI18n = {};

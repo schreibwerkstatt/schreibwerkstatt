@@ -23,6 +23,7 @@ import { styleProfile, styleLanguage } from './style-lang.js';
 import { sentenceRanges, STYLE_WORD_RE, styleWordKey } from './sentence-split.js';
 import { repetitionStopwords, isRepetitionStopword } from './repetition-stopwords.js';
 import { nameForms } from './dictionary-forms.js';
+import { foldSharpS } from './fold-sharp-s.js';
 import { isNameParticle } from './figure-name-parts.js';
 import { STOPWORDS_DE_BASE } from './stopwords-de.js';
 import { sentenceStartOffsets } from './repetition-key.js';
@@ -112,8 +113,11 @@ export function nameStopwords(names) {
   const out = new Set();
   const add = (k) => {
     if (!k || isNameParticle(k) || _NAME_BASE_STOP.has(k)) return;
-    out.add(k);
-    for (const g of nameForms(k)) out.add(g);
+    // ß und ss sind dieselbe Schreibung: der Text kann die andere tragen als der Katalog.
+    for (const v of new Set([k, foldSharpS(k), k.replace(/ss/g, 'ß')])) {
+      out.add(v);
+      for (const g of nameForms(v)) out.add(g);
+    }
   };
   for (const n of names || []) {
     if (!n) continue;

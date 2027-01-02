@@ -10,6 +10,7 @@ import { createHighlightPair } from '../editor/shared/text-find.js';
 import { locateInContainer } from '../editor/shared/text-locate.js';
 import { diffParts } from '../diff/diff-parts.js';
 import { isWorkedIn, wordTriplesFromHtml } from '../utils/text-overlap.js';
+import { scrollMotion } from '../utils/glide.js';
 
 // CSS-Custom-Highlight (kein DOM-Eingriff — landet nie im gespeicherten HTML).
 // Nur der „current"-Name wird gemalt; Stil in css/editor/notebook/lektorat.css.
@@ -161,7 +162,7 @@ export const pageChatMarksMethods = {
     const match = locateInContainer(container, needle);
     if (!match) { locateHighlight.clear(); return; }
     locateHighlight.paint([match], 0);
-    if (scroll) match.startNode?.parentElement?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    if (scroll) match.startNode?.parentElement?.scrollIntoView?.({ block: 'center', behavior: scrollMotion() });
   },
 
   unlocateChatVorschlag() { locateHighlight.clear(); },

@@ -104,7 +104,7 @@ function resolveExtractFlags(isCloudModel) {
  *  (./signatures.js). `cacheVersion` (Single-Pass-Key, Checkpoint) trägt zusätzlich
  *  completeness_passes und die Single-Pass-Erweiterungen; `chunkCacheVersion` (Multi-Pass-
  *  Basis-Chunks) nicht — ein Toggle daran soll nicht alle Kapitel neu bezahlen, der
- *  :gap-Key trägt cp selbst. Details: docs/komplett.md#caching--resume. */
+ *  :gap-Key trägt cp selbst. Details: docs/komplett/single-multi.md#caching--resume. */
 function extractCacheVersions({ effectiveProvider, extractTier, sys, prompts, extractCapChars, flags }) {
   const isCloudModel = providerClass(effectiveProvider) === 'cloud';
   const extractVersion = prompts.KOMPLETT_EXTRACT_VERSION || prompts.PROMPTS_VERSION || '';

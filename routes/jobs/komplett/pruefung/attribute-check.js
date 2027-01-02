@@ -11,6 +11,7 @@ const {
 const { listWorldFacts } = require('../../../../db/world-facts');
 const { updateJob, settledAll, i18nErrText } = require('../../shared');
 const { COST_LABEL, costTier } = require('../cost-labels');
+const { nameKey } = require('../../../../public/js/shared/fold-sharp-s.js');
 
 // Herkunfts-Marke jedes F4-Befunds. saveKontinuitaetResult (pruefung/kontinuitaet-save.js) überspringt für
 // so markierte Befunde die Zitat-Beleg-Prüfung: ihre Stellen sind aus Katalog-Daten
@@ -45,10 +46,9 @@ const _FACT_KATEGORIE_TYP = {
 // ist Ergänzung, kein Widerspruch.
 const _FACT_PAIR_OVERLAP_MIN = 0.3;
 
-function _factNorm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
 function _factTokens(s, subjekt) {
-  const skip = new Set(words(subjekt));
-  return new Set(words(s).filter(t => t.length > 2 && !skip.has(t)));
+  const skip = new Set(words(nameKey(subjekt)));
+  return new Set(words(nameKey(s)).filter(t => t.length > 2 && !skip.has(t)));
 }
 function _overlap(a, b) {
   if (!a.size || !b.size) return 0;
@@ -142,8 +142,8 @@ function buildAttributeContradictions(bookIdInt, email, { chapterOrder = null, p
     .flatMap(f => (f.kapitel.length ? f.kapitel : [null]).map(ch => ({ ...f, chapter_name: ch })));
   const bySubjekt = new Map();
   for (const r of wfRows) {
-    const key = `${_factNorm(r.kategorie)}|${_factNorm(r.subjekt)}`;
-    if (!_factNorm(r.subjekt)) continue;
+    const key = `${nameKey(r.kategorie)}|${nameKey(r.subjekt)}`;
+    if (!nameKey(r.subjekt)) continue;
     if (!bySubjekt.has(key)) bySubjekt.set(key, []);
     bySubjekt.get(key).push({ ...r, tokens: _factTokens(r.fakt, r.subjekt) });
   }
@@ -152,7 +152,7 @@ function buildAttributeContradictions(bookIdInt, email, { chapterOrder = null, p
     for (let i = 0; i < rows.length; i++) {
       for (let j = i + 1; j < rows.length; j++) {
         const a = rows[i], b = rows[j];
-        if (_factNorm(a.fakt) === _factNorm(b.fakt)) continue;
+        if (nameKey(a.fakt) === nameKey(b.fakt)) continue;
         // „Verschiedene Kapitel" nur, wenn BEIDE ein bekanntes Kapitel haben: ein Fakt
         // ohne Kapitelbezug sagt nichts darüber, wo er steht.
         if (!a.chapter_name || !b.chapter_name || a.chapter_name === b.chapter_name) continue;
@@ -163,7 +163,7 @@ function buildAttributeContradictions(bookIdInt, email, { chapterOrder = null, p
     if (!best || bestScore < _FACT_PAIR_OVERLAP_MIN) continue;
     const [a, b] = best;
     candidates.push({
-      typ: _FACT_KATEGORIE_TYP[_factNorm(a.kategorie)] || 'sonstiges',
+      typ: _FACT_KATEGORIE_TYP[nameKey(a.kategorie)] || 'sonstiges',
       entity: a.subjekt,
       entityFigName: null,
       attribut: a.subjekt,

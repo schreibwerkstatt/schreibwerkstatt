@@ -131,6 +131,8 @@ function _result(name, input, out) {
   }
   if (name === 'generate_image') return { key: 'chat.toolResult.image' };
   if (name === 'get_plot_board') return _countKey('beats', Number.isFinite(out?.total_beats) ? out.total_beats : null);
+  // Ein einzelner Eintrag; seine Listen (Verknüpfungen, URLs, Tags) sind keine Treffermenge.
+  if (name === 'read_research_item') return _countKey('entries', 1);
   // get_figure_age: mit Figur ein Steckbrief (Alter bekannt oder nicht), ohne die Alterstabelle.
   if (name === 'get_figure_age') {
     if (Array.isArray(out?.figuren)) return _countKey('entries', Number.isFinite(out.total_mit_geburt) ? out.total_mit_geburt : out.figuren.length);

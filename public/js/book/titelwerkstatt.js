@@ -103,7 +103,7 @@ export const titelwerkstattMethods = {
    * Kapitel-Optionen der Filter-Leiste, inklusive Sub-Kapitel.
    *
    * `nav.tree` ist FLACH (Knoten mit `parent_id` + `depth` 1–3, siehe
-   * book/tree/load.js) — die Hierarchie steckt in der Reihenfolge plus `depth`,
+   * book/tree/mutate.js) — die Hierarchie steckt in der Reihenfolge plus `depth`,
    * und genau die macht das Einrücken im Label sichtbar. Solo-Knoten (Seiten
    * ohne Kapitel) sind keine Kapitel und gehören nicht in die Liste.
    *

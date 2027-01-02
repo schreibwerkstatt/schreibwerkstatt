@@ -2,12 +2,13 @@
 /* === Two-column Layout === */
 /* Gerenderte Breite der Seitenbaum-Spalte: eine Formel für das Layout-Grid und
    die Buchwahl im App-Kopf (search.css), die darüber bündig steht. `--sidebar-w`
-   schreibt der Griff (app-chrome.js) auf <html>, `--col-live` während des Ziehens
-   an beide Elemente. Nicht vererbt: eine Bewegung am Griff rechnet nur diese
+   schreibt der Griff (app/sidebar.js) auf <html>, `--col-live` während des Ziehens
+   an Grid und Buchwahl; der Baum selbst braucht die Formel nur geparkt (sidebar.css). Nicht vererbt: eine Bewegung am Griff rechnet nur diese
    beiden neu, nicht die ganze Seite. Der Deckel auf 40vw hält dem Hauptbereich
    auch bei schmalem Desktop-Fenster Platz. */
 @property --sidebar-col { syntax: '*'; inherits: false; }
 .layout,
+.layout-sidebar,
 .book-selector-combo {
   --sidebar-col: clamp(var(--sidebar-w-min), var(--col-live, var(--sidebar-w, var(--sidebar-w-default))), min(var(--sidebar-w-max), 40vw));
 }
@@ -20,7 +21,7 @@
 @media (min-width: 960px) {
   .layout {
     display: grid;
-    /* Der Griff (app-chrome.js) misst nach dem Ziehen die tatsaechliche Breite
+    /* Der Griff (app/sidebar.js) misst nach dem Ziehen die tatsaechliche Breite
        und schreibt sie zurueck, damit Wert und Bild nicht auseinanderlaufen. */
     grid-template-columns: var(--sidebar-col) 1fr;
     gap: 0 var(--layout-gap);
@@ -63,7 +64,7 @@
 /* Gemeinsame Oberkante: die Karte des Hauptbereichs scrollt mit dem Fenster,
    Seitenbaum und Leiste kleben bei `--sticky-top`. Ein Streifen im Grund der
    Seite deckt den Rand darüber ab, damit alle Spalten auf derselben Höhe
-   beginnen. Nicht im Bucheditor; `html.has-top-edge` setzt app-chrome.js
+   beginnen. Nicht im Bucheditor; `html.has-top-edge` setzt app/sidebar.js
    (`syncTopEdge`, kein Wurzel-`:has()`).
    Was im Hauptbereich am Fenster klebt, nimmt `top: var(--edge-top, 0px)`. */
 @media (min-width: 960px) {
@@ -79,6 +80,17 @@
   .layout-main :fullscreen { --edge-top: 0px; }
   .has-top-edge { scroll-padding-block-start: var(--sticky-top); }
 }
+
+/* Eine Spalte geht oder kommt, und die Karte gleitet in ihre neue Lage
+   (app/layout-move.js). Zugeschnitten wird fest an der Kante, die dabei stehen bleibt,
+   damit sie nicht über das Raster bzw. über den Baum ragt: beim Baum rechts (links bleibt
+   der Rand-Streifen frei), bei einer Leiste links. */
+.layout[data-moving="tree"] {
+  overflow: clip;
+  overflow-clip-margin: var(--space-xl);
+  clip-path: inset(-100vmax 0 -100vmax calc(-1 * var(--space-xl)));
+}
+.layout[data-moving="aside"] > .layout-main { clip-path: inset(-100vmax -100vmax -100vmax 0); }
 
 body.col-resizing {
   cursor: col-resize !important;

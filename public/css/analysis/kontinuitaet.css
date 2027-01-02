@@ -57,7 +57,7 @@
   margin-top: var(--space-10);
   padding: var(--pad-detail);
   background: var(--color-warn-bg);
-  border-left: 3px solid var(--card-accent-kontinuitaet);
+  border-left: var(--border-accent) solid var(--card-accent-kontinuitaet);
   border-radius: 0 var(--radius-none) var(--radius-none) 0;
 }
 .kontinuitaet-empfehlung-label {

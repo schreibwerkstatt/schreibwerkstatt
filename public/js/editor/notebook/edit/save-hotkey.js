@@ -26,7 +26,13 @@ export const saveHotkeyMethods = {
     const isDouble = counts && prev?.pageId === pageId && prev.session === session
       && event.timeStamp > prev.at && event.timeStamp - prev.at <= DOUBLE_SAVE_MS;
     this._lastSaveKey = counts && !isDouble ? { at: event.timeStamp, pageId, session } : null;
-    if (!isDouble) { await this.quickSave(); return; }
+    if (!isDouble) {
+      // Der Titel-Kopf speichert sonst erst beim Verlassen des Feldes; wer
+      // Strg+S drückt, meint ihn mit. Eigener Weg, eigene Fehlermeldung.
+      if (!app.focusActive) window.__editorPageHeadCard?.headFlush();
+      await this.quickSave();
+      return;
+    }
 
     const deadline = Date.now() + SAVE_WAIT_MS;
     while (app.editSaving) {

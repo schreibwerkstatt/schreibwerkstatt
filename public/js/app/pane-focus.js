@@ -5,7 +5,7 @@
 
 const ASIDE_SEL = '.aside-split-aside';
 // Wohin der Fokus in einer Leiste geht: Eingabefeld, sonst Reiter, sonst der Verlauf.
-const ASIDE_TARGETS = ['.chat-input:not(:disabled), .ideen-input:not(:disabled)', '.tabs-btn[aria-selected="true"]', '.aside-split-scroll[tabindex], .section-peek__body', 'button, a[href]'];
+const ASIDE_TARGETS = ['.chat-input:not(:disabled), .ideen-input:not(:disabled)', '.tabs-btn[aria-selected="true"]', '.aside-split-scroll[tabindex], .section-peek__body', 'button:not(:disabled), a[href]'];
 
 export const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 
@@ -20,7 +20,42 @@ export function firstShown(root, selectors) {
 /** Liegt ein Dialog darüber? Dann bewegen Kürzel dahinter nichts. */
 export const dialogOpen = () => typeof document !== 'undefined' && !!document.querySelector('dialog[open]');
 
-export const focusAside = (aside) => firstShown(aside, ASIDE_TARGETS)?.focus();
+/** Steht ein Dialog vor `el`? Was im Dialog selbst liegt, bleibt bedienbar. */
+export const behindDialog = (el) => dialogOpen() && !el?.closest?.('dialog[open]');
+
+// ── Vorspann aller Kürzel für Bereiche, Leisten und Chats ──
+/** Ist die Taste schon verbraucht, oder liegt ein Dialog darüber? */
+export const hotkeyBlocked = (event) => !!event.defaultPrevented || !!event.isComposing || dialogOpen();
+
+/**
+ * Taste verbrauchen und wirken; gehalten wirkt sie einmal. Liegt der Seitenbaum als
+ * Schublade davor, schliesst er zuerst: seine Fokusfalle (`x-trap`) hielte den Fokus fest.
+ * @param {object} root  Wurzel
+ */
+export function takeHotkey(root, event, act) {
+  event.preventDefault();
+  if (event.repeat) return undefined;
+  if (!root?.$store?.shell?.sidebarDrawerOpen) return act();
+  root.closeSidebarDrawer();
+  // Die Falle gibt den Fokus in einem Timer zurück, den sie erst beim Nachziehen des DOM
+  // stellt: erst der zweite eigene Timer läuft sicher danach.
+  return new Promise(done => setTimeout(() => setTimeout(() => done(act()))));
+}
+
+/** Steht der Fokus am Eingabefeld der Leiste? Gesperrt (Lauf in einem anderen Tab) nimmt
+ *  es keinen an: dann zählt die ganze Leiste. */
+export function atAsideInput(input) {
+  const el = document.activeElement;
+  return !!input && (el === input || (!!input.disabled && !!input.closest(ASIDE_SEL)?.contains(el)));
+}
+
+/** Ins Eingabefeld der Leiste, ist es gesperrt, in die Leiste selbst. */
+export function focusAsideInput(input) {
+  if (input?.disabled) focusAside(input.closest(ASIDE_SEL));
+  else input?.focus();
+}
+
+export const focusAside = (aside) => aside && firstShown(aside, ASIDE_TARGETS)?.focus();
 
 export const focusMainContent = () => document.getElementById('main-content')?.focus({ preventScroll: true });
 

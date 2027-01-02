@@ -60,3 +60,12 @@ test('wordRegex: mehrere Begriffe, Sonderzeichen wörtlich, Leerraum flexibel', 
   assert.equal('Ann, Anna und C++'.match(wordRegex(['Anna', 'C++'], { global: true })).length, 2);
   assert.ok(wordRegex('Alte Post', { flexSpace: true, ignoreCase: true }).test('die alte\npost'));
 });
+
+test('Namen: ß und ss sind dieselbe Schreibung, ausser wo die genaue zählt', () => {
+  for (const [text, name] of [['Herr Strauss kam', 'Strauß'], ['Herr Strauß kam', 'Strauss'], ['HERR STRAUSS', 'Strauß'], ['HERR STRAUẞ', 'STRAUSS']]) {
+    assert.ok(containsWord(text, name, { ignoreCase: true }), `${name} in «${text}»`);
+  }
+  assert.ok(containsWord('Strauss’ Hut', 'Strauß', { genitive: true }));
+  assert.ok(!containsWord('Straussberg', 'Strauß'));
+  assert.ok(!containsWord('Die Straße', 'Strasse', { ignoreCase: true, exactSpelling: true }));
+});

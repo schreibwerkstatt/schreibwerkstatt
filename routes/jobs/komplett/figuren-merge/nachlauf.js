@@ -7,6 +7,7 @@ const { _refToString } = require('../namen');
 const { hoechsteNummer } = require('../namens-karte');
 const { normName: _normalizeName, nameTokens: _nameTokens } = require('../../../../lib/name-normalize');
 const { normalizeForQuoteMatch, quoteFoundIn, wordRegex } = require('../../../../lib/text-search');
+const { nameKey } = require('../../../../public/js/shared/fold-sharp-s.js');
 
 /** Welle 4 · #12 – Mode-Vote für Sozialschicht (lokale Modelle).
  *  Phase 2 (Konsolidierung) bei kleinen Modellen wählt die sozialschicht
@@ -221,7 +222,7 @@ function applyAliasClusters(chapterFiguren, clusters, log = null) {
     if (unknown.length) { invented.push(...unknown); continue; }
     for (const alias of aliases) {
       if (_normalizeName(alias) === _normalizeName(canon)) continue;
-      aliasMap[alias.toLowerCase()] = canon;
+      aliasMap[nameKey(alias)] = canon;
     }
   }
   if (invented.length && log) {
@@ -232,7 +233,7 @@ function applyAliasClusters(chapterFiguren, clusters, log = null) {
   let renamed = 0;
   for (const ch of (chapterFiguren || [])) {
     for (const f of (ch.figuren || [])) {
-      const canon = aliasMap[String(f.name || '').toLowerCase()];
+      const canon = aliasMap[nameKey(f.name)];
       if (canon && canon !== f.name) {
         if (!f.kurzname || f.kurzname === f.name) f.kurzname = f.name;
         f.name = canon;

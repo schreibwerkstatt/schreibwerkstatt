@@ -25,12 +25,15 @@ for (const [name, viewport] of [['Desktop', { width: 1400, height: 900 }], ['Tel
       const lane = page.locator('.card--plot .plot-swim-lane', { has: page.locator('.plot-swim-lane-name', { hasText: 'Layout-Strang' }) });
       await expect(lane).toBeVisible();
       // Kapitel- und Idee-Referenz nur im Karten-State: geprüft wird die Geometrie.
-      await page.evaluate(({ id, label }) => {
-        const card = window.Alpine.$data(document.querySelector('.card--plot'));
-        Object.assign(card.threads.find(t => t.id === id), { chapter_id: 999999, chapter_name: label });
-        card.threadIdeaBacklinks = { [id]: [{ link_id: 1, idea_id: 1, content: label, page_id: null, chapter_id: null }] };
-      }, { id: ids.threadId, label: LANG });
-      await expect(lane.locator('.entity-ref:visible')).toHaveCount(2);
+      // Wiederholt: das Nachladen der Karte kann den gesetzten Stand noch ueberschreiben.
+      await expect(async () => {
+        await page.evaluate(({ id, label }) => {
+          const card = window.Alpine.$data(document.querySelector('.card--plot'));
+          Object.assign(card.threads.find(t => t.id === id), { chapter_id: 999999, chapter_name: label });
+          card.threadIdeaBacklinks = { [id]: [{ link_id: 1, idea_id: 1, content: label, page_id: null, chapter_id: null }] };
+        }, { id: ids.threadId, label: LANG });
+        await expect(lane.locator('.entity-ref:visible')).toHaveCount(2, { timeout: 1000 });
+      }).toPass({ timeout: 15000 });
 
       const m = await lane.evaluate((el) => {
         const box = (n) => { const r = n.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }; };

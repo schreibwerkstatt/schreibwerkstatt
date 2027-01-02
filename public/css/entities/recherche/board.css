@@ -19,7 +19,7 @@
    Rahmen wie `.card-edit-panel` (card-blocks.css), aber eckig. */
 .recherche-create {
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
   border-radius: var(--radius-none);
   background: var(--color-surface);
   padding: var(--space-md);
@@ -90,14 +90,14 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
 /* Refetch bei Filter/Sort/Suche: Liste bleibt sichtbar, wird nur gedimmt und
    klick-inert — kein Skeleton-Swap, der bei jedem Tastendruck flackert. */
 .recherche-list.is-refreshing {
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
   pointer-events: none;
 }
 
 /* Akzentkante zurückgenommen wie in `.entity-list--accented`; voll trägt sie nur
    die offene (bzw. überfahrene) Zeile. */
 .research-item {
-  border-left: 3px solid color-mix(in srgb, var(--card-accent) 35%, transparent);
+  border-left: var(--border-accent) solid color-mix(in srgb, var(--card-accent) 35%, transparent);
   border-bottom: 1px solid var(--color-border);
   border-radius: var(--radius-none);
   padding: var(--space-sm);
@@ -106,7 +106,7 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
   .research-item:not(.research-item--open):hover { background: var(--color-hover); border-left-color: var(--card-accent); }
 }
 .research-item--pinned { background: var(--color-bg); }
-.research-item--archived { opacity: var(--opacity-disabled); }
+.research-item--archived { opacity: var(--opacity-dimmed); }
 /* Aufgeklappt (recherche-item-detail.html): EIN Block von Kopf bis Quelle —
    eigene Fläche, Rahmen ringsum, volle Akzentkante und Luft zu den Nachbarn,
    damit Anfang und Ende auch bei langem Text erkennbar sind. Der Kopf liegt mit
@@ -115,7 +115,7 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
 .research-item--open {
   background: var(--color-hover);
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
   margin-block: var(--space-md);
   padding-bottom: var(--space-md);
   scroll-margin-top: var(--space-md);
@@ -131,11 +131,7 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
 .research-item--open .hover-reveal { opacity: 1; }
 
 /* Kurzes Hervorheben beim Springen aus dem Referenz-Slot zum Schnipsel. */
-@keyframes researchItemFlash {
-  0%, 100% { box-shadow: none; }
-  20%, 65% { box-shadow: 0 0 0 2px var(--card-accent); }
-}
-.research-item--flash { animation: researchItemFlash var(--duration-flash) ease; }
+.research-item--flash { animation: targetFlash var(--duration-flash) ease; }
 
 .research-item-body { display: flex; flex-direction: column; gap: var(--space-sm); }
 .research-item-body--clickable { cursor: pointer; }
@@ -249,7 +245,7 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
 .research-item-text--quote {
   font-style: italic;
   padding-left: var(--space-sm);
-  border-left: 2px solid var(--color-border);
+  border-left: var(--border-thick) solid var(--color-border);
   color: var(--color-muted);
 }
 

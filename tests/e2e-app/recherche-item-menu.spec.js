@@ -4,7 +4,7 @@
 // einem einzigen Eintrag. Dazu seine Schliessregeln (Scroll,
 // Doppelklick), die beide in action-menu.js#openActionMenu liegen. Geometrie-Aussage
 // gegen das echte Shell-CSS, darum hier und nicht im Fixture-Harness.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 // Angelegte Fundstuecke wieder abraeumen: alle Specs teilen das Seed-Buch, und
@@ -241,8 +241,11 @@ test('recherche: Upload aus dem Menü ist ein bedienbarer Eintrag und lädt das 
   const entry = page.locator('.research-item-menu').getByRole('menuitem').filter({ has: page.locator('use[href="/icons.svg#image"]') });
   await expect(page.locator('.research-item-menu [role="menuitem"]').first()).toBeFocused();
   // Per Tastatur: ein <label> hätte Enter nicht angenommen.
-  await entry.focus();
+  // Erst anmelden, dann fokussieren: Playwright fängt den Dialog erst nach einem
+  // Umlauf zum Browser ab, ein sofortiges Enter käme unter Last davor.
   const chooser = page.waitForEvent('filechooser');
+  await entry.focus();
+  await expect(entry).toBeFocused();
   await page.keyboard.press('Enter');
   await (await chooser).setFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('89504e47', 'hex') });
   await expect.poll(() => uploads).toBe(1);

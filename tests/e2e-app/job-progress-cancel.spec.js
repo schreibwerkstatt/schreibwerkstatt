@@ -88,6 +88,20 @@ test('Stapel-Lektorat (Seitenbaum): Lauf an der Kartenkante, Abbruch ist kein Fe
   guard.assertClean('Stapel-Lektorat abbrechen');
 });
 
+test('Stapel-Lektorat: der Lauf übersteht die Startseite, eine Restmeldung nicht', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  await mockJob(page, '**/jobs/batch-check', 'job-batch-home');
+  await page.evaluate(() => { window.__app.appConfirm = async () => true; window.__app.batchCheck(); });
+  const card = page.locator('#partial-sidebar > .card');
+  const progress = page.locator('.job-progress.batch-progress');
+  await expectEdge(card, progress);
+  await page.evaluate(() => window.__app.resetView());
+  await cancelAndExpectNeutral(page, card, progress, 'job-batch-home');
+  await page.evaluate(() => window.__app.resetView());
+  await expect.poll(() => page.evaluate(() => window.__app.batchStatus)).toBe('');
+});
+
 // Exposé-Reiter der Bucheinstellungen (book-settings/expose.js): eigener Poller
 // in `_exposePollTimer`; der Knopf ist danach wieder frei.
 test('Exposé (Bucheinstellungen): Lauf an der Kartenkante, Abbruch ist kein Fehler', async ({ page }) => {

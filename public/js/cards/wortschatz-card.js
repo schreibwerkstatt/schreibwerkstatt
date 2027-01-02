@@ -94,13 +94,9 @@ export function registerWortschatzCard() {
 
     init() {
       const doReset = (ctx) => {
-        if (ctx._wortschatzPollTimer) { clearTimeout(ctx._wortschatzPollTimer); ctx._wortschatzPollTimer = null; }
         ctx.wortschatzData = null;
         ctx._hapaxSrc = null;
         ctx._hapaxRows = [];
-        ctx.wortschatzLoading = false;
-        ctx.wortschatzProgress = 0;
-        ctx.wortschatzStatus = '';
         ctx.wortschatzLoadError = false;
         ctx._wsCloudStop();
         ctx.wsCloudLayout = [];
@@ -124,7 +120,11 @@ export function registerWortschatzCard() {
         name: 'wortschatz',
         showFlag: 'showWortschatzCard',
         tabRequest: { key: CARD_REQUEST.WORTSCHATZ_TAB, apply: (tab) => { this.wortschatzTab = tab; }, current: () => this.wortschatzTab },
-        timerKeys: ['_wortschatzPollTimer'],
+        jobRuns: [{
+          type: 'lexicon-scan', timer: '_wortschatzPollTimer',
+          idle: { wortschatzLoading: false, wortschatzProgress: 0, wortschatzStatus: '' },
+          attach: (job) => this._attachWortschatz(job),
+        }],
         onShow: () => this.loadWortschatz(),
         onBookChanged: async (e, ctx, root) => {
           doReset(ctx);

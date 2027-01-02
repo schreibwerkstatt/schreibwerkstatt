@@ -71,3 +71,34 @@ test('Notebook-Titel: Fokus + LanguageTool-Wrap schneiden keinen Text ab', async
   expect(blurred.scrollTop).toBe(0);
   expect(blurred.scrollH, 'nach dem Blur passt der Titel weiterhin').toBeLessThanOrEqual(blurred.clientH);
 });
+
+// Die Höhe ist gemessen, nicht gerechnet: wird das Feld nach der Messung
+// schmaler (Gerät gedreht, Knöpfe im Kopf kommen dazu) oder die Schrift lädt
+// nach, umbricht ein langer Titel neu — auch ohne Fokus muss er ganz dastehen.
+test('Notebook-Titel: langer Titel ist auf Mobile ohne Fokus ganz lesbar', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(async () => {
+    const p = window.Alpine.store('nav').pages[0];
+    p.name = 'Der erste und letzte Besuch im alten Haus';
+    await window.__app.selectPage(p);
+  });
+  const title = page.locator('#editor-card .card-title--input');
+  await expect(title).toHaveValue(/letzte Besuch/);
+  const hidden = () => title.evaluate(el => el.scrollHeight - el.clientHeight);
+  const lines = () => title.evaluate(el => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)));
+  await expect.poll(hidden).toBeLessThanOrEqual(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(hidden, 'nach dem Drehen ist nichts abgeschnitten').toBeLessThanOrEqual(0);
+  await expect(title).not.toBeFocused();
+  expect(await lines(), 'der Titel braucht hier mehrere Zeilen').toBeGreaterThan(1);
+
+  // Nachgeladene Schrift: breitere Zeichen bei gleicher Feldbreite.
+  await title.evaluate((el) => {
+    el.style.letterSpacing = '0.3em';
+    document.fonts.dispatchEvent(new Event('loadingdone'));
+  });
+  await expect.poll(hidden, 'nach dem Schriftwechsel ist nichts abgeschnitten').toBeLessThanOrEqual(0);
+});

@@ -23,7 +23,7 @@
   display: inline-block;
   width: 13px;
   height: 13px;
-  border: 2px solid var(--color-border);
+  border: var(--border-thick) solid var(--color-border);
   border-top-color: var(--color-text);
   border-radius: 50%;
   animation: spin var(--duration-spin) linear infinite;
@@ -38,6 +38,12 @@
   margin-right: 0;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Aufleuchten nach einem Sprung (Beat, Idee, Fundstück): Ring in der Kartenfarbe. */
+@keyframes targetFlash {
+  0%, 100% { box-shadow: none; }
+  20%, 65% { box-shadow: 0 0 0 2px var(--card-accent); }
+}
 
 /* === History-Zeile (Verlauf, Revisionen, Läufe) === */
 .history-item {

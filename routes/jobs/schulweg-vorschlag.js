@@ -41,6 +41,7 @@ const stellenLib = require('./shared/figure-stellen');
 const { schoolPath } = require('../../lib/esm-bridge');
 const { schoolLabel } = require('../../lib/school-labels');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
+const { parseJsonArray } = require('../../lib/json-col');
 
 // Schulbegriffe (CH + DE). Wortanfang umlaut-sicher; Endungen frei („Bezirksschüler",
 // „Gymnasiastin"). Kurzformen nur mit Wortende, sonst trifft „Sek" die Sekunde.
@@ -151,14 +152,12 @@ function verifyKlassenangabe(k, ctx) {
   };
 }
 
-const _parseReps = (json) => { try { return JSON.parse(json || '[]') || []; } catch { return []; } };
-
 /** Entspricht der Vorschlag dem, was die Figur schon hat? Dann ist er kein
  *  Vorschlag, nur Wiederholung des übernommenen Stands. */
 function _schonUebernommen(v, f) {
   if (!f.source || v.weg !== f.weg) return false;
   if (v.einschulung_jahr != null && v.einschulung_jahr !== f.einschulung_jahr) return false;
-  if (v.repetition && !_parseReps(f.repetitionen_json).some(r => r.stufe === v.repetition.stufe && r.klasse === v.repetition.klasse)) return false;
+  if (v.repetition && !parseJsonArray(f.repetitionen_json).some(r => r.stufe === v.repetition.stufe && r.klasse === v.repetition.klasse)) return false;
   return true;
 }
 
@@ -296,7 +295,7 @@ async function runSchulwegVorschlagJob(jobId, bookId, userEmail, { nachKatalog =
       const v = vorschlaege.get(f.id);
       const ka = klassenangaben.get(f.id) || [];
       setSchoolPathJobErgebnis(f.id, { vorschlag: v ? { ...v, created_at: stamp } : null, klassenangaben: ka });
-      const figur = { weg: f.weg, einschulung_jahr: f.einschulung_jahr, repetitionen: _parseReps(f.repetitionen_json) };
+      const figur = { weg: f.weg, einschulung_jahr: f.einschulung_jahr, repetitionen: parseJsonArray(f.repetitionen_json) };
       for (const angabe of ka) {
         if (sp.pruefeKlassenangabe({ geburt: f.geburt, system, figur, angabe })?.urteil === 'widerspruch') widersprueche++;
       }

@@ -45,6 +45,7 @@ import { entityMergePickerState, entityMergePickerMethods } from '../book/entity
 import { figurenRelCheckState, figurenRelCheckMethods } from '../book/figuren-relcheck.js';
 import { figurenSchulwegMethods } from '../book/figuren-schulweg.js';
 import { figurenStationenMethods } from '../book/figuren-stationen.js';
+import { figurenInnenlebenState, figurenInnenlebenMethods } from '../book/figuren-innenleben.js';
 import { figurenVorschlaegeMethods } from '../book/figuren-vorschlaege.js';
 import { figurenRandMethods, ohneRandfiguren } from '../book/figuren-randfiguren.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
@@ -62,6 +63,7 @@ const FIGUREN_JOB_RELOAD = {
   'figur-alter': { load: 'loadFigurenAlter', ownJob: '_figurenAlterJobId', onlyIfLoaded: '_figurenAlterLoadedBookId' },
   'schulweg-vorschlag': { load: 'loadFigurenSchulwege', ownJob: '_figurSchulJobId' },
   'stationen-vorschlag': { load: 'loadFigurenStationen', ownJob: '_figurStationJobId' },
+  'figur-innenleben': { load: 'loadFigurenInnenleben', ownJob: '_figurInnenlebenJobId' },
   'figuren-naehe': { load: 'loadFiguren', ownJob: '_soziogrammNaeheJobId' },
 };
 
@@ -235,6 +237,7 @@ export function registerFigurenCard() {
     figurStationJobStatus: '',
     _figurStationPollTimer: null,
     _figurStationJobId: null,
+    ...figurenInnenlebenState(),
     _figurenNetwork: null,
     _figurenHash: null,
     _figurenNodes: null,
@@ -269,6 +272,7 @@ export function registerFigurenCard() {
         this.loadPlotBacklinks('figure');
         this.loadFigurenSchulwege();
         this.loadFigurenStationen();
+        this.loadFigurenInnenleben();
         const alter = this._figurenAlterVorab();
         // Beziehungsprüfung: ändert der Reload den Katalog, lädt der Katalog-
         // Watcher sie; bleibt er gleich (schon geladen), feuert der nicht.
@@ -308,6 +312,7 @@ export function registerFigurenCard() {
           ctx._resetFigurPflege();
           ctx._resetFigurSchulweg();
           ctx._resetFigurStationen();
+          ctx._resetFigurInnenleben();
           ctx._resetFigurenRelCheck();
           ctx._resetSoziogramm();
           ctx.plotBacklinks = {};
@@ -317,6 +322,7 @@ export function registerFigurenCard() {
           ctx.loadPlotBacklinks('figure');
           ctx.loadFigurenSchulwege();
           ctx.loadFigurenStationen();
+          ctx.loadFigurenInnenleben();
           const alter = ctx._figurenAlterVorab();
           await root.loadFiguren(bookId);
           // Schneller Folge-Buchwechsel: Ergebnis verwerfen, der neue
@@ -336,6 +342,7 @@ export function registerFigurenCard() {
           ctx._merkeFigurRowIds();
           ctx._resetFigurSchulweg({ keepJob: true });
           ctx._resetFigurStationen({ keepJob: true });
+          ctx._resetFigurInnenleben({ keepJob: true });
           ctx._resetFigurenRelCheck();
           ctx._resetSoziogramm({ keepJob: true });
           ctx.figurenGraphModus = 'liste';
@@ -581,6 +588,7 @@ export function registerFigurenCard() {
     ...figurenRelCheckMethods,
     ...figurenSchulwegMethods,
     ...figurenStationenMethods,
+    ...figurenInnenlebenMethods,
     ...figurenVorschlaegeMethods,
     ...figurenRandMethods,
     ...chapterGroupViewMethods('figurenView', card => card.filteredFiguren(), () => Alpine.store('catalogUi').figurenFilters.suche),

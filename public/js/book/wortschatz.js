@@ -95,6 +95,14 @@ export const wortschatzMethods = {
     }
   },
 
+  /** Laufenden Job übernehmen (cards/card-job-runs.js): Neuladen, zurück zum Buch, anderer Tab. */
+  _attachWortschatz(job) {
+    this.wortschatzLoading = true;
+    this.wortschatzProgress = job.progress || 0;
+    this.wortschatzStatus = tRaw('wortschatz.running');
+    this._pollWortschatz(job.id);
+  },
+
   _pollWortschatz(jobId) {
     const failed = (job) => {
       this.wortschatzLoading = false;

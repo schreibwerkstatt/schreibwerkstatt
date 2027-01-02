@@ -27,13 +27,13 @@ const chatSearchDb = require('../../db/chat-search');
 const { sessionEmail, requireBook } = require('../../lib/acl');
 const logger = require('../../logger');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
+const { embedAndPersist } = require('./embed-batch');
 
 const chatEmbedIndexRouter = express.Router();
 
 const JOB_TYPE = 'chat-embed-index';
 const JOB_LABEL = 'job.label.chatEmbedIndex';
 const PAGE = 200;   // Runden pro DB-Seite
-const BATCH = 64;   // Chunks pro Embedding-Aufruf
 
 // Text einer Runde fürs Embedding: Frage und Antwort als zwei Absätze.
 function roundText(question, answer) {
@@ -69,35 +69,27 @@ async function runChatEmbedIndexJob(jobId, bookId) {
       const rowsByMsg = new Map();
       for (const r of rounds) {
         const chunks = chunkText(roundText(r.question, r.content));
-        rowsByMsg.set(r.id, { left: chunks.length, rows: [] });
+        rowsByMsg.set(r.id, []);
         chunks.forEach((text, ix) => {
           const embedInput = embedInputOf(text, passagePrefix);
           pending.push({ msgId: r.id, ix, text, embedInput, hash: contentHash(embedInput) });
         });
       }
       const persist = (msgId) => {
-        const e = rowsByMsg.get(msgId);
-        e.rows.sort((a, b) => a.chunk_ix - b.chunk_ix);
-        if (chatSearchDb.replaceRoundChunks(msgId, model, dim, e.rows)) chunksWritten += e.rows.length;
+        const rows = rowsByMsg.get(msgId);
+        rows.sort((a, b) => a.chunk_ix - b.chunk_ix);
+        if (chatSearchDb.replaceRoundChunks(msgId, model, dim, rows)) chunksWritten += rows.length;
         else vanished++;
         rowsByMsg.delete(msgId);
         done++;
       };
-      for (let i = 0; i < pending.length; i += BATCH) {
-        throwIfAborted();
-        const slice = pending.slice(i, i + BATCH);
-        const vecs = await embed.embedBatch(slice.map(p => p.embedInput), { signal: signal() });
-        slice.forEach((p, j) => {
-          if (vecs[j].length !== dim) throw i18nError('job.error.embedDimMismatch', { expected: dim, actual: vecs[j].length });
-          const e = rowsByMsg.get(p.msgId);
-          e.rows.push({ chunk_ix: p.ix, content_hash: p.hash, vector: vecs[j], text: p.text });
-          if (--e.left === 0) persist(p.msgId);
-        });
-        updateJob(jobId, {
+      await embedAndPersist({
+        pending, rowsByKey: rowsByMsg, keyOf: p => p.msgId, dim, signal, persist,
+        onBatch: () => updateJob(jobId, {
           statusText: 'job.phase.chatEmbedding', statusParams: { done, total },
           progress: 5 + Math.round((Math.min(done, total) / Math.max(total, 1)) * 90),
-        });
-      }
+        }),
+      });
     }
 
     const dropped = chatSearchDb.clearForeignModels(bookId, model);

@@ -8,7 +8,7 @@
 //      `window.__testContentRepo()`: der Import zwingt sie in den langsamen
 //      Einzeldatei-Satz (scripts/app-spec-sets.js).
 //
-// Die Listen unten sind Altbestand und duerfen nur schrumpfen: ein Eintrag, der
+// Die Liste unten ist Altbestand und darf nur schrumpfen: ein Eintrag, der
 // nicht mehr noetig ist, macht den Test rot. Keine neuen Eintraege.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,16 +23,6 @@ const { makeTmpDir } = require('./_helpers/tmp-dir.js');
 
 const DIR = new URL('../e2e-app/', import.meta.url).pathname;
 const MIN_TESTS = 3;
-
-const LEGACY_OWN_START = new Set(`
-action-menu.spec.js admin-usage.spec.js book-editor-undo.spec.js bundle.spec.js
-card-loading-skeleton.spec.js changelog.spec.js fullscreen-popover-anchoring.spec.js header-grid.spec.js
-kapitel-dashboard.spec.js manuscript-import.spec.js motiv.spec.js my-books.spec.js
-notebook-bubble-layout.spec.js notebook-stt-tts-review.spec.js notebook-typing-restyle.spec.js
-palette-layout.spec.js recherche-chat.spec.js recherche-item-menu.spec.js reference-entity-jump.spec.js
-server-unreachable.spec.js share-review.spec.js shortcut-hint.spec.js shortcuts-overlay.spec.js
-smoke.spec.js szenen-card.spec.js table-action-menu.spec.js view-switch-indicator.spec.js
-`.trim().split(/\s+/));
 
 const LEGACY_CONTENT_IMPORT = new Set(`
 live-sync.spec.js notebook-edit-ux.spec.js
@@ -55,10 +45,9 @@ function ratchet(violates, legacy) {
 }
 
 test('App-Spec mit mehreren Tests teilt sich eine App', () => {
-  const { open, stale } = ratchet(needsWarmApp, LEGACY_OWN_START);
+  const { open } = ratchet(needsWarmApp, new Set());
   assert.deepEqual(open, [], `ab ${MIN_TESTS} Tests: test/expect aus './_helpers/warm-app' nehmen, `
     + 'oder «// @eigener-start: <Grund>» (docs/testing.md, «Eine App je Spec-Datei»)');
-  assert.deepEqual(stale, [], 'erledigt — Eintrag aus LEGACY_OWN_START streichen');
 });
 
 test('App-Spec legt Testdaten ohne eigenen Modul-Import an', () => {

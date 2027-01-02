@@ -28,15 +28,17 @@
 //                   drei folgenden gespiegelt aus app/layout-mq.js.
 //   asideBeside     — die Leiste steht neben dem Hauptinhalt statt darunter.
 //   sidebarDrawerOpen — Seitenbaum-Schublade offen; geschaltet ausschliesslich
-//                   über toggle/closeSidebarDrawer (app-chrome.js), die auch
+//                   über toggle/closeSidebarDrawer (app/sidebar.js), die auch
 //                   `html.sidebar-drawer-open` setzen.
-//   sidebarHidden   — Seitenbaum am Desktop ausgeblendet (dann Schublade), je Konto
-//                   (layout-prefs.js, geschaltet von app-chrome.js#toggleSidebar).
+//   sidebarDrawerUsed — seit der Baum keine Spalte mehr ist, ging die Schublade einmal
+//                   auf; bis dahin ist er am Desktop nur geparkt (app/sidebar.js#layoutClass).
+//   sidebarHidden   — Seitenbaum am Desktop ausgeblendet, je Konto
+//                   (layout-prefs.js, geschaltet von app/sidebar.js#toggleSidebar).
 //   asidePairFits   — Platz für zwei Leisten übereinander.
 //   ablageColumnFits — Platz für die Ablage allein neben dem Notebook-Editor (ohne
 //                   asidePairFits weicht dafür der Seitenbaum).
 //   boardChats      — Chat neben einer Werkstatt: offen, kurz gross ({ plot, ideen,
-//                   recherche }); geschaltet nur über chat/board-chat.js.
+//                   recherche }); geschaltet nur über app/aside-change.js.
 //   themePref       — Theme-Wahl ('auto'|'light'|'dark'), in localStorage gespiegelt.
 //   uiLocale        — UI-Sprache ('de'|'en'); Quelle für t()/tRaw() + Date-Locale.
 //   unitTerm        — Gliederungseinheit des offenen Buchs ('section'|'post'|'entry',
@@ -84,6 +86,7 @@ export function registerShellStore() {
     narrowLayout: false,
     asideBeside: false,
     sidebarDrawerOpen: false,
+    sidebarDrawerUsed: false,
     sidebarHidden: false,
     asidePairFits: false,
     ablageColumnFits: false,

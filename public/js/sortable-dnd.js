@@ -224,6 +224,17 @@ export function endBoardDrag(evt) {
   evt?.item?.style.removeProperty('overflow');
 }
 
+// Losgelassen innerhalb von `el`? Fuer Listen mit `revertOnSpill: false`: der
+// Platzhalter zeigt den Platz auch dann, wenn der Zeiger knapp daneben steht, und
+// was er zeigt, gilt. Ausserhalb von `el` (oder abgebrochen) gilt der Zug nicht.
+export function droppedInside(evt, el) {
+  const e = evt.originalEvent;
+  const p = e?.changedTouches?.[0] || e;
+  if (!el || !p || /cancel$/.test(e.type)) return false;
+  const r = el.getBoundingClientRect();
+  return p.clientX >= r.left && p.clientX <= r.right && p.clientY >= r.top && p.clientY <= r.bottom;
+}
+
 // Sortable-Optionen eines Karten-Boards. Das Board gibt `draggable`, `handle`,
 // `group` und seine Drop-Logik (`onEnd`) mit; `onStart` fuer Zusatzarbeit beim
 // Drag-Start. Weitere Overrides (z.B. `emptyInsertThreshold`, `sort`) gehen per

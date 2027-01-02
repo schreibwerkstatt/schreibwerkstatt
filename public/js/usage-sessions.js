@@ -74,9 +74,7 @@ export function notePanelChoice(panel, now = Date.now()) {
 
 function _takeVia(panel, now = Date.now()) {
   if (NO_VIA.has(panel)) return undefined;
-  // Kapitel-Ideen belegen denselben Platz wie die Ideen zum Abschnitt.
-  const name = panel === 'ideen-chapter' ? 'ideen' : panel;
-  if (_chosen?.panel !== name || now - _chosen.at > CHOICE_MS) return 'auto';
+  if (_chosen?.panel !== panel || now - _chosen.at > CHOICE_MS) return 'auto';
   const { via } = _chosen;
   _chosen = null;
   return via;

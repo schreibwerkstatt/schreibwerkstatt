@@ -2,7 +2,7 @@ import { EVT } from './events.js';
 import { setLayoutPref, showLayoutPref } from './app/layout-prefs.js';
 
 // Spaltengriff (ARIA «Window Splitter»): Ziehen, Pfeiltasten, Home/End,
-// Doppelklick setzt zurück. Geteilt von Seitenbaum (app-chrome.js), der Leiste
+// Doppelklick setzt zurück. Geteilt von Seitenbaum (app/sidebar.js), der Leiste
 // eines `.aside-split` und der Grenze zwischen zwei Leisten übereinander (beide
 // aside-resize.js) — sie unterscheiden sich nur in Messung, Speicherort und
 // Richtung.
@@ -13,6 +13,7 @@ import { setLayoutPref, showLayoutPref } from './app/layout-prefs.js';
 //     apply(w),            Breite zeigen, je Zeigerbewegung (der Aufrufer klemmt);
 //                          nur schreiben, nie messen — siehe `liveColumn`
 //     persist(),           nach Drag-Ende bzw. Tastendruck: übernehmen und speichern
+//     cancel(),            Esc während des Ziehens: Vorschau verwerfen, nichts speichern
 //     reset(),             Doppelklick, Entf/Rücktaste
 //     grow,                +1: Ziehen nach rechts verbreitert (Spalte links
 //                          vom Griff), -1: Ziehen nach links (Spalte rechts)
@@ -53,7 +54,7 @@ export function liveColumn(targets) {
 
 /**
  * Gespeicherte Spaltenbreite für `bindColumnResize`: `{ min, max, measure, apply, persist,
- * reset }`. Während des Ziehens steht die Breite nur an `targets` (`liveColumn`), danach geht
+ * cancel, reset }`. Während des Ziehens steht die Breite nur an `targets` (`liveColumn`), danach geht
  * die gerenderte über `setLayoutPref` nach <html>, in den Browser und ans Konto: über einen vw-Deckel im
  * CSS hinaus gezogen gilt der Deckel. Stellt den gespeicherten Wert gleich her; er bleibt
  * stehen, auch wenn das Fenster gerade schmaler ist, beim Verbreitern kehrt er zurück.
@@ -76,11 +77,12 @@ export function storedColumnWidth({ field, minVar, maxVar, targets, measure }) {
       if (actual > 0) setLayoutPref(field, actual);
       live.clear();
     },
+    cancel: () => live.clear(),
     reset: () => setLayoutPref(field, null),
   };
 }
 
-export function bindColumnResize(handle, { min, max, measure, apply, persist, reset, collapse = null, grow = 1, axis = 'x', scale = () => 1, steps = [8, 32] }) {
+export function bindColumnResize(handle, { min, max, measure, apply, persist, cancel, reset, collapse = null, grow = 1, axis = 'x', scale = () => 1, steps = [8, 32] }) {
   const vertical = axis === 'y';
   const pos = (e) => (vertical ? e.clientY : e.clientX);
   const [BACK, FORTH] = vertical ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
@@ -106,7 +108,7 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
     if (!dragging) return;
     apply(startW + grow * (pos(e) - start) * perPx);
   };
-  const onUp = () => {
+  const end = (settle) => {
     if (!dragging) return;
     dragging = false;
     if (tip !== null) handle.dataset.tip = tip;
@@ -115,8 +117,18 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);
-    persist();
+    window.removeEventListener('keydown', onEsc, { capture: true });
+    settle();
     syncAria();
+  };
+  const onUp = () => end(persist);
+  // Am Fenster und zuerst: der Griff hat beim Ziehen keinen Fokus, und Esc schlösse sonst
+  // zugleich, was dahinter offen ist.
+  const onEsc = (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    end(cancel);
   };
 
   handle.addEventListener('pointerdown', (e) => {
@@ -134,6 +146,7 @@ export function bindColumnResize(handle, { min, max, measure, apply, persist, re
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp); // vom System abgebrochen: die Breite bis hierher gilt
+    window.addEventListener('keydown', onEsc, { capture: true });
   });
 
   handle.addEventListener('keydown', (e) => {

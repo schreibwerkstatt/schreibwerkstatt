@@ -2,52 +2,15 @@ import { fetchJson } from '../../utils.js';
 import { contentRepo } from '../../repo/content.js';
 import { whenStructureQueueReady } from '../../repo/structure-queue.js';
 import { EVT } from '../../events.js';
-import { getLastBookId } from '../../local-prefs.js';
-import { sweepOrphanBookKeys } from '../../storage-sweep.js';
-import { compareText, tFetchError } from '../../i18n.js';
+import { tFetchError } from '../../i18n.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 import { isPageUnloading } from '../../page-unload.js';
-import { isChapterItem, findChapterItem } from './chapter-items.js';
+import { findChapterItem } from './chapter-items.js';
+import { addChapter, clearTree, finishTreeChange } from './mutate.js';
 
-// Buch-/Seiten-Laden + Tree-Build, Buchwahl-Combobox, Kapitel-Anlage.
+// Seitenbaum eines Buchs laden, Kapitel-Anlage. Buchliste + Buchwahl:
+// book/book-list.js. Baum-Umbau: tree/mutate.js.
 // Umfang-Schaetzwerte: tree/token-estimates.js. `this` = die Alpine-Komponente.
-
-// Ordnungs-Invariante von nav.tree: flach, aber DEPTH-FIRST — Solo-Seiten
-// zuerst, dann Kapitel in Lese-Reihenfolge, Sub-Kapitel direkt hinter ihrem
-// Parent. Der Seitenbaum (app.js#filteredTree) filtert nur und rendert in
-// Array-Reihenfolge. Deshalb wird der Tree NIE global nach `priority` sortiert:
-// priority ist die Position INNERHALB des Parents und wuerde Sub-Kapitel aus
-// ihrem Parent herausreissen. Neue Items werden stattdessen an der berechneten
-// Stelle eingefuegt.
-//
-// `afterChapterId` → direkt hinter dieses Kapitel UND seinen kompletten Subtree.
-// `beforeChapterId` → an dessen Position (Fallback, wenn es kein Vorgaenger-
-// Kapitel gibt). Ohne beides → ans Ende (neues Top-Level-Kapitel ist
-// depth-first das letzte Item).
-export function insertChapterItem(tree, item, { afterChapterId = null, beforeChapterId = null } = {}) {
-  const idxOf = (id) => tree.findIndex(
-    i => isChapterItem(i) && String(i.id) === String(id));
-  if (afterChapterId != null) {
-    const at = idxOf(afterChapterId);
-    if (at >= 0) {
-      const anchorDepth = tree[at].depth || 1;
-      let end = at + 1;
-      while (end < tree.length && (tree[end].depth || 1) > anchorDepth) end++;
-      const next = [...tree];
-      next.splice(end, 0, item);
-      return next;
-    }
-  }
-  if (beforeChapterId != null) {
-    const at = idxOf(beforeChapterId);
-    if (at >= 0) {
-      const next = [...tree];
-      next.splice(at, 0, item);
-      return next;
-    }
-  }
-  return [...tree, item];
-}
 
 // Ereignis-getriggerte Reloads lesen frisch, der Kaltstart darf aus dem Cache.
 //
@@ -90,42 +53,6 @@ export function readsFresh(opts = {}) {
   return opts.fresh === true || FRESH_SOURCES.has(opts.source);
 }
 
-/**
- * Startbuch waehlen — reine Funktion, damit die Regel testbar ist und nicht in
- * der Ladepipeline versteckt liegt. Greift nur, wenn der Hash kein Buch vorgibt
- * (Aufruf der Stamm-URL) oder das gewaehlte Buch nicht mehr in der Liste steht.
- *
- * Reihenfolge, und jede Stufe hat einen Grund:
- *   1. `serverBookId` — die Antwort von `GET /me/books/last-opened`, also der
- *      groesste `book_shelf.last_opened_at`-Zeitstempel dieses Users. Der Server
- *      ist Schiedsrichter, nicht der letzte Schreiber: genau das kann ein
- *      lokaler Merker nicht leisten, denn `localStorage` ist browserweit und
- *      NICHT pro Tab — bei mehreren offenen Tabs (je ein Buch) gewinnt dort der
- *      zuletzt GELADENE, und nach einem Deploy-Reload aller Tabs entscheidet die
- *      Netz-Latenz.
- *   2. `storedId` — der lokale Rueckfall (`sw:lastBookId`). Fuer den ersten
- *      Besuch auf diesem Geraet und fuer offline. Rueckfall, nie Korrektur der
- *      Server-Antwort.
- *   3. Erstes Buch der Liste (Server-Reihenfolge: alphabetisch). Willkuerlich,
- *      aber nur noch fuer „noch nie ein Buch geoeffnet".
- *
- * Beide Kandidaten werden gegen die Liste geprueft: sie kann inzwischen anders
- * aussehen (Zugriff entzogen, Buch geloescht) — und archivierte Buecher kommen
- * nicht in Frage, weil sie aus der eigenen Liste geraeumt wurden und die
- * Buchwahl-Combobox sie ebenfalls nicht zeigt. Ist ALLES archiviert, wird
- * trotzdem eines gewaehlt: ein Start ohne Buch waere eine leere App.
- */
-export function pickStartBook(books, { serverBookId = '', storedId = '' } = {}) {
-  const list = Array.isArray(books) ? books : [];
-  if (!list.length) return '';
-  const candidate = (id) => (id
-    ? list.find(b => !b.archived && String(b.id) === String(id))
-    : null);
-  const chosen = candidate(serverBookId) || candidate(storedId)
-    || list.find(b => !b.archived) || list[0];
-  return String(chosen.id);
-}
-
 export const treeLoadMethods = {
   async refreshPageAges() {
     const bookId = this.$store.nav.selectedBookId;
@@ -134,114 +61,6 @@ export const treeLoadMethods = {
       const map = await fetchJson('/history/page-ages/' + bookId);
       if (isSelectedBook(bookId)) this.pageLastChecked = map || {};
     } catch { /* ignore */ }
-  },
-
-  async loadBooks(opts = {}) {
-    try {
-      this.setStatus(this.t('tree.connecting'), true);
-      // Steht noch kein Buch (Boot auf der Stamm-URL), wird gleich ein Startbuch
-      // gewaehlt — dafuer braucht es den Serverstand. PARALLEL zur Buchliste
-      // anstossen, nicht danach: in Serie legte sich der Roundtrip auf den
-      // Boot-Pfad, und bis zur Wahl waere kein Buch gewaehlt (leere Buchwahl im
-      // ersten Frame). Beides landet, bevor entschieden wird.
-      const lastOpenedPromise = this.$store.nav.selectedBookId
-        ? null
-        : this._serverLastOpenedBookId?.();
-      this.$store.nav.books = await contentRepo.listBooks({ fresh: readsFresh(opts) });
-      // Einmal pro Sitzung: Ansichts-Prefs gelöschter/entzogener Bücher räumen.
-      const sweepEmail = this.$store.session.currentUser?.email;
-      if (!this._bookPrefsSwept && sweepEmail) {
-        this._bookPrefsSwept = true;
-        sweepOrphanBookKeys(sweepEmail, this.$store.nav.books);
-      }
-      // Wake-Refresh: Caller (_refreshAfterWake) triggert loadPages selbst mit source='wake'.
-      // Hier weiterzureichen würde Tree erneut clearen (loadPages ohne source) → Flicker.
-      // skipPages: für Metadaten-only-Refreshes (Kategorie/Tag/Rename) — Pagetree bleibt stehen.
-      const skipLoadPages = opts.source === 'wake' || opts.skipPages === true;
-      // Pool fuer Filter-Pills aus aktuellem Bestand ableiten.
-      const catIds = new Set();
-      for (const b of this.$store.nav.books) {
-        if (b.category_id) catIds.add(b.category_id);
-      }
-      // Kategorie-Namen aus globalem Pool nachladen (kein Snapshot pro Buch).
-      if (catIds.size > 0 && this.bookFilterCategoryPool.length === 0) {
-        try {
-          const r = await fetch('/local/categories');
-          if (r.ok) this.bookFilterCategoryPool = (await r.json()).categories || [];
-        } catch (_) {}
-      }
-      if (!this.$store.nav.selectedBookId || !this.$store.nav.books.some(b => String(b.id) === String(this.$store.nav.selectedBookId))) {
-        // Serverstand awaiten: die Wahl muss deterministisch sein. Ein
-        // Hintergrund-Fetch, der nach der Entscheidung landet, wuerde entweder
-        // nichts bewirken oder das Buch unter dem User wegziehen.
-        // Der Fall ohne vorab angestossenes Promise ist der seltene zweite:
-        // ein Buch WAR gewaehlt, steht aber nicht mehr in der Liste (Zugriff
-        // entzogen, geloescht) — dort ist der Roundtrip in Serie in Ordnung.
-        const serverBookId = await (lastOpenedPromise || this._serverLastOpenedBookId?.());
-        this.$store.nav.selectedBookId = pickStartBook(this.$store.nav.books, {
-          serverBookId,
-          storedId: getLastBookId(this.$store.session.currentUser?.email),
-        });
-      }
-      this.showBookCard = true;
-      this.booksLoaded = true;
-      this.setStatus(this.t('tree.booksFound', { n: this.$store.nav.books.length }), false, 4000);
-      if (this.$store.nav.selectedBookId) this._loadBookRole(this.$store.nav.selectedBookId);
-      // Quelle weiterreichen: sonst laedt `loadBooks({ source })` die Buchliste
-      // frisch und den Baum trotzdem aus dem Cache — die halbe Antwort auf die
-      // gestellte Frage. (Der Wake-Pfad ist oben ausgenommen und ruft
-      // `loadPages` selbst, um den Tree nicht zweimal zu bauen.)
-      if (!skipLoadPages) {
-        const pageOpts = opts.source ? { source: opts.source }
-          : opts.fresh === true ? { fresh: true }
-          : {};
-        await this.loadPages(pageOpts);
-      }
-    } catch (e) {
-      console.error('[loadBooks]', e);
-      this.setStatus(this.t('common.errorColon') + tFetchError(e));
-    }
-  },
-
-  // Optionen fuer die Buchwahl-Combobox. Existieren Kategorien, kriegt jedes Buch
-  // ein `group`-Feld (= Kategoriename) → die Combobox rendert Gruppen-Header
-  // (siehe combobox.js#groupedRows). Reihenfolge: kategorisierte Buecher zuerst
-  // (alphabetisch nach Kategorie, dann Titel), unkategorisierte unter einer
-  // eigenen "Ohne Kategorie"-Gruppe am Ende. Hat kein Buch eine Kategorie, bleibt
-  // `group` leer → flache Liste (byte-gleich zum ungruppierten Verhalten).
-  // Liest this.$store.nav.books + this.bookFilterCategoryPool im x-effect → reaktiv getrackt.
-  bookComboOptions() {
-    const names = new Map(this.bookFilterCategoryPool.map(c => [String(c.id), c.name]));
-    const selected = String(this.$store.nav.selectedBookId || '');
-    // Regal-Zustand aus der Karte „Meine Buecher" (book_shelf, pro User):
-    // Archiviertes verschwindet aus der Buchwahl — genau dafuer archiviert man.
-    // Ausnahme ist das aktuell gewaehlte Buch: es aus seiner eigenen Auswahl zu
-    // entfernen liesse die Combobox leer aussehen, obwohl ein Buch offen ist.
-    const source = this.$store.nav.books.filter(b => !b.archived || String(b.id) === selected);
-    const hasCategories = source.some(b => b.category_id && names.has(String(b.category_id)));
-    const uncategorized = hasCategories ? this.t('book.filter.uncategorized') : '';
-    const opts = source.map(b => {
-      const cat = b.category_id ? names.get(String(b.category_id)) : null;
-      return { value: String(b.id), label: b.name, group: cat || uncategorized, pinned: !!b.pinned };
-    });
-    // Angeheftete zuerst — in beiden Varianten (mit und ohne Kategorien), sonst
-    // haengt die Wirkung des Pins daran, ob Kategorien gepflegt sind. Ohne
-    // Kategorien bleibt die Server-Reihenfolge darunter erhalten (stabil ueber
-    // den Index): eine Alphabetisierung waere eine Verhaltensaenderung fuer
-    // jeden, der nichts angeheftet hat.
-    const byPin = (a, b) => (a.pinned === b.pinned ? 0 : a.pinned ? -1 : 1);
-    if (!hasCategories) {
-      const idx = new Map(opts.map((o, i) => [o, i]));
-      return opts.sort((a, b) => byPin(a, b) || idx.get(a) - idx.get(b));
-    }
-    return opts.sort((a, b) => {
-      const p = byPin(a, b);
-      if (p) return p;
-      const au = a.group === uncategorized, bu = b.group === uncategorized;
-      if (au !== bu) return au ? 1 : -1; // Unkategorisierte ans Ende
-      if (a.group !== b.group) return compareText(a.group, b.group);
-      return compareText(a.label, b.label);
-    });
   },
 
   async loadPages(opts = {}) {
@@ -274,18 +93,7 @@ export const treeLoadMethods = {
     const bookSwitch = String(this._treeBookId ?? '') !== String(bookId) || opts.source === 'login';
     this.treeLoading = true;
     this.treeSwitching = bookSwitch;
-    // Seitenbaum-Mode SYNCHRON vor dem Fetch (Buchtyp steht schon in der books-
-    // Liste): Tagebuch → Kalender, sonst Tree. Nur bei Buch- oder Typwechsel —
-    // ein Reload desselben Buchs lässt Baum-/Kalender-Wahl und Monat stehen.
-    const buchtyp = this.currentBuchtyp();
-    if (bookSwitch || this._sidebarModeBuchtyp !== buchtyp) {
-      this.sidebarMode = this.isTagebuch() ? 'calendar' : 'tree';
-      this.diaryCalendarYearMonth = null;
-      this.diaryRangeFrom = '';
-      this.diaryRangeTo = '';
-    }
-    this._sidebarModeBuchtyp = buchtyp;
-    this.diaryAnniversaryOpen = this._loadDiaryAnniversaryOpen();
+    this._syncSidebarMode(bookSwitch);
     try {
       this.setStatus(this.t('tree.loadingPages'), true);
       // Tree/Pages werden NICHT vorab geleert — alter Tree bleibt sichtbar
@@ -293,27 +101,7 @@ export const treeLoadMethods = {
       // bis der neue Tree da ist. Scheitert der Fetch beim Buchwechsel, raeumt
       // der catch-Block auf, statt einen Sackgassen-Tree mit Seiten aus dem
       // alten Buch stehen zu lassen.
-      if (bookSwitch) {
-        this.pageSearch = '';
-        this.treeEditFilter = false;
-        this.pageSearchActiveIndex = 0;
-        this._pageSearchActiveId = null;
-        this.tokEsts = {};
-        this.pageLastChecked = null;
-        const badges = this.$store.badges;
-        badges.ideenCounts = {};
-        badges.chapterIdeenCounts = {};
-        badges.rechercheCounts = {};
-        badges.chapterRechercheCounts = {};
-        badges.plotBeatCounts = {};
-        badges.chapterPlotBeatCounts = {};
-        badges.shareCommentCounts = {};
-        badges.shareLinkCounts = {};
-        badges.ablage = {};
-        this.$store.kontinuitaet?.reset();
-        badges.editStatus = {};
-        badges.editStatusChain = []; // Kette je Buchtyp: nicht die des alten Buchs zeigen
-      }
+      if (bookSwitch) this._resetSidebarForBook();
       this._tokenEstGen++;
       // Frische-Entscheidung: readsFresh (siehe FRESH_SOURCES oben).
       // Plaketten zugleich mit dem Baum holen; nach einem Buchwechsel sollen sie
@@ -367,30 +155,7 @@ export const treeLoadMethods = {
       // Fetch gesetzt (siehe oben), damit der Kalender nicht erst nach dem
       // Page-Load aus dem Tree aufpoppt.
       this.setStatus('');
-      // Geöffnete Seite frisch nachziehen (User klickt "Neuladen" → erwartet
-      // auch im Editor den aktuellen Server-Stand). Aktive Edits nicht
-      // überschreiben — gleiche Regel wie beim Re-Klick auf offene Seite.
-      if (this.currentPage
-          && String(this.currentPage.book_id) === String(bookId)
-          && !this.editMode && !this.editDirty) {
-        this._refetchCurrentPage();
-      }
-      await Promise.all([
-        this.loadBookReviewHistory(bookId, { signal }),
-        // loadKapitelReviewHistory lebt jetzt in Alpine.data('kapitelReviewCard')
-        // und wird beim Öffnen der Karte (bzw. book:changed-Event) geladen.
-        this.loadFiguren(bookId, { signal }),
-        this.loadLastKomplettRun(bookId, { signal }),
-      ]);
-      this.checkPendingJobs(bookId); // Reconnect nach Tab-Schliessen, kein await
-      this.loadTokenEstimates(this._tokenEstGen, signal); // Hintergrund, kein await
-      // War der Read nicht `fresh`, kam der Baum moeglicherweise aus dem
-      // SW-Cache — dann ist jetzt der richtige Moment fuer die Frage, ob er noch
-      // gilt. Genau dieser Fall ist der Kaltstart, und genau dort faellt der
-      // stale Baum auf ("beim Anmelden fehlen Seiten"). Ein `fresh`-Read
-      // beantwortet die Frage bereits selbst. Kein await: die Probe darf den
-      // Boot nicht verzoegern (tree/catchup.js).
-      if (!readsFresh(opts)) this._checkTreeDrift(bookId);
+      await this._loadAfterTree(bookId, opts, signal);
       // Karten, die einen frischen Tree brauchen (Buchorganizer), reagieren
       // explizit auf diesen Event statt auf einen $watch der Tree-Identität —
       // so können dieselben Karten auch In-Place-Mutationen am Tree machen,
@@ -410,8 +175,7 @@ export const treeLoadMethods = {
       // Read umgeht den SW-Cache und endet im 503) behaelt den Baum — er ist
       // weiterhin der richtige, nur vielleicht nicht der neueste.
       if (bookSwitch) {
-        this.$store.nav.tree = [];
-        this.$store.nav.pages = [];
+        clearTree(this.$store.nav);
         this._treeBookId = null;
       }
       this.setStatus(this.t('common.errorColon') + tFetchError(e));
@@ -437,6 +201,73 @@ export const treeLoadMethods = {
         this.treeSwitching = false;
       }
     }
+  },
+
+  // Ein anderes Buch: Suche, Filter, Stats und Plaketten des alten raeumen.
+  _resetSidebarForBook() {
+    this.pageSearch = '';
+    this.treeEditFilter = false;
+    this.pageSearchActiveIndex = 0;
+    this._pageSearchActiveId = null;
+    this.tokEsts = {};
+    this.pageLastChecked = null;
+    const badges = this.$store.badges;
+    badges.ideenCounts = {};
+    badges.chapterIdeenCounts = {};
+    badges.rechercheCounts = {};
+    badges.chapterRechercheCounts = {};
+    badges.plotBeatCounts = {};
+    badges.chapterPlotBeatCounts = {};
+    badges.shareCommentCounts = {};
+    badges.shareLinkCounts = {};
+    badges.ablage = {};
+    this.$store.kontinuitaet?.reset();
+    badges.editStatus = {};
+    badges.editStatusChain = []; // Kette je Buchtyp: nicht die des alten Buchs zeigen
+  },
+
+  _syncSidebarMode(bookSwitch) {
+    // Seitenbaum-Mode SYNCHRON vor dem Fetch (Buchtyp steht schon in der books-
+    // Liste): Tagebuch → Kalender, sonst Tree. Nur bei Buch- oder Typwechsel —
+    // ein Reload desselben Buchs lässt Baum-/Kalender-Wahl und Monat stehen.
+    const buchtyp = this.currentBuchtyp();
+    if (bookSwitch || this._sidebarModeBuchtyp !== buchtyp) {
+      this.sidebarMode = this.isTagebuch() ? 'calendar' : 'tree';
+      this.diaryCalendarYearMonth = null;
+      this.diaryRangeFrom = '';
+      this.diaryRangeTo = '';
+    }
+    this._sidebarModeBuchtyp = buchtyp;
+    this.diaryAnniversaryOpen = this._loadDiaryAnniversaryOpen();
+  },
+
+  // Was nach dem stehenden Baum folgt: offene Seite, Kataloge, laufende Jobs,
+  // Umfang-Schaetzwerte, Drift-Probe.
+  async _loadAfterTree(bookId, opts, signal) {
+    // Geöffnete Seite frisch nachziehen (User klickt "Neuladen" → erwartet
+    // auch im Editor den aktuellen Server-Stand). Aktive Edits nicht
+    // überschreiben — gleiche Regel wie beim Re-Klick auf offene Seite.
+    if (this.currentPage
+        && String(this.currentPage.book_id) === String(bookId)
+        && !this.editMode && !this.editDirty) {
+      this._refetchCurrentPage();
+    }
+    await Promise.all([
+      this.loadBookReviewHistory(bookId, { signal }),
+      // loadKapitelReviewHistory lebt jetzt in Alpine.data('kapitelReviewCard')
+      // und wird beim Öffnen der Karte (bzw. book:changed-Event) geladen.
+      this.loadFiguren(bookId, { signal }),
+      this.loadLastKomplettRun(bookId, { signal }),
+    ]);
+    this.checkPendingJobs(bookId); // Reconnect nach Tab-Schliessen, kein await
+    this.loadTokenEstimates(this._tokenEstGen, signal); // Hintergrund, kein await
+    // War der Read nicht `fresh`, kam der Baum moeglicherweise aus dem
+    // SW-Cache — dann ist jetzt der richtige Moment fuer die Frage, ob er noch
+    // gilt. Genau dieser Fall ist der Kaltstart, und genau dort faellt der
+    // stale Baum auf ("beim Anmelden fehlen Seiten"). Ein `fresh`-Read
+    // beantwortet die Frage bereits selbst. Kein await: die Probe darf den
+    // Boot nicht verzoegern (tree/catchup.js).
+    if (!readsFresh(opts)) this._checkTreeDrift(bookId);
   },
 
   // Seitenbaum-Empty-Book-CTA: fragt per appPrompt nach dem Namen und legt das
@@ -484,36 +315,21 @@ export const treeLoadMethods = {
       this.newChapterTitle = '';
       // Buch inzwischen gewechselt: angelegt ist es, in diesen Baum gehört es nicht.
       if (!created?.id || !isSelectedBook(bookId)) return null;
-      const localPriority = created.position ?? Number.MAX_SAFE_INTEGER;
-      // Waehrend des Roundtrips kann der leise Nachzug (tree/catchup.js) den
-      // Baum ersetzt haben — Parent im LEBENDEN Baum aufloesen; bringt der
-      // neue Baum das Kapitel schon mit, nicht doppelt einfuegen.
+      // Parent im LEBENDEN Baum aufloesen: waehrend des Roundtrips kann der leise
+      // Nachzug (tree/catchup.js) ihn ersetzt haben.
       const liveParent = parentItem ? (findCh(parentItem.id) || parentItem) : null;
-      let chapterItem = findCh(created.id);
-      if (!chapterItem) {
-        chapterItem = {
-          type: 'chapter',
-          id: created.id,
-          name: created.name,
-          priority: localPriority,
-          depth: parentItem ? (parentItem.depth || 1) + 1 : (afterItem?.depth || 1),
-          parent_id: parentId,
-          hasChildren: false,
-          open: true,
-          solo: false,
-          pages: [],
-        };
+      const chapterItem = addChapter(this.$store.nav, created, {
+        depth: parentItem ? (parentItem.depth || 1) + 1 : (afterItem?.depth || 1),
+        parentId,
         // Unterkapitel: hinter den ganzen Unterbaum des Parents = letztes Kind.
-        this.$store.nav.tree = insertChapterItem(this.$store.nav.tree, chapterItem, {
-          afterChapterId: parentItem?.id ?? afterItem?.id ?? null,
-        });
-      }
+        afterChapterId: parentItem?.id ?? afterItem?.id ?? null,
+      });
       // Parent-Kette aufklappen, sonst laege das neue Kapitel unsichtbar darunter.
       for (let cur = liveParent; cur; cur = cur.parent_id != null ? findCh(cur.parent_id) : null) {
         cur.open = true;
         if (cur === liveParent) cur.hasChildren = true;
       }
-      this._rebuildTreeOrderMaps();
+      finishTreeChange(this);
       this._persistTreeOpenState();
       window.dispatchEvent(new CustomEvent(EVT.CHAPTER_ADDED, { detail: { chapterId: created.id } }));
       if (withFirstPage) await this._createFirstSection(created, { open: openFirstSection }); // tree/structure.js

@@ -1,7 +1,7 @@
 ---
 description: Neues Feature nach dem CLAUDE.md-Rezept anlegen (Job/Karte/Registry/i18n/Migration/Tests)
 argument-hint: "[Feature-Beschreibung]"
-allowed-tools: Read, Edit, Write, Grep, Glob, Bash(npm run test:affected:*), Bash(npm run test:smoke), Bash(npm run test:imports), Bash(npm run squash:regen), Bash(git status:*)
+allowed-tools: Read, Edit, Write, Grep, Glob, Bash(npm run test:affected:*), Bash(npm run test:spec:*), Bash(npm run test:imports), Bash(npm run squash:regen), Bash(git status:*)
 ---
 
 Du legst ein neues Feature an: **$ARGUMENTS**
@@ -31,10 +31,10 @@ Immer: „Immer gültig" in [CLAUDE.md](../../CLAUDE.md) (i18n in beiden Locales
 
 ## 3. Prüfen
 
-- Tests zum Feature schreiben (Unit für Logik, Integration für API/Job mit Mock-AI, E2E/Smoke für UI): [docs/testing.md](../../docs/testing.md).
-- `npm run test:affected -- <geänderte Dateien>`; neue Karte zusätzlich `npm run test:smoke`. Die volle Unit-Suite fährt der Stop-Hook.
-- Doku des Bereichs nachführen, neues Doc in den Doku-Index.
+- Wenige Tests, jedes Verhalten auf **einer** Schicht, bestehende Testdatei zuerst ([CLAUDE.md](../../CLAUDE.md) „Tests"): Logik als Unit, API/Job als Integration mit Mock-AI, Browser nur, wo beides den Fehler nicht zeigen kann.
+- `npm run test:affected -- <geänderte Dateien>`; neue Karte zusätzlich `npm run test:spec -- smoke`. Die volle Unit-Suite fährt der Stop-Hook.
+- Doku: korrigieren, was im Doc des Bereichs falsch geworden ist. Ergänzen nur, was der Code nicht zeigt; kein neues Doc ohne Wunsch des Users.
 
 ## 4. Abschluss
 
-Knapp melden: umgesetzte Teile, Dateien, Testergebnis, offene Punkte (z.B. fehlende E2E). **Nicht** committen.
+Knapp melden: umgesetzte Teile, Dateien, Testergebnis, neue Test-/Doku-Dateien mit Grund, offene Punkte. **Nicht** committen.

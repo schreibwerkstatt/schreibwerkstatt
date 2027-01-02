@@ -4,15 +4,12 @@
      Teilt die Leiste mit Abschnitts-Chat, Ideen, Referenz, Ablage und Kontinuität
      (layout/aside-split.css). Nie schreibend. -->
 <div class="card card--section-peek aside-split-aside" id="section-peek-card" :class="{ 'aside-split-aside--top': $app.asideTop === 'peek' }"
-     x-data="sectionPeekCard" x-show="$app.peekCardVisible" x-cloak @keydown="onPeekKeydown($event)">
+     x-data="sectionPeekCard" x-show="$app.asideShown('peek')" x-cloak @keydown="onPeekKeydown($event)">
   <div class="card-header">
     <!-- Oben das Buch: Kapitel und Abschnitt stehen darunter im Auswahlfeld. -->
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="$app.selectedBookName || '–'"></span>
-      <div class="aside-title-row" x-data="{ asideHere: 'peek' }">
-        <span class="card-title" x-text="$app.t('sectionPeek.title')"></span>
-        <!-- @include aside-picker -->
-      </div>
+      <span class="card-title" x-text="$app.t('sectionPeek.title')"></span>
     </div>
     <div class="card-actions">
       <button type="button" class="icon-btn icon-btn--ghost" data-hotkey="peekPrev" @click="peekStep(-1)" :disabled="!peekNeighbor(-1)"
@@ -28,6 +25,7 @@
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-left"/></svg>
       </button>
     </div>
+    <div class="display-contents" x-data="{ asideHere: 'peek' }"><!-- @include aside-picker --></div>
     <button type="button" class="btn-card-close" data-hotkey="pagePeek" @click="$app.closeAside('peek')" :data-tip="$app.withHotkey($app.t('common.close'), 'pagePeek')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 

@@ -55,3 +55,22 @@ test('Edit-Leiste des Notebook-Editors zeigt Icons nach Netzverlust (Tab ohne SW
 
   await page.evaluate(() => window.__app.cancelEdit());
 });
+
+// Chromium gibt die Cache-Kopie nach der ersten gescheiterten Rückfrage nur noch
+// 60 s heraus; danach scheitert jede Sprite-Anfrage. `page.route` umgeht den
+// HTTP-Cache und stellt genau das ohne Wartezeit her.
+test('Einklapp-Icon des Seitenbaums bleibt, wenn der Sprite nicht mehr ladbar ist (Tab ohne SW)', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  expect(await page.evaluate(() => !!navigator.serviceWorker.controller), 'Test braucht einen ungesteuerten Tab').toBe(false);
+
+  let blocked = 0;
+  await page.route('**/icons.svg', (route) => { blocked += 1; return route.abort(); });
+  const width = () => page.evaluate(() => document.querySelector('.sidebar-hide-btn use').getBBox().width);
+  for (let i = 1; i <= 3; i += 1) {
+    const before = blocked;
+    await page.evaluate(() => window.__app.toggleSidebar());
+    await expect.poll(() => blocked, 'Wechsel fragt den Sprite neu an').toBeGreaterThan(before);
+    await expect.poll(width, { message: `Icon nach Wechsel ${i}`, timeout: 5000 }).toBeGreaterThan(0);
+  }
+});

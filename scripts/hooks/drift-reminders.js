@@ -9,18 +9,27 @@
 //   • db/migrations.js          → squash:regen + docs/erd.md
 //   • db/squashed-schema.js     → docs/erd.md
 //   • lib/metrics/defs.js       → docs/homeassistant/* + metrics.name.* (i18n)
-//   • public/css/**.css (neu)   → DESIGN.md „CSS-File-Inventar" + index.html
-//                                 (gegated durch design-css-inventory-drift.test)
+//   • public/css/**.css (neu)   → <link> in index.html
 //   • public/partials/*.html (neu, unverdrahtet) → Wiring + ggf. DESIGN.md-Pattern
 //   • Datei des OTA-Editor-Bundles     → npm run check:clients (macOS + Android)
+//   • neue Testdatei / neues Doc       → braucht es sie? (CLAUDE.md „Tests", „Doku-Stil")
 //   • Route/Schicht der Client-Fläche  → client-contract-Test, ggf. contract:fixtures
 // Die CSS-/Partial-Zweige sind selbst-loeschend: sie feuern nur, solange das
 // Artefakt fehlt — nicht bei Edits an bereits dokumentierten/verdrahteten Dateien.
 
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
+
+// Neu = nicht in HEAD und eben erst entstanden; sonst meldete jede Bearbeitung
+// einer noch nicht committeten Datei sich erneut.
+const FRESH_MS = 2 * 60 * 1000;
+const isNew = (rel, root) => {
+  try { if (Date.now() - fs.statSync(path.join(root, rel)).birthtimeMs > FRESH_MS) return false; } catch { return false; }
+  return spawnSync('git', ['cat-file', '-e', `HEAD:${rel}`], { cwd: root }).status !== 0;
+};
 
 /** Erinnerung als Text oder null. `rel` ist repo-relativ. */
 function checkFile(rel, ROOT = REPO_ROOT) {
@@ -31,28 +40,21 @@ function checkFile(rel, ROOT = REPO_ROOT) {
     reminders.push(
       'db/migrations.js bearbeitet → vor dem Commit:',
       '  • npm run squash:regen  (Recreate-Migration? dann FORCE_LEGACY_MIGRATIONS=1 npm run squash:regen) — sonst squash-drift.test rot',
-      '  • docs/erd.md aktualisieren (Stand-Zeile: Schema-Version + Tabellen-Anzahl, betroffene Bloecke/FK-Kanten) — sonst erd-drift.test rot',
+      '  • docs/erd.md aktualisieren (neue Tabelle nennen, FK-Kanten in die Uebersicht) — sonst erd-drift.test rot',
     );
   } else if (/\/db\/squashed-schema\.js$/.test(p)) {
     reminders.push(
-      'db/squashed-schema.js bearbeitet → docs/erd.md im selben Commit aktualisieren (sonst erd-drift.test rot).',
+      'db/squashed-schema.js bearbeitet → neue Tabelle/FK-Kante in docs/erd.md nachfuehren (sonst erd-drift.test rot).',
     );
   }
 
-  // Neue projekteigene CSS-Datei (nicht vendor) → muss ins „CSS-File-Inventar"
-  // von DESIGN.md. Selbst-loeschend: feuert nur, solange die (public/css/…)-
-  // Referenz im Inventar fehlt — bei Edits an bereits dokumentierten Files still.
-  const cssMatch = p.match(/\/public\/(css\/.+\.css)$/);
-  if (cssMatch) {
-    let design = '';
-    try { design = fs.readFileSync(path.join(ROOT, 'DESIGN.md'), 'utf8'); } catch { /* ignore */ }
-    if (design && !design.includes(`(public/${cssMatch[1]})`)) {
-      reminders.push(
-        `Neue CSS-Datei public/${cssMatch[1]} ist noch nicht im „CSS-File-Inventar" von DESIGN.md →`,
-        '  • eine Inventar-Zeile im passenden Abschnitt ergaenzen (Datei-Link + Inhalt)',
-        '  • Datei als <link> in public/index.html einhaengen (Cascade-Order = Lade-Order)',
-        '  • sonst wird design-css-inventory-drift.test rot',
-      );
+  // Neue projekteigene CSS-Datei, die noch nirgends eingehaengt ist.
+  const cssMatch = p.match(/\/public\/(css\/(?!share\/|tokens\/).+\.css)$/);
+  if (cssMatch && isNew(rel, ROOT)) {
+    let shell = '';
+    try { shell = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'); } catch { /* ignore */ }
+    if (shell && !shell.includes(cssMatch[1])) {
+      reminders.push(`Neue CSS-Datei public/${cssMatch[1]} → als <link> in public/index.html einhaengen (Cascade-Order = Lade-Order).`);
     }
   }
 
@@ -85,7 +87,7 @@ function checkFile(rel, ROOT = REPO_ROOT) {
       reminders.push(
         `Neues Partial public/partials/${name}.html (noch nirgends als partial-${name}/@include ${name} verdrahtet) →`,
         '  • via <div id="partial-' + name + '"> in index.html/ein Eltern-Partial einbinden (oder <!-- @include ' + name + ' --> im Template)',
-        '  • bringt es ein neues UI-Pattern? → erst in DESIGN.md dokumentieren (Markup + CSS-Datei + Use-Case), dann verwenden (Regel „UI-Patterns nur aus DESIGN.md")',
+        '  • bringt es ein neues UI-Pattern? → erst in docs/design/ dokumentieren und in DESIGN.md verlinken (Markup + CSS-Datei + Use-Case), dann verwenden (Regel „UI-Patterns nur aus DESIGN.md")',
       );
     }
   }
@@ -108,6 +110,16 @@ function checkFile(rel, ROOT = REPO_ROOT) {
       || /\/contract\/(spec\/|version\.json)/.test(p)) {
     reminders.push(
       'Client-Fläche (macOS/Android) berührt → node --test tests/integration/client-contract.test.js. Gewollte Vertragsänderung: npm run contract:build + contract:fixtures, contract/version.json api +1, contract/CHANGELOG.md (Ablauf: contract/README.md).',
+    );
+  }
+
+  if (/^tests\/.+\.(test|spec)\.m?js$/.test(rel) && isNew(rel, ROOT)) {
+    reminders.push(
+      `Neue Testdatei ${rel} → noetig? Prueft schon eine Datei dieses Verhalten, gehoert der Fall dorthin; prueft ihn schon eine andere Schicht, faellt er weg. Sonst Grund im Abschluss nennen (CLAUDE.md „Tests").`,
+    );
+  } else if (/^docs\/.+\.md$/.test(rel) && isNew(rel, ROOT)) {
+    reminders.push(
+      `Neues Doc ${rel} → nur auf Wunsch des Users oder beim Aufteilen eines bestehenden. Was der Code zeigt, gehoert nicht hinein (CLAUDE.md „Der Code ist die Doku").`,
     );
   }
 

@@ -12,6 +12,7 @@ const categories = require('../db/book-categories');
 const { requireAdmin } = require('../lib/admin-mw');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
+const { toIntId } = require('../lib/validate');
 
 const router = express.Router();
 const jsonBody = express.json();
@@ -45,8 +46,8 @@ router.post('/', requireAdmin, jsonBody, (req, res) => {
 });
 
 router.put('/:id', requireAdmin, jsonBody, (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error_code: 'INVALID_ID' });
+  const id = toIntId(req.params.id);
+  if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
   try {
     const updated = categories.update(id, {
       name: req.body?.name,
@@ -65,8 +66,8 @@ router.put('/:id', requireAdmin, jsonBody, (req, res) => {
 });
 
 router.delete('/:id', requireAdmin, (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error_code: 'INVALID_ID' });
+  const id = toIntId(req.params.id);
+  if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
   const ok = categories.remove(id);
   if (!ok) return res.status(404).json({ error_code: 'CATEGORY_NOT_FOUND' });
   logger.info(`Kategorie geloescht id=${id} by=${sessionEmail(req)}`);

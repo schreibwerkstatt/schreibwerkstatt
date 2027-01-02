@@ -44,6 +44,8 @@ test('findTermDays: ganzes Wort, Genitiv, Grossschreibung, Mindestlänge', async
   assert.deepEqual([...await findTermDays(['Anna'], entries)], ['d1']);
   assert.deepEqual([...await findTermDays(['Jo'], entries)], [], 'unter der Mindestlänge wird nicht gesucht');
   assert.deepEqual([...await findTermDays(['Hannah', 'Anna'], entries)].sort(), ['d1', 'd2']);
+  const sharp = [{ datum: 'd5', text: 'Strauss kam.' }, { datum: 'd6', text: 'Bei Strauß.' }, { datum: 'd7', text: 'Die Strassen.' }];
+  for (const name of ['Strauß', 'Strauss']) assert.deepEqual([...await findTermDays([name], sharp)], ['d5', 'd6'], name);
 });
 
 test('mergeRueckblickFacets: Belege-Union, Aliase verbinden Teile, haeufigkeit = eindeutige Tage', () => {

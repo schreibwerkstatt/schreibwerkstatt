@@ -138,7 +138,7 @@
   padding-right: var(--space-sm);
 }
 .combobox-wrap--disabled .combobox-trigger {
-  opacity: var(--opacity-hint);
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
   pointer-events: none;
 }

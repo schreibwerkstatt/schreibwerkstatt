@@ -7,11 +7,12 @@
 // nur die Bucheditor-Eigenheit: N Block-Roots statt einem, Replace über
 // Range-Mutation (statt execCommand) und die Anbindung an die Save-Queue.
 
-import { collectMatches, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, revealRange, handleFindBarKeydown, handleReplaceKeydown } from '../../editor/shared/text-find.js';
+import { collectMatches, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, handleFindBarKeydown, handleReplaceKeydown } from '../../editor/shared/text-find.js';
 import { filterArtefactMatch } from '../../editor/shared/find-artefacts.js';
 import { clearRenderedDiagrams } from '../../diagram/mermaid-view.js';
 import { clearCaptionNumbers } from '../../xrefs/caption-preview.js';
 import { focusPanelInput } from '../../utils/focus-when-visible.js';
+import { glideToMatch } from './jump.js';
 import { trackUsageEvent } from '../../usage-event.js';
 
 const highlights = createHighlightPair('book-editor-find-match', 'book-editor-find-current');
@@ -301,7 +302,7 @@ export const bookEditorFindMethods = {
       if (!m?.startNode) return;
       const show = () => {
         try {
-          revealRange(rangeOf(m), { marginRatio: 0 });
+          glideToMatch(rangeOf(m));
         } catch { /* noop */ }
       };
       // Nach einem Wechsel hat die Stelle erst im nächsten Durchlauf eine Lage.

@@ -137,7 +137,7 @@
     --board-dnd-clone-accent: var(--card-accent-plot);
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    border-left: 3px solid var(--stage-accent, var(--color-muted));
+    border-left: var(--border-accent) solid var(--stage-accent, var(--color-muted));
     border-radius: var(--radius-none);
     padding: var(--space-sm);
   }
@@ -157,7 +157,7 @@
   .plot-beat--im_buch   { opacity: var(--opacity-strong); }
   .plot-beat--im_buch:hover,
   .plot-beat--im_buch.plot-beat--editing { opacity: 1; }
-  .plot-beat--verworfen { opacity: var(--opacity-disabled); }
+  .plot-beat--verworfen { opacity: var(--opacity-dimmed); }
   /* Karte im Edit-Modus nicht ziehen (Textauswahl/Inputs) — SortableJS filtert
      .plot-beat--editing; Cursor zurück auf default als Signal. */
   .plot-beat--editing { cursor: default; }
@@ -382,11 +382,7 @@
   }
 
   /* Kurzes Hervorheben beim Springen aus einem Befund zum Beat. */
-  @keyframes plotBeatFlash {
-    0%, 100% { box-shadow: none; }
-    20%, 65% { box-shadow: 0 0 0 2px var(--card-accent); }
-  }
-  .plot-beat--flash { animation: plotBeatFlash var(--duration-flash) ease; }
+  .plot-beat--flash { animation: targetFlash var(--duration-flash) ease; }
   /* Ansichtsmodus: Beschreibung auf drei Zeilen gekappt (volle Länge im Edit). */
   .plot-beat-desc {
     margin: var(--space-xs) 0 0;

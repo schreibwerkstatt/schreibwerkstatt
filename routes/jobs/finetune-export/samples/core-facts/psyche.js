@@ -1,6 +1,6 @@
 'use strict';
 
-// Innenleben der Hauptfiguren als Facetten (docs/finetuning.md#innenleben-der-hauptfiguren):
+// Innenleben der Hauptfiguren als Facetten (docs/finetuning/kernwissen.md#innenleben-der-hauptfiguren):
 // Ziel, Sehnsucht, äusserer Konflikt, innerer Widerspruch, Angst, Prägung,
 // Eltern, Wandel — jede Frage mit der Antwort aus IHREM Feld, nicht dem ganzen
 // Profil. Quelle sind die Tiefe-Felder der Komplettanalyse (`motivation`,
@@ -26,6 +26,7 @@ const { nameRegex, escapeRe } = require('../../lib/names');
 const { declineName } = require('./naming');
 const { genitive, genderOf, roleNoun, inverseTyp } = require('./words');
 const { arcProse } = require('../author-chat/depth');
+const { parseJsonArray } = require('../../../../../lib/json-col');
 
 const LABEL_LEAD = /^(Want|Need|Wound|Lie|Ghost|Ziel|Bedürfnis|Wunde|Lüge)\s*:\s*/i;
 const OUTER = /^(Äusserlich|Äußerlich|Nach aussen|Outwardly|Externally)\b,?\s*/i;
@@ -193,7 +194,7 @@ function buildPsycheFacets(ctx, emitCard) {
     facetsByFig.set(f.fig_id, { X, fc });
     ctx.psycheFigIds.add(f.fig_id);
     const chName = (ctx.appearancesByFigPk?.get(f.pk) || [])[0];
-    const quotes = (() => { try { return JSON.parse(f.schluesselzitate || '[]'); } catch { return []; } })()
+    const quotes = parseJsonArray(f.schluesselzitate)
       .map(z => String(z || '').trim()).filter(z => z.startsWith('«') && z.length <= 180);
     // Ein Zitat nur, wenn es ein Stichwort mit der Facette teilt — sonst
     // stünde ein beliebiger Satz der Figur neben ihrer Sehnsucht.

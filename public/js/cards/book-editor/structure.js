@@ -34,6 +34,7 @@
 import { clearDraftIfWriter } from '../../editor/draft-storage.js';
 import { sectionTitleRedundant } from '../../structure-title.js';
 import { EVT } from '../../events.js';
+import { isChapterItem } from '../../book/tree/chapter-items.js';
 
 // Gliederung als vergleichbarer Schlüssel: Abschnitte (Reihenfolge, Name,
 // Kapitel) und Kapitel (Reihenfolge, Name, Eltern). Pure.
@@ -58,7 +59,7 @@ function isDupTitle(blocks, block) {
 export function navStructure(nav) {
   const pages = (nav?.pages || []).map((p) => ({ id: p.id, name: p.name, chapterId: p.chapter_id ?? null }));
   const chapters = (nav?.tree || [])
-    .filter((i) => i?.type === 'chapter' && !i.solo)
+    .filter((i) => isChapterItem(i))
     .map((c) => ({ id: c.id, name: c.name, parentId: c.parent_id ?? null }));
   return { pages, chapters };
 }

@@ -8,35 +8,30 @@
 // Der Server validiert Selbst-Kante + Fremd-Verweise; UNIQUE macht Doppel-Kanten
 // idempotent. Sofort persistiert (eigene Achse neben dem Beat-Draft-Save).
 
-import { fetchJson } from '../../utils.js';
+import { sendJson } from '../../utils.js';
 
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const relFields = (r) => ({ from_beat_id: r.from_beat_id, to_beat_id: r.to_beat_id, typ: r.typ });
 
 export const relationMethods = {
   // Legt an und liefert die Kante, oder null (gesperrt, Fehler, Buch gewechselt).
   async createRelation(fromId, toId, typ) {
-    const m = this._beginMutation();
-    if (!m) return null;
-    try {
-      const rel = await fetchJson('/plot/beat-relations', {
-        method: 'POST', headers: JSON_HEADERS,
-        body: JSON.stringify({ book_id: m.bookId, from_beat_id: fromId, to_beat_id: toId, typ }),
-      });
-      if (!m.ok()) return null;
-      // Idempotent: eine bestehende Kante kommt unverändert zurück — nur
-      // einreihen und aufzeichnen, wenn sie noch nicht in der Liste ist.
-      if (rel && !this.relations.some(r => r.id === rel.id)) {
-        this.relations = [...this.relations, rel];
-        this._recordCreate('relation', rel.id);
-      }
-      this._memos = {};
-      this.errorMessage = '';
-      return rel || null;
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
-      return null;
-    } finally { m.end(); }
+    let created = null;
+    await this._runMutation({
+      errorKey: 'plot.relation.error',
+      request: (bookId) => sendJson('/plot/beat-relations', 'POST',
+        { book_id: bookId, from_beat_id: fromId, to_beat_id: toId, typ }),
+      apply: (rel) => {
+        // Idempotent: eine bestehende Kante kommt unverändert zurück — nur
+        // einreihen und aufzeichnen, wenn sie noch nicht in der Liste ist.
+        if (rel && !this.relations.some(r => r.id === rel.id)) {
+          this.relations = [...this.relations, rel];
+          this._recordCreate('relation', rel.id);
+        }
+        this._memos = {};
+        created = rel || null;
+      },
+    });
+    return created;
   },
 
   // Aus dem Beat-Edit: Typ + Ziel stehen in den Pickern der Karte.
@@ -56,39 +51,29 @@ export const relationMethods = {
     const before = relFields(rel);
     const after = { ...before, ...patch };
     if (Object.keys(after).every(k => after[k] === before[k])) return true;
-    const m = this._beginMutation();
-    if (!m) return false;
-    try {
-      const updated = await fetchJson(`/plot/beat-relations/${rel.id}`, {
-        method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(after),
-      });
-      if (!m.ok()) return false;
-      this._mirrorRelation(updated);
-      this._recordRelationFields(rel.id, before, after);
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
-      return false;
-    } finally { m.end(); }
+    return this._runMutation({
+      errorKey: 'plot.relation.error',
+      request: () => sendJson(`/plot/beat-relations/${rel.id}`, 'PATCH', after),
+      apply: (row) => {
+        this._mirrorRelation(row);
+        this._recordRelationFields(rel.id, before, after);
+      },
+    });
   },
 
   async deleteBeatRelationById(relId) {
     const rel = (this.relations || []).find(r => r.id === relId);
     if (!rel) return;
     const snapshot = relFields(rel);
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      await fetchJson(`/plot/beat-relations/${relId}`, { method: 'DELETE' });
-      if (!m.ok()) return;
-      this.relations = this.relations.filter(r => r.id !== relId);
-      this._memos = {};
-      this._recordDeleteRelation(relId, snapshot);
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
-    } finally { m.end(); }
+    return this._runMutation({
+      errorKey: 'plot.relation.error',
+      request: () => sendJson(`/plot/beat-relations/${relId}`, 'DELETE'),
+      apply: () => {
+        this.relations = this.relations.filter(r => r.id !== relId);
+        this._memos = {};
+        this._recordDeleteRelation(relId, snapshot);
+      },
+    });
   },
 
   _mirrorRelation(row) {
@@ -104,56 +89,36 @@ export const relationMethods = {
     this._pushUndo({ kind: 'delete-relation', id, snapshot });
   },
 
-  async _hPatchRelation(id, fields) {
-    const g = this._mutationScope();
-    try {
-      const updated = await fetchJson(`/plot/beat-relations/${id}`, {
-        method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(fields),
-      });
-      if (!g.ok()) return false;
-      this._mirrorRelation(updated);
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (g.ok()) this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
-      return false;
-    }
+  _hPatchRelation(id, fields) {
+    return this._runApplier({
+      errorKey: 'plot.relation.error',
+      request: () => sendJson(`/plot/beat-relations/${id}`, 'PATCH', fields),
+      apply: (row) => this._mirrorRelation(row),
+    });
   },
 
   // Undo des Löschens: neu anlegen, neue ID in alle Records schreiben (auch in
   // den gerade fliegenden).
-  async _hRestoreRelation(rec) {
-    const g = this._mutationScope();
-    try {
-      const rel = await fetchJson('/plot/beat-relations', {
-        method: 'POST', headers: JSON_HEADERS,
-        body: JSON.stringify({ book_id: g.bookId, ...rec.snapshot }),
-      });
-      if (!g.ok()) return false;
-      if (!this.relations.some(r => r.id === rel.id)) this.relations = [...this.relations, rel];
-      this._remapBeatIds(null, null, new Map([[rec.id, rel.id]]), rec);
-      this._memos = {};
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (g.ok()) this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
-      return false;
-    }
+  _hRestoreRelation(rec) {
+    return this._runApplier({
+      errorKey: 'plot.relation.error',
+      request: (bookId) => sendJson('/plot/beat-relations', 'POST', { book_id: bookId, ...rec.snapshot }),
+      apply: (rel) => {
+        if (!this.relations.some(r => r.id === rel.id)) this.relations = [...this.relations, rel];
+        this._remapBeatIds(null, null, new Map([[rec.id, rel.id]]), rec);
+        this._memos = {};
+      },
+    });
   },
 
-  async _hDeleteRelation(id) {
-    const g = this._mutationScope();
-    try {
-      await fetchJson(`/plot/beat-relations/${id}`, { method: 'DELETE' });
-      if (!g.ok()) return false;
-      this.relations = (this.relations || []).filter(r => r.id !== id);
-      this._memos = {};
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (!g.ok()) return false;
-      this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
-      return false;
-    }
+  _hDeleteRelation(id) {
+    return this._runApplier({
+      errorKey: 'plot.relation.error',
+      request: () => sendJson(`/plot/beat-relations/${id}`, 'DELETE'),
+      apply: () => {
+        this.relations = (this.relations || []).filter(r => r.id !== id);
+        this._memos = {};
+      },
+    });
   },
 };

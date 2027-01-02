@@ -37,7 +37,7 @@
         </template>
       </button>
     </template>
-    <template x-if="prov.card.hasConflict && prov.card.statusFor(page) === 'conflict'">
+    <template x-if="prov.card.canResolve(page)">
       <button type="button" class="btn-compact organizer-sync-conflict"
               @click="prov.card.openConflict(page.id)"
               :data-tip="$app.t(prov.key + '.action.resolveConflict')"

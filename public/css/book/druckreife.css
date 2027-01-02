@@ -12,7 +12,7 @@
 }
 
 /* Akzentkante je Kennzahl: blockierend rot, Hinweise im Kartenton. */
-.druckreife-kpi { border-top: 3px solid var(--kpi-accent, var(--color-border)); }
+.druckreife-kpi { border-top: var(--border-accent) solid var(--kpi-accent, var(--color-border)); }
 .druckreife-kpi--block { --kpi-accent: var(--color-err-text); }
 .druckreife-kpi--hint  { --kpi-accent: var(--card-accent); }
 

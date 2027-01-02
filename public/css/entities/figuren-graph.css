@@ -164,12 +164,12 @@
   height: 2px;
 }
 .figur-edge-line--eltern          { --edge-hue: var(--palette-gray);   background: var(--edge-hue); }
-.figur-edge-line--geschwister     { --edge-hue: var(--palette-blue);   background: var(--edge-hue); border-top: 2px dashed var(--edge-hue); }
-.figur-edge-line--freund          { --edge-hue: var(--palette-green);  background: var(--edge-hue); border-top: 2px dashed var(--edge-hue); }
-.figur-edge-line--feind           { --edge-hue: var(--palette-red);    background: var(--edge-hue); border-top: 2px dashed var(--edge-hue); }
-.figur-edge-line--liebesbeziehung { --edge-hue: var(--palette-pink);   background: var(--edge-hue); border-top: 2px dashed var(--edge-hue); }
+.figur-edge-line--geschwister     { --edge-hue: var(--palette-blue);   background: var(--edge-hue); border-top: var(--border-thick) dashed var(--edge-hue); }
+.figur-edge-line--freund          { --edge-hue: var(--palette-green);  background: var(--edge-hue); border-top: var(--border-thick) dashed var(--edge-hue); }
+.figur-edge-line--feind           { --edge-hue: var(--palette-red);    background: var(--edge-hue); border-top: var(--border-thick) dashed var(--edge-hue); }
+.figur-edge-line--liebesbeziehung { --edge-hue: var(--palette-pink);   background: var(--edge-hue); border-top: var(--border-thick) dashed var(--edge-hue); }
 .figur-edge-line--patronage       { --edge-hue: var(--palette-purple); background: var(--edge-hue); height: 3px; }
-.figur-edge-line--geschaeft       { --edge-hue: var(--palette-amber);  background: var(--edge-hue); border-top: 2px dashed var(--edge-hue); }
+.figur-edge-line--geschaeft       { --edge-hue: var(--palette-amber);  background: var(--edge-hue); border-top: var(--border-thick) dashed var(--edge-hue); }
 
 /* === Figuren: Soziogramm-Hint + Actions === */
 .soziogramm-placeholder {

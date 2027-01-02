@@ -20,10 +20,10 @@ import { errorText, sendJson } from './api.js';
 import {
   readerToken, rememberName, markNameDismissed, closeNameModal,
   setNameModalOpener, registerNameModal, refreshIdentityChip, forgetName,
-  savedEmail, rememberEmail, forgetEmail, isValidEmail, EMAIL_MAX, setIdentitySyncFailed,
+  savedEmail, rememberEmail, forgetEmail, emailField, setIdentitySyncFailed,
 } from './identity.js';
 import { createDraftStore } from './drafts.js';
-import { setReviewer } from './review-progress.js';
+import { setReviewer, setClaimLostHandler } from './review-progress.js';
 
 (function () {
   const cfgEl = document.getElementById('share-config');
@@ -143,27 +143,12 @@ import { setReviewer } from './review-progress.js';
     const status = el('span', 'share-comments__status');
     status.setAttribute('role', 'status');
     if (notice) status.textContent = notice;
-    const emailInput = el('input', 'share-composer__name share-review__email');
-    emailInput.type = 'email';
-    emailInput.maxLength = EMAIL_MAX;
-    emailInput.autocomplete = 'email';
-    emailInput.placeholder = t('name_modal_email');
-    emailInput.setAttribute('aria-label', t('name_modal_email'));
-    emailInput.value = savedEmail();
-    const emailError = el('p', 'share-name-modal__error');
-    emailError.setAttribute('role', 'alert');
-    emailError.hidden = true;
-    emailInput.addEventListener('input', () => { emailError.hidden = true; emailInput.removeAttribute('aria-invalid'); });
+    const mail = emailField(t);
+    mail.input.classList.add('share-review__email');
     const setBusy = (on) => wrap.querySelectorAll('button, input').forEach(x => { x.disabled = on; });
     const pick = async (r) => {
-      const email = (emailInput.value || '').trim();
-      if (!isValidEmail(email)) {
-        emailError.textContent = t('email_invalid');
-        emailError.hidden = false;
-        emailInput.setAttribute('aria-invalid', 'true');
-        emailInput.focus();
-        return false;
-      }
+      const email = mail.read();
+      if (email == null) return false;
       if (r.taken && !window.confirm(t('review_take_over_confirm', { name: r.taken }))) return false;
       setBusy(true);
       keepMailLocal(email);
@@ -206,26 +191,27 @@ import { setReviewer } from './review-progress.js';
       if (await pick({ name, taken: same ? takenName(same) : null })) input.value = '';
     });
     wrap.appendChild(row);
-    wrap.appendChild(emailInput);
-    wrap.appendChild(emailError);
-    wrap.appendChild(el('p', 'share-name-modal__hint', t('email_optional_hint')));
+    wrap.append(...mail.nodes);
     wrap.appendChild(status);
     return wrap;
   }
 
   // Streifen über dem Text, bis ein Name gewählt oder er weggeklickt ist
-  // (gemerkt je Link in diesem Tab).
+  // (gemerkt je Link in diesem Tab). `notice` (Anspruch verloren) steht statt des
+  // Einstiegstexts und kommt auch nach dem Wegklicken.
   const BAR_KEY = 'sw_share_review_bar_' + CFG.token;
-  function renderBar() {
+  function renderBar(notice) {
     document.getElementById('share-review-bar')?.remove();
     let closed = false;
     try { closed = sessionStorage.getItem(BAR_KEY) === '1'; } catch { /* gesperrt: zeigen */ }
     const article = document.getElementById('share-article');
-    if (me || closed || !article) return;
+    if (me || (closed && !notice) || !article) return;
     const bar = el('section', 'share-review-bar');
     bar.id = 'share-review-bar';
     bar.setAttribute('aria-label', t('review_heading'));
-    bar.appendChild(el('p', 'share-review-bar__text', t('review_bar_text')));
+    const text = el('p', 'share-review-bar__text', notice || t('review_bar_text'));
+    if (notice) text.setAttribute('role', 'alert');
+    bar.appendChild(text);
     const pickBtn = el('button', 'share-composer__submit', t('review_bar_pick'));
     pickBtn.type = 'button';
     pickBtn.addEventListener('click', openPicker);
@@ -247,11 +233,14 @@ import { setReviewer } from './review-progress.js';
   // Stand neu laden und den Wähler mit Erklärung zeigen.
   async function lostClaim(e) {
     me = null;
+    setReviewer(null);
     forgetName();
     refreshIdentityChip();
     await loadState();
-    render(errorText(e, t));
+    const text = errorText(e, t);
+    render(text, { lost: !me });
   }
+  setClaimLostHandler(lostClaim);
 
   // Eigene gespeicherte Schlussnotiz (`done_note` am eigenen Eintrag); null, wenn
   // keine da ist oder der Server das Feld nicht liefert.
@@ -275,8 +264,8 @@ import { setReviewer } from './review-progress.js';
     }
   }
 
-  function render(notice = '') {
-    renderBar();
+  function render(notice = '', { lost = false } = {}) {
+    renderBar(lost ? notice : '');
     if (!host) return;
     host.hidden = false;
     host.classList.add('share-review');

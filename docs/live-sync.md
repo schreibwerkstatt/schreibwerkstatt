@@ -24,7 +24,7 @@ Der Buch-Kanal ist der SSE-Stream `GET /events/stream?book_id=…&device_id=…&
 | `plot` | `/plot` | `refreshPlotBeatCounts` | Plot |
 | `shareLinks` | `/share/api/links` (ohne Kommentare) | `refreshShareLinkCounts` | Geteilte Links |
 | `comments` | explizit, `routes/share/*` | `refreshShareCommentCounts` + `SHARE_COMMENTS_CHANGED` | Geteilte Links, beide Kommentar-Leisten |
-| `chat` | `/chat`, Senden über `/jobs/*chat` | Abschnittskopf | alle fünf Chats über `EVT.BOOK_META_CHANGED` ([chat-live.js](../public/js/chat/chat-live.js), siehe [chats.md](chats.md#geteiltes)) |
+| `chat` | `/chat`, Senden über `/jobs/*chat` | Abschnittskopf | alle fünf Chats über `EVT.BOOK_META_CHANGED` ([chat-live.js](../public/js/chat/chat-live.js), siehe [chats.md](chats/geteiltes.md#geteiltes)) |
 | `ablage` | `/stash` | — | Ablage-Leiste (Notebook) und Ablage-Panel (Bucheditor) über `EVT.BOOK_META_CHANGED` (keine Hauptkarte) |
 | `submissions` | `/submissions` | — | Einreichungen (neue Fassung beim Einfrieren meldet die Route zusätzlich als `fassungen`) |
 | `figuren`, `orte`, `motiv`, `songs`, `weltfakten`, `quellen`, `fassungen` | `/figures` + `/draft-figures`, `/locations`, `/motifs`, `/songs`, `/world-facts`, `/sources`, `/snapshots` | — | jeweilige Katalog-Karte; `quellen` verwirft zusätzlich den Quellen-Cache von Beleg-Picker und Quellen-Popover (`notifySourcesChanged`) |
@@ -54,8 +54,3 @@ Heute-Ring (samt Wochenbalken und Serie), Seitenbaum-Plaketten und Σ-Zeile rech
 - **Ohne Stream** (Proxy, alter Browser): Manuskript über die bestehenden Polls, Meta nur bei Tab-Rückkehr; die Karte «Geteilte Links» pollt dann alle 5 s ([share-link.md](share-link.md)).
 
 Native Clients halten keinen Stream; ihre Writes erreichen offene Browser trotzdem, weil sie durch dieselben Routen laufen ([clients.md](clients.md)).
-
-## Tests
-
-- Unit: [event-stream.test.js](../tests/unit/event-stream.test.js) (Meta-Echo je Tab, Bündelung, Buchgrenze), [live-writes.test.js](../tests/unit/live-writes.test.js) (Bereich aus Pfad, nur Erfolg mit Buch, Tab-Herkunft), [chat-live.test.mjs](../tests/unit/chat-live.test.mjs) (offenes Gespräch zieht nach), [collab-page-deleted.test.mjs](../tests/unit/collab-page-deleted.test.mjs) (Tab-Event beim Löschen, Abbau des offenen Edits, Entwurf → Sicherung), [tab-session.test.mjs](../tests/unit/tab-session.test.mjs) (dupliziertes Tab erbt keine Save-Vermerke).
-- App: [live-sync.spec.js](../tests/e2e-app/live-sync.spec.js) (Tab → Tab, Ideen + Bearbeitungsstand von anderswo, Buch-Chat-Folgefrage von anderswo, kein Echo, Bucheditor-Block), [share-review.spec.js](../tests/e2e-app/share-review.spec.js) (Kommentare live in beiden Leisten).

@@ -11,6 +11,7 @@ const {
   cancelJob, findOccupyingJobId, isJobActive, fmtTok, fmtDuration,
   JOB_TYPE_LABELS, STATS_EXCLUDED_TYPES, NO_AI_JOB_TYPES,
 } = require('./jobs');
+const { parseJsonCol } = require('../../../lib/json-col');
 
 // ── Shared-Router: Job-Status, Queue, Statistiken ─────────────────────────────
 // Diese Routen sind job-typ-übergreifend und müssen NACH allen Feature-Routen gemountet werden,
@@ -102,10 +103,7 @@ sharedRouter.get('/runs', (req, res) => {
     LIMIT ?
   `).all(...params);
   res.json(rows.map(r => {
-    let errorParams = null;
-    if (r.error_params) {
-      try { errorParams = JSON.parse(r.error_params); } catch { /* ignore corrupt JSON */ }
-    }
+    const errorParams = parseJsonCol(r.error_params);
     return {
       jobId:       r.job_id,
       bookId:      r.book_id,

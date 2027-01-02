@@ -54,6 +54,7 @@ const MAX_MINDMAP_NODES = 5000;
 const MAX_NODE_ID_LEN = 200;
 // Topic-Grenze teilt die Route mit den KI-Jobs (die kappen ihre Vorschläge darauf).
 const { MAX_TOPIC_LEN } = require('../lib/draft-mindmap-limits');
+const { nameKey } = require('../public/js/shared/fold-sharp-s.js');
 
 function _validateMindmap(obj) {
   if (!obj || typeof obj !== 'object') return false;
@@ -318,9 +319,8 @@ router.post('/:book_id/import', jsonBody, (req, res) => {
   // Gleichnamige Katalog-Zeile (Merge-Kollision `__2`) einer schon importierten
   // Figur: dieselbe Figur, kein zweiter Draft. Gleiche Regel wie der Picker
   // (db/draft-figures.js#listImportableFigures).
-  const norm = (s) => String(s || '').trim().toLowerCase();
-  if (importedSourceNames(bookId, userEmail).has(norm(fig.name))) {
-    const twin = listDraftFigures(bookId, userEmail).find(d => d.source_figure_id && norm(d.source_figure_name) === norm(fig.name));
+  if (importedSourceNames(bookId, userEmail).has(nameKey(fig.name))) {
+    const twin = listDraftFigures(bookId, userEmail).find(d => d.source_figure_id && nameKey(d.source_figure_name) === nameKey(fig.name));
     return res.status(409).json({ error_code: 'ALREADY_IMPORTED', existingDraftId: twin?.id ?? null });
   }
 
@@ -390,9 +390,8 @@ router.post('/by-id/:id/link-figure', jsonBody, (req, res) => {
   }
   // Gleichnamige Katalog-Zeile (Merge-Kollision `__2`) einer schon an einem
   // ANDEREN Draft haengenden Figur: dieselbe Figur — gleiche Regel wie der Import.
-  const norm = (s) => String(s || '').trim().toLowerCase();
   const twin = listDraftFigures(draft.book_id, draft.user_email)
-    .find(d => d.id !== draft.id && d.source_figure_id && norm(d.source_figure_name) === norm(fig.name));
+    .find(d => d.id !== draft.id && d.source_figure_id && nameKey(d.source_figure_name) === nameKey(fig.name));
   if (twin) {
     return res.status(409).json({ error_code: 'ALREADY_IMPORTED', existingDraftId: twin.id });
   }

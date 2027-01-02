@@ -94,7 +94,7 @@
            @click="_onChapterHeaderActivate(item)"
            @contextmenu="_openPagetreeContextMenu($event, _pagetreeChapterTarget(item))"
            x-long-press>
-        <span class="history-chevron" :class="{ open: item.open }" x-show="item.pages.length > 0 || item.hasChildren"
+        <span class="history-chevron" aria-hidden="true" :class="{ open: item.open }" x-show="item.pages.length > 0 || item.hasChildren"
               @click.stop="if (!_treeIsFiltered() && (item.pages.length > 0 || item.hasChildren)) toggleChapterOpen(item)"></span>
         <span class="tree-chapter-name"><span x-text="item.name"></span><span class="edit-status-meter"
               :class="editStatusClass(chapterEditStatus(item))"

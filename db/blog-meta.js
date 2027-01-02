@@ -1,7 +1,7 @@
 'use strict';
 // Blog-Daten je Abschnitt (`page_blog_meta`, Migration 401): was ein Blog-
 // Beitrag ausser Text und Titel-Werkstatt traegt. Anbieterneutral — WordPress
-// und HubSpot lesen dieselbe Zeile (docs/blog-sync.md#blog-daten).
+// und HubSpot lesen dieselbe Zeile (docs/blog-sync/inhalt.md#blog-daten).
 //
 // Leeres Feld heisst „der Push laesst den Wert drueben stehen", nicht „leeren".
 // Der Server normalisiert nur (Leerraum, Tag-Dubletten, Laengendeckel), er

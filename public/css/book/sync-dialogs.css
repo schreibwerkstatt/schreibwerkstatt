@@ -21,7 +21,7 @@
   max-height: 50dvh;
   overflow: auto;
   border: var(--border-thin) solid var(--color-border);
-  border-left: 3px solid var(--card-accent-blog);
+  border-left: var(--border-accent) solid var(--card-accent-blog);
   padding: var(--space-3);
   background: var(--color-bg);
 }
@@ -40,7 +40,7 @@
 }
 .sync-conflict-side {
   border: var(--border-thin) solid var(--color-border);
-  border-left: 3px solid var(--card-accent-blog);
+  border-left: var(--border-accent) solid var(--card-accent-blog);
   border-radius: var(--radius-none);
   padding: var(--space-3);
   background: var(--color-bg);
@@ -73,7 +73,7 @@
 }
 .blog-meta-image {
   padding: 0;
-  border: 2px solid var(--color-border);
+  border: var(--border-thick) solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   aspect-ratio: 4 / 3;

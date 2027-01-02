@@ -111,7 +111,7 @@ export function registerIdeeMarksCard() {
         if (e.target.closest(OWN_CLICK_SEL)) return;
         const hit = findHighlightAtPoint(marks, e.clientX, e.clientY)?.hit;
         if (!hit) return;
-        const open = app.ideenCardVisible && app.ideenScope === 'page';
+        const open = app.asideShown('ideen');
         if (app.editMode ? !(open || e.metaKey || e.ctrlKey) : !window.getSelection().isCollapsed) return;
         // Erst wenn alle Klick-Handler durch sind: ein Figurenname in der Stelle
         // öffnet sein Popover und hat Vorrang (`defaultPrevented`).

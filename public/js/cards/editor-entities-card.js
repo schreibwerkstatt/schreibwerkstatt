@@ -1,5 +1,5 @@
 import { EVT } from '../events.js';
-import { layoutWidth } from '../viewport-band.js';
+import { computePopoverPos } from '../popover-anchor.js';
 // editorEntitiesCard — Entity-Linking-Sub-Komponente (Notebook-Editor):
 //   - Inline-Highlights (Figuren, Orte) im contenteditable.
 //   - Popover (teleport) bei Klick auf ein Highlight.
@@ -273,16 +273,12 @@ export function registerEditorEntitiesCard() {
         return;
       }
       const rect = ev.currentTarget.getBoundingClientRect();
-      const { x, y } = this._computePopoverXY(rect);
-      this._popoverRange = null;
-      this._popoverAnchor = ev.currentTarget;
-      this.entityPopover = {
+      this._openPopover(rect, { anchor: ev.currentTarget }, {
         kind,
         id: data.id ?? data.figure_id ?? null,
         name: displayName || data.name || data.titel || data.ereignis || '',
         data,
-        x, y,
-      };
+      });
     },
 
     // Quellen-Popover eines Beleg-Chips in der Leseansicht. Derselbe State-Sink
@@ -327,16 +323,12 @@ export function registerEditorEntitiesCard() {
         style: app?.citationStyleForCurrentBook || 'apa7',
         lang: app?.citationLangForCurrentBook || 'de',
       });
-      const { x, y } = this._computePopoverXY(chip.getBoundingClientRect());
-      this._popoverRange = null;
-      this._popoverAnchor = chip;
-      this.entityPopover = {
+      this._openPopover(chip.getBoundingClientRect(), { anchor: chip }, {
         kind: 'source',
         id: model.srcId,
         name: model.name,
         data: model,
-        x, y,
-      };
+      });
     },
 
     // Vom Popover ins Quellenverzeichnis (Pflege der Quelle passiert dort, nicht
@@ -387,38 +379,31 @@ export function registerEditorEntitiesCard() {
       const data = hit.kind === 'figure'
         ? (app.$store.catalog.figuren || []).find(f => f.id === hit.id)
         : (app.$store.catalog.orte    || []).find(o => o.id === hit.id);
-      const { x, y } = this._computePopoverXY(rect);
-      this._popoverRange = hit.range || null;
-      this._popoverAnchor = null;
-      this.entityPopover = {
+      this._openPopover(rect, { range: hit.range || null }, {
         kind: hit.kind,
         id: hit.id,
         name: hit.name,
         data: data || null,
-        x, y,
-      };
+      });
     },
 
-    // Popover an der Highlight-Box ausrichten — unter dem Wort, links mit
-    // etwas Inset, Viewport-Clamping. Shared zwischen Open- und Scroll-
-    // Reposition-Pfad, damit Initial- und Scroll-Position identisch sind.
-    // Mobile (<= 480px): Popover spannt sich via CSS auf volle Breite (left+
-    // right: 12px) — JS setzt nur x = 12, damit Inline-`left` mit dem CSS-
-    // `right` zusammen die Breite berechnen kann. Aeusserer Math.max(12, …)
-    // verhindert ausserdem x < 0 auf sehr schmalen Viewports zwischen 481px
-    // und ca. 350px, wo windowInnerWidth - POPOVER_W - 12 negativ werden kann.
+    // Popover an der Highlight-Box ausrichten: unter dem Wort, ohne Platz darueber.
+    // Ein Weg fuer Oeffnen und Scrollen. Beim Oeffnen gilt die Schaetzung, danach
+    // misst `_openPopover` nach. Mobile (<= 480px) spannt das CSS mit `right: 12px`
+    // ueber die Breite, `left` muss dazu passen.
     _computePopoverXY(rect) {
-      const POPOVER_W = 320;
-      const POPOVER_H_EST = 180;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const x = vw <= 480
-        ? 12
-        : Math.max(12, Math.min(layoutWidth() - POPOVER_W - 12, Math.max(12, rect.left)));
-      const y = rect.bottom + POPOVER_H_EST > vh
-        ? Math.max(12, rect.top - POPOVER_H_EST - 6)
-        : rect.bottom + 6;
-      return { x, y };
+      const el = this.$refs.entityPopover;
+      const { top, left } = computePopoverPos(rect, el?.offsetWidth || 320, el?.offsetHeight || 180, { align: 'start' });
+      return { x: window.innerWidth <= 480 ? 12 : left, y: top };
+    },
+
+    // Oeffnen in zwei Paessen (popover-anchor.js): die Hoehe haengt am Inhalt und
+    // steht erst nach dem Rendern fest.
+    _openPopover(rect, { range = null, anchor = null }, content) {
+      this._popoverRange = range;
+      this._popoverAnchor = anchor;
+      this.entityPopover = { ...content, ...this._computePopoverXY(rect) };
+      this.$nextTick(() => this._repositionPopover());
     },
 
     _schedulePopoverReposition() {

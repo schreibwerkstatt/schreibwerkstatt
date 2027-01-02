@@ -4,12 +4,14 @@
 // Gegated: tests/unit/chapter-excluded-single-place.test.mjs.
 
 // Ein Zyklus in parent_id hinge sonst den Tab.
+import { isChapterItem } from './tree/chapter-items.js';
+
 const MAX_DEPTH = 64;
 
 /** Kapitel des flachen Baums je ID (String-Schlüssel), ohne Solo-Wrapper. */
 export function chapterIndex(tree) {
   const byId = new Map();
-  for (const i of tree || []) if (i?.type === 'chapter' && !i.solo) byId.set(String(i.id), i);
+  for (const i of tree || []) if (isChapterItem(i)) byId.set(String(i.id), i);
   return byId;
 }
 

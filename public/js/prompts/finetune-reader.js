@@ -1,5 +1,5 @@
 // Finetune-Export · Leser-Modell. Zwei KI-Builder für Samples, die ein Modell
-// für Leser trainieren (Zielgruppe `reader`, docs/finetuning.md#leser-modell):
+// für Leser trainieren (Zielgruppe `reader`, docs/finetuning/leser-modell.md#leser-modell):
 //   1) buildFinetunePersonaPrompt — Fragen an eine Hauptfigur und ihre Antworten
 //      in der Ich-Form, gegründet in Beschreibung, Werkstatt-Kernen und echten
 //      Dialogzeilen der Figur.

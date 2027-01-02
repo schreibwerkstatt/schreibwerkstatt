@@ -215,6 +215,22 @@ test('Offener Vorschlag: Leser kann ihn nicht selbst erledigen, nur der Autor en
   assert.equal(r.status, 200, r.text);
 });
 
+test('Nach dem Entscheid kann der Leser den Vorschlag nicht mehr loeschen, zurueckgenommen wieder', async () => {
+  const t = (await reviewLink(['Anna'])).token;
+  const c = await srv.api('POST', `/share/${t}/comment`, { body: '', suggestion: 'kläfft', reader_token: RT_ANNA, ...anchored() }, { as: null });
+  const id = c.json.comment.id;
+  const decide = (state) => srv.api('PATCH', `/share/api/comments/${id}/suggestion`, { state });
+  const del = () => srv.api('DELETE', `/share/${t}/comment/${id}`, { reader_token: RT_ANNA }, { as: null });
+  for (const state of ['accepted', 'rejected']) {
+    await decide(state);
+    const r = await del();
+    assert.equal(r.status, 409, state);
+    assert.equal(r.json.error_code, 'SUGGESTION_DECIDED');
+  }
+  await decide('open');
+  assert.equal((await del()).status, 200);
+});
+
 test('Eigenen Vorschlag bearbeiten: Text aenderbar solange offen, Begruendung darf leer sein', async () => {
   const link = await reviewLink(['Anna']);
   const t = link.token;

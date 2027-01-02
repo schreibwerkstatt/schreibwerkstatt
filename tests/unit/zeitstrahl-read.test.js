@@ -54,6 +54,9 @@ test('resolveAgeLabels: einzige verknüpfte Figur mit Geburtsjahr → Jahr, unsi
 });
 
 test('resolveAgeLabels: genannter Name entscheidet unter mehreren', () => {
+  const sharp = { datum_label: 'als Strauss 12 war', datum_year: null, story_tag: null, figuren: [fig(1, 'Eva Strauß'), fig(2, 'Tom')] };
+  resolveAgeLabels([sharp], new Map([[1, 1986], [2, 1990]]));
+  assert.equal(sharp.datum_year, 1998, 'ß und ss sind ein Name');
   const ev = { datum_label: 'als Sandra 12 war', datum_year: null, story_tag: null, figuren: [fig(1, 'Sandra Keller'), fig(2, 'Tom Keller')] };
   resolveAgeLabels([ev], new Map([[1, 1986], [2, 1960]]));
   assert.equal(ev.datum_year, 1998);

@@ -1,18 +1,12 @@
-// Registry-Sync drift — vier Single-Source-of-Truth-Stellen müssen synchron sein:
-//   1. FEATURES (public/js/cards/feature-registry.js, kind:'toggle')
-//   2. EXCLUSIVE_CARDS (same file)
-//   3. ALLOWED_KEYS (routes/usage.js — Tracking-Allowlist)
-//   4. Hash-Router-watchers + apply-Branch (public/js/app/app-hash-router/)
-//   5. showXxxCard-Flags (public/js/app/app-state.js#cardsState)
-//
-// Fehlt eine neue Karte in (3), verwirft `/usage/track` 400 → keine Recency-
-// Position. Fehlt sie in (2), bricht Exklusivität. Fehlt sie in (4),
-// kein Deep-Link / kein Permalink. Fehlt sie in (5), Alpine wirft beim
-// $watch im Hash-Router.
+// Karten-Verzeichnis: FEATURES und EXCLUSIVE_CARDS (public/js/cards/feature-registry.js)
+// sind die einzige Liste. Show-Flags (app-state.js#cardsState), Adressen (Hash-Router)
+// und die Tracking-Allowlist (routes/usage.js) leiten sich daraus ab; hier steht, was die
+// Registry dafür mitbringen muss, und dass die Ableitung wirkt.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,30 +19,10 @@ const { FEATURES, EXCLUSIVE_CARDS, CARD_ONLY_USAGE } = await import(
   path.join('file://', repo, 'public/js/cards/feature-registry.js')
 );
 
-// ── ALLOWED_KEYS aus routes/usage.js parsen ─────────────────────────────────
-function parseAllowedKeys(name = 'ALLOWED_KEYS') {
-  const src = read('routes/usage.js');
-  const m = src.match(new RegExp(`const\\s+${name}\\s*=\\s*new\\s+Set\\(\\s*\\[([\\s\\S]*?)\\]\\s*\\)`));
-  assert.ok(m, `${name}-Set in routes/usage.js gefunden`);
-  // Strings extrahieren (einfacher, robuster Match).
-  const keys = [];
-  for (const lineMatch of m[1].matchAll(/['"]([^'"]+)['"]/g)) {
-    keys.push(lineMatch[1]);
-  }
-  return new Set(keys);
-}
-
-// ── cardsState-Flags aus app-state.js parsen ────────────────────────────────
-function parseCardsStateFlags() {
-  const src = read('public/js/app/app-state.js');
-  const m = src.match(/const\s+cardsState\s*=\s*\(\)\s*=>\s*\(\{([\s\S]*?)\}\)/);
-  assert.ok(m, 'cardsState in app-state.js gefunden');
-  const flags = [];
-  for (const lineMatch of m[1].matchAll(/(show[A-Z]\w+)\s*:/g)) {
-    flags.push(lineMatch[1]);
-  }
-  return new Set(flags);
-}
+// Flags am echten State-Objekt, nicht am Quelltext.
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+const { initialLektoratState } = await import(path.join('file://', repo, 'public/js/app/app-state.js'));
+const CARDS_STATE_FLAGS = new Set(Object.keys(initialLektoratState()).filter(k => /^show[A-Z]\w*Card$/.test(k)));
 
 // ── Hash-Router-watchers + apply-View-Cases parsen ──────────────────────────
 function parseHashRouterFlags() {
@@ -77,8 +51,6 @@ function parseHashRouterFlags() {
   return new Set(flags);
 }
 
-const ALLOWED_KEYS = parseAllowedKeys();
-const CARDS_STATE_FLAGS = parseCardsStateFlags();
 const HASH_WATCHED_FLAGS = parseHashRouterFlags();
 
 // EXCLUSIVE_CARDS ist ein Superset von FEATURES — enthält zusätzlich Karten
@@ -90,29 +62,21 @@ const NON_EXCLUSIVE_WHITELIST = new Set([
   'showEditorCard',      // Editor — gegen-exklusiv via _closeOtherMainCards/selectPage, kein Eintrag
   // Seiten-Chat/-Ideen/Referenz sind kein cardsState-Feld: abgeleitet aus
   // `asideSlot` (app-root-getters.js), darum hier nicht gelistet.
-  // UI-Sentinels, keine eigene Karte:
-  'showKomplettStatus',
-  'showAvatarMenu',
-  'showGlobalZeitstrahl',
 ]);
 
 // ──────────────────────────────────────────────────────────────────────────
-// FEATURES (kind:'toggle') ↔ ALLOWED_KEYS
+// Adresse: jede Karte ist verlinkbar, und jede Adresse meint genau eine Karte
 // ──────────────────────────────────────────────────────────────────────────
 
-test('Jeder FEATURE (toggle) hat einen ALLOWED_KEYS-Eintrag (Usage-Tracking)', () => {
-  const toggles = FEATURES.filter(f => f.kind === 'toggle');
-  const missing = toggles.filter(f => !ALLOWED_KEYS.has(f.key)).map(f => f.key);
-  assert.deepEqual(missing, [],
-    `Keys fehlen in ALLOWED_KEYS (routes/usage.js): ${JSON.stringify(missing)} — ` +
-    `Tracking-POSTs werden 400-abgewiesen, keine Recency-Position`);
-});
-
-test('Jeder ALLOWED_KEYS-Eintrag hat ein zugehöriges FEATURE (toggle)', () => {
-  const featureKeys = new Set(FEATURES.filter(f => f.kind === 'toggle').map(f => f.key));
-  const orphans = [...ALLOWED_KEYS].filter(k => !featureKeys.has(k));
-  assert.deepEqual(orphans, [],
-    `ALLOWED_KEYS enthält Karten, die nicht (mehr) in FEATURES sind: ${JSON.stringify(orphans)}`);
+test('Jede Hauptkarte hat genau eine Adresse (hash, topHash oder admin.slug)', () => {
+  // Volltextsuche: `#search` oder `#book/<id>/suche`, je nach Suchbereich (app-hash-router/build.js).
+  const falsch = EXCLUSIVE_CARDS.filter(c => c.key !== 'search'
+    && [c.hash, c.topHash, c.admin?.slug].filter(Boolean).length !== 1).map(c => c.key);
+  assert.deepEqual(falsch, [], 'Karte ohne Adresse: kein Link, kein Zurück, Neuladen landet auf der Übersicht');
+  for (const feld of [c => c.hash, c => c.topHash, c => c.admin?.slug]) {
+    const namen = EXCLUSIVE_CARDS.map(feld).filter(Boolean);
+    assert.equal(new Set(namen).size, namen.length, 'Adresse doppelt vergeben: ' + namen.filter((n, i) => namen.indexOf(n) !== i));
+  }
 });
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -222,18 +186,15 @@ test('DEFAULT_RECENT_KEYS verweisen auf existierende FEATURES', async () => {
 });
 
 // ──────────────────────────────────────────────────────────────────────────
-// CARD_ONLY_USAGE ↔ CARD_ONLY_KEYS — Karten ohne Palette-Eintrag (Avatar-Menu,
-// Seitenbaum, Admin) zaehlen in der Nutzungsmessung; fehlt eine, weiss niemand,
-// ob sie benutzt wird.
+// Nutzungsmessung
 // ──────────────────────────────────────────────────────────────────────────
 
-test('Jede Hauptkarte ohne FEATURE steht in CARD_ONLY_KEYS (Nutzungsmessung)', () => {
-  const cardOnly = parseAllowedKeys('CARD_ONLY_KEYS');
-  const expected = CARD_ONLY_USAGE.map(c => c.key).sort();
-  assert.deepEqual([...cardOnly].sort(), expected,
-    'CARD_ONLY_KEYS (routes/usage.js) muss genau den Karten aus CARD_ONLY_USAGE entsprechen');
-  const allowed = parseAllowedKeys();
-  assert.deepEqual([...cardOnly].filter(k => allowed.has(k)), [], 'Key in beiden Allowlists');
+test('/usage/track kennt jede Karte aus der Registry', () => {
+  const src = read('routes/usage.js');
+  assert.match(src, /ALLOWED_KEYS = new Set\(FEATURES\.filter\(f => f\.kind === 'toggle'\)/);
+  assert.match(src, /CARD_ONLY_KEYS = new Set\(CARD_ONLY_USAGE\.map\(/);
+  const server = createRequire(import.meta.url)('../../lib/esm-bridge.js').featureRegistry();
+  assert.equal(server.EXCLUSIVE_CARDS, EXCLUSIVE_CARDS, 'Server liest dieselbe Registry');
 });
 
 test('Jede Karte aus CARD_ONLY_USAGE hat ein Label fuer die Admin-Auswertung', () => {

@@ -35,6 +35,7 @@ import { figurAnzeigeName } from '../book/figur-name.js';
 import { activeSzenen, szenenWertungCounts, wertungOf } from '../book/szenen-stats.js';
 import { statusSegments, wertungSegments } from './stacked-bar.js';
 import { trendColor } from './sparkline.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 // Lesegeschwindigkeit fuer die Lesezeit-Angabe des Umfang-Tiles. Bewusst eine
 // runde, konservative Zahl fuer stilles Lesen belletristischer Prosa — die
@@ -277,7 +278,7 @@ export const kapitelDashboardMethods = {
     return this._memo('kdPages', [tree, window.__app._treeRev, ids], () => {
       const out = [];
       for (const it of tree) {
-        if (it.type !== 'chapter' || it.solo) continue;
+        if (!isChapterItem(it)) continue;
         if (!ids.has(String(it.id))) continue;
         for (const p of it.pages || []) out.push(p);
       }
@@ -330,7 +331,7 @@ export const kapitelDashboardMethods = {
     const tree = Alpine.store('nav').tree || [];
     const id = window.__app.kapitelReviewChapterId;
     return this._memo('kdPosition', [tree, window.__app._treeRev, id], () => {
-      const chapters = tree.filter(i => i.type === 'chapter' && !i.solo);
+      const chapters = tree.filter(i => isChapterItem(i));
       const idx = chapters.findIndex(c => String(c.id) === String(id));
       return idx < 0 ? null : { index: idx + 1, total: chapters.length };
     });

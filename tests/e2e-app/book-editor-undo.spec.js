@@ -5,7 +5,7 @@
 // natives Undo, das Chromium auf eine bereits verlassene Seite anwendet, und
 // Range-Replace, das am Browser-Stack vorbeiläuft. Beides sieht kein Unit-Test.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { card, data, openBookEditor, settleActivation } = require('./_helpers/book-editor');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 

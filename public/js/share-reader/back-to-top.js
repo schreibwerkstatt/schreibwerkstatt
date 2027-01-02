@@ -4,6 +4,8 @@
 // rechts, sobald der Leser ein Stück gescrollt hat, und springt zurück an den
 // Anfang. Progressive Enhancement — ohne JS kein Button.
 
+import { glideWindowTo } from '../utils/glide.js';
+
 (function () {
   const cfgEl = document.getElementById('share-config');
   let I18N = {};
@@ -17,8 +19,7 @@
   btn.textContent = '↑';
   document.body.appendChild(btn);
 
-  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  btn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }));
+  btn.addEventListener('click', () => glideWindowTo(() => 0));
 
   let raf = null;
   function update() {

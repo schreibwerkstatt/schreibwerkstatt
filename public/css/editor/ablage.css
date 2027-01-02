@@ -176,7 +176,7 @@
   flex-direction: column;
   padding: var(--space-md);
 }
-@media (min-width: 601px) {
+@media (min-width: 600.02px) {
   /* Gleiche Höhe wie die Kopf-Popovers: 30px = Unterkante der Kopf-Knöpfe. */
   .ablage-hang > .ablage-popover { top: calc(30px + var(--space-sm)); }
   /* Im Vollbild unter dem Kartenkopf, sonst läge sie auf dem Knopf, der es beendet. */

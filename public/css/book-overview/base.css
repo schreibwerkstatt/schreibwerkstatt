@@ -29,7 +29,7 @@
    vorigen Buchs (kein Leeren → kein Flackern). Gedimmt und `inert` (im Markup),
    damit sie nicht als Stand des neuen Buchs gelesen oder angeklickt werden. */
 .overview-grid--stale {
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
   transition: opacity var(--transition-slow);
 }
 

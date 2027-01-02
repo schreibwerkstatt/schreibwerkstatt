@@ -142,7 +142,7 @@ import { registerAsideResize } from '../aside-resize.js';
 import { registerUnsavedDirective } from '../unsaved.js';
 import { handleEditPanelKeydown, handleEnterKey } from '../utils/keys.js';
 import { handleEditOutside } from '../row-click.js';
-import { fitTextareaHeight } from '../utils/textarea.js';
+import { autosizeTextarea, fitTextareaHeight, keepTextareaHeight } from '../utils/textarea.js';
 import { measureClamp } from '../utils/text-clamp.js';
 
 // Magics, die Sub-Komponenten/Partials den Zugriff auf Root + Sync-Provider geben.
@@ -160,8 +160,12 @@ export function registerAppMagics() {
   Alpine.magic('enter', () => handleEnterKey);
   // Magic `$fitHeight()` — Auto-Grow-Höhe der aktuellen Textarea inkl. Rahmen
   // (utils/textarea.js#fitTextareaHeight). Für Felder, deren Polster beim Fokus
-  // wechselt: auch an @focus/@blur hängen.
+  // wechselt: auch an @focus/@blur hängen. Gehört zusammen mit `x-fit-height`
+  // am selben Feld: misst nach, wenn Feldbreite oder Schrift sich ändern.
+  // `.auto` für Felder mit CSS `field-sizing` (misst nur, wo es fehlt).
   Alpine.magic('fitHeight', (el) => () => fitTextareaHeight(el));
+  Alpine.directive('fit-height', (el, { modifiers }, { cleanup }) => cleanup(
+    keepTextareaHeight(el, modifiers.includes('auto') ? autosizeTextarea : fitTextareaHeight)));
   // Magic `$clampNeeded($height, long)` — gehört der Text gekappt? Aus x-resize am
   // inneren Textelement (utils/text-clamp.js).
   Alpine.magic('clampNeeded', (el) => (height, prev) => measureClamp(el, height, prev));

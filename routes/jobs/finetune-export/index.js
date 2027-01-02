@@ -153,7 +153,7 @@ async function runFinetuneExportJob(jobId, bookId, bookName, userEmail, opts) {
     const exportOpts = normalizeExportOptions(profiles.exportOptions(profile), opts.export);
 
     // Einheitliche Identität über alle Sample-Typen: Modell soll *eine* Stimme
-    // lernen — die des Buchs im Gespräch mit Lesern (docs/finetuning.md#leser-modell)
+    // lernen — die des Buchs im Gespräch mit Lesern (docs/finetuning/leser-modell.md#leser-modell)
     // — statt mehrerer Personae. Task-Variation steckt im User-Message, nicht
     // im System-Prompt.
     const displayName = bookName || (langIsEn ? 'this book' : 'diesem Buch');

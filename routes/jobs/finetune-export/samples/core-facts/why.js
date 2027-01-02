@@ -1,6 +1,6 @@
 'use strict';
 
-// Warum-Familie (docs/finetuning.md#warum-familie): «Warum vergewaltigt Stefan
+// Warum-Familie (docs/finetuning/kernwissen.md#warum-familie): «Warum vergewaltigt Stefan
 // Renate am Chilbi-Abend?», «Was steckt hinter «…»?». Die Antwort erklärt
 // DIESES Ereignis aus Daten der Analyse (Bausteine: why-parts.js):
 //   1. die Bedeutung des Ereignisses, in mehreren Rahmungen, ein führendes

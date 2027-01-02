@@ -1,4 +1,4 @@
-// Unit: Finetune-Export — Qualität des Sets (docs/finetuning.md#qualität-des-sets).
+// Unit: Finetune-Export — Qualität des Sets (docs/finetuning/qualitaet.md#qualität-des-sets).
 //
 // Antwort-Budget (je Antwort, je Faktenantwort, je Absatz als Ziel), Mischung und
 // Kürzen nach Antwort-Tokens und Wichtigkeit, keine Faktenkarte als Erzählziel,

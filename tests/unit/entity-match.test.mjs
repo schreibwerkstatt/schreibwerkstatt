@@ -373,3 +373,14 @@ test('scoreFigurePair: Geschlecht nur aus bekannten Werten — englisch/abgekür
   assert.equal(scoreFigurePair(f('Anna Meier', 'weiblich'), f('Anna Meier', 'irgendwas')).verdict, SAME);
   assert.equal(scoreFigurePair(f('Kim Meier', 'weiblich'), f('Kim Meier', 'male')).verdict, DIFFERENT);
 });
+
+test('Schreibvarianten (ß neben ss, zerlegter Umlaut) sind derselbe Ort und dieselbe Szene', () => {
+  for (const [a, b] of [['Bahnhofstrasse', 'Bahnhofstraße'], ['Café Küng', 'Café Küng'.normalize('NFD')]]) {
+    assert.equal(matchLocations([{ id: 1, name: a }], [{ name: b }]).matchOf.get(0), 1, a);
+    assert.equal(scoreScenePair({ titel: a, chapterId: 1 }, { titel: b, chapterId: 1 }).verdict, SAME, a);
+  }
+  // Nur ein Namensteil variiert: Token-Vergleich.
+  assert.equal(scoreLocationPair({ name: 'Gasthof Weisses Kreuz' }, { name: 'Gasthof Weißes Kreuz Olten' }).verdict, SAME);
+  // Indizien: Figuren beim Namen.
+  assert.ok(sceneEvidence({ figures: ['Anna Strauss'] }, { figures: ['Anna Strauß'] }) > 0);
+});

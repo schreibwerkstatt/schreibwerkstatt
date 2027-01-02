@@ -160,7 +160,7 @@
   align-items: flex-start;
   padding: var(--space-sm) var(--space-sm) var(--space-sm) 0;
   border-top: 1px solid var(--color-border);
-  border-right: 2px solid var(--card-accent);
+  border-right: var(--border-thick) solid var(--card-accent);
   min-width: 0;
 }
 .ideen-board-lane-title {
@@ -282,7 +282,7 @@
   /* Drop-Zone + Platzhalter im Drag (components/board-dnd.css). */
   --board-dnd-accent: var(--stage-accent);
 }
-/* Drag einer Buch-Idee: das Inhaltsverzeichnis des Seitenbaums ist Drop-Ziel
+/* Drag einer Idee aus Board oder Leiste: das Inhaltsverzeichnis des Seitenbaums ist Drop-Ziel
    (ideen-board/tree-drop.js). Der Eintrag unter dem Zeiger wird markiert —
    das Board selbst zeigt nur belegte Bahnen, der Seitenbaum jeden Anker. */
 body.ideen-tree-drop-active .page-tree .tree-drop-target {
@@ -302,7 +302,7 @@ body.ideen-tree-drop-active .page-tree .tree-drop-target {
   gap: var(--space-6);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--stage-accent, var(--color-border));
+  border-left: var(--border-accent) solid var(--stage-accent, var(--color-border));
   border-radius: var(--radius-none);
   padding: var(--space-xs) var(--space-sm);
   position: relative;
@@ -464,11 +464,7 @@ body.ideen-tree-drop-active .page-tree .tree-drop-target {
 
 /* Ins Bild geholte Idee (actions.js#revealIdee, z.B. aus dem Ideen-Chat
    übernommen): kurzes Aufleuchten in der Kartenfarbe. */
-@keyframes ideeRevealFlash {
-  0%, 100% { box-shadow: none; }
-  20%, 65% { box-shadow: 0 0 0 2px var(--card-accent); }
-}
-.idee-reveal-flash { animation: ideeRevealFlash var(--duration-flash) ease; }
+.idee-reveal-flash { animation: targetFlash var(--duration-flash) ease; }
 @media (prefers-reduced-motion: reduce) {
   .idee-reveal-flash { animation: none; }
 }

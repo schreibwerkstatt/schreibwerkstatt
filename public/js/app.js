@@ -3,6 +3,7 @@ import { hasUnreadChangelog } from './cards/help-card.js';
 
 import { historyMethods } from './book/history.js';
 import { treeMethods } from './book/tree.js';
+import { bookListMethods } from './book/book-list.js';
 import { treeContextMenuMethods } from './book/tree-context-menu.js';
 import { actionMenuMethods } from './action-menu.js';
 import { diaryCalendarMethods } from './book/diary-calendar.js';
@@ -41,6 +42,7 @@ import { featuresUsageMethods } from './features-usage.js';
 import { initialLektoratState } from './app/app-state.js';
 import { appUiMethods } from './app/app-ui.js';
 import { appChromeMethods } from './app/app-chrome.js';
+import { sidebarMethods } from './app/sidebar.js';
 import { appKomplettMethods } from './app/app-komplett.js';
 import { appJobsCoreMethods } from './app/app-jobs-core.js';
 import { appCollabMethods } from './app/app-collab.js';
@@ -244,6 +246,7 @@ document.addEventListener('alpine:init', () => {
     // init() + destroy() (Root-Lifecycle) leben in app/app-init.js.
     ...appInitMethods,
     ...historyMethods,
+    ...bookListMethods,
     ...treeMethods,
     ...actionMenuMethods,
     ...treeContextMenuMethods,
@@ -285,6 +288,7 @@ document.addEventListener('alpine:init', () => {
     ...sectionNavMethods,
     ...appUiMethods,
     ...appChromeMethods,
+    ...sidebarMethods,
     ...appKomplettMethods,
     ...appJobsCoreMethods,
     ...appCollabMethods,

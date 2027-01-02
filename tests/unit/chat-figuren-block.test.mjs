@@ -135,3 +135,37 @@ test('Kurzform nennt den Tod: †Datum bzw. † ohne Datum', () => {
   assert.match(text, /Figur 59[^\n]*†(?!\d)/);
   assert.ok(!/Figur 57 [^\n;]*†/.test(text.split('Figur 58')[0]));
 });
+
+// Innenleben (Motivation, Konflikt, Vorgeschichte, Bogen, Zitate): ohne diese Felder
+// erfindet der Chat Motive, die der Analyse widersprechen.
+const innen = (f) => ({ ...f, innenleben: {
+  motivation: `Motivation ${f.id}. `.repeat(8), konflikt: 'Ohnmacht gegen Macht.',
+  bogen: { typ: 'wandel', anfang: 'heil', wendepunkte: ['Trennung'], ende: 'allein' },
+} });
+
+test('ohne Werkzeuge trägt der Block das Innenleben samt Lese-Regel; der Abschnitts-Chat warnt vor Späterem', () => {
+  const list = [innen(figur(1, 2)), figur(2, 2)];
+  for (const opts of [{}, { compact: true }, { dropLists: ['szenen'] }]) {
+    const blk = buildFigurenBlock(list, { maxChars: 100000, ...opts });
+    assert.match(blk.text, /Motivation fig_1/);
+    assert.match(blk.text, /Deutung der Figurenanalyse/);
+  }
+  const seite = joinBlocks(buildChatSystemPrompt('Seite', 'Text.', list, null, null, null, null, null, { figurenMaxChars: 100000 }));
+  assert.match(seite, /SPÄTER im Buch/);
+  assert.ok(!buildFigurenBlock([figur(1)], { maxChars: 100000 }).text.includes('Deutung der Figurenanalyse'), 'ohne Innenleben keine Regel');
+});
+
+test('bei Platznot fällt zuerst das Innenleben, nicht das Ensemble — und das steht da', () => {
+  const list = Array.from({ length: 12 }, (_, i) => innen(figur(i, 3)));
+  const ohne = buildFigurenBlock(list.map(({ innenleben, ...f }) => f), { maxChars: 10 ** 9, detailTools: true }).chars;
+  const blk = buildFigurenBlock(list, { maxChars: ohne + 600 });
+  assert.equal(blk.shown, 12);
+  assert.ok(!blk.text.includes('Motivation fig_'));
+  assert.match(blk.text, /Innenleben.*nicht enthalten/);
+});
+
+test('mit Werkzeugen steht das Innenleben nicht im Block, sondern der Weg dorthin', () => {
+  const blk = buildFigurenBlock([innen(figur(1, 2))], { maxChars: 100000, detailTools: true });
+  assert.ok(!blk.text.includes('Motivation fig_1'));
+  assert.match(blk.text, /Innenleben[^\n]*get_figure_profile/);
+});

@@ -23,3 +23,33 @@ test('setChapterEditStatus: String-ID findet das Kapitel und fragt bei abweichen
   await host.setChapterEditStatus('5', 'final');
   assert.equal(asked, 1);
 });
+
+const T1 = '2026-01-01T00:00:00.000Z';
+const T2 = '2026-01-02T00:00:00.000Z';
+const bookHost = (editStatus) => ({
+  ...treeEditStatusMethods,
+  $store: {
+    nav: { pages: [{ id: 50 }, { id: 51 }] },
+    badges: { editStatus, editStatusChain: ['entwurf', 'final'] },
+  },
+});
+const fin = (extra = {}) => ({ status: 'final', stale: false, content_updated_at: T1, ...extra });
+
+test('Eigener Save: geaenderter Text wird «seither bearbeitet», Umbenennen nicht', () => {
+  const h = bookHost({ 50: fin(), 51: fin() });
+  const map = h.$store.badges.editStatus;
+  h.noteEditStatusSaved(50, T1);
+  h.noteEditStatusSaved(99, T2);
+  assert.equal(h.$store.badges.editStatus, map, 'kein neuer Stand → Map bleibt dieselbe (Memos)');
+  h.noteEditStatusSaved(50, T2);
+  assert.equal(h.pageEditStatus(50).stale, true);
+  h.noteEditStatusSaved(51, T2, { textChanged: false });
+  assert.deepEqual(h.pageEditStatus(51), fin({ content_updated_at: T2 }));
+  h.noteEditStatusSaved(50, '2026-01-03T00:00:00.000Z', { textChanged: false });
+  assert.equal(h.pageEditStatus(50).stale, true, 'Umbenennen macht einen ueberholten Stand nicht wieder gueltig');
+});
+
+test('Fertiges Buch ueberarbeitet: nicht fertig, bis der Abschnitt erneut markiert ist', () => {
+  assert.equal(bookHost({ 50: fin(), 51: fin() })._bookDone(), true);
+  assert.equal(bookHost({ 50: fin({ stale: true }), 51: fin() })._bookDone(), false);
+});

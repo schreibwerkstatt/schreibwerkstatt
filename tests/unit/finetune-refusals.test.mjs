@@ -1,4 +1,4 @@
-// Unit: Finetune-Export, Ablehnen lernen (docs/finetuning.md#ablehnen-lernen):
+// Unit: Finetune-Export, Ablehnen lernen (docs/finetuning/leser-modell.md#ablehnen-lernen):
 // erfundene Namen sind nie echte Figuren und gut gestreut, Kontrastpaare in
 // Porträt-Form, Teil-Ablehnung (Vergleich, Beziehung, Szene, Ereignis — der
 // erfundene Name wird nie verglichen), Falschannahmen, Meta-Fragen aus den

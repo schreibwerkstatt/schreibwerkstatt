@@ -18,7 +18,7 @@ import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { buildProposalMemoryBlock } from './proposal-memory.js';
 import { outsideWorldRule } from './chat-recherche.js';
-import { toolBudgetRule, finalAnswerRule, announceProposalRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
+import { toolBudgetRule, finalAnswerRule, announceProposalRule, contradictionRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 export const IDEEN_CHAT_FORCE_FINAL_INSTRUCTION =
   'Du hast die maximale Zahl an Werkzeug-Iterationen erreicht — keine weiteren Lese-Aufrufe mehr. '
@@ -200,6 +200,7 @@ export function buildIdeenChatSystemPrompt(bookName, ctx = {}) {
   ];
   if (classic) {
     stable.push(
+      contradictionRule(),
       'Grundlage: die Ideenliste und die Gliederung im Vorspann der Frage sowie die TEXTPASSAGEN (die semantisch nächsten Stellen des Manuskripts zur Frage, falls vorhanden). Was dort nicht steht, kennst du nicht — ein «erledigt» schlägst du nur vor, wenn die einlösende Stelle in den TEXTPASSAGEN steht.',
       '',
       'ANTWORTFORMAT: ein JSON-Objekt {"antwort": "…", "vorschlaege": [ … ]}. `antwort` ist deine Antwort an den User (Markdown erlaubt), `vorschlaege` die Liste der Vorschläge (leer, wenn keine). Sprache: die der Userfrage.',
@@ -226,6 +227,7 @@ export function buildIdeenChatSystemPrompt(bookName, ctx = {}) {
     toolBudgetRule(maxToolIter, { bundle: true, proposals: true }),
     finalAnswerRule(),
     announceProposalRule(),
+    contradictionRule(m),
     ...roundNoteRule(),
     ...completenessRule(),
     ...(bookContext ? ['', bookContext] : []),

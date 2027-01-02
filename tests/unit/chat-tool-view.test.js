@@ -79,6 +79,10 @@ test('neue Katalogformate: quote_passage mit pattern, get_motifs mit Motiv, Kenn
     { key: 'chat.toolResult.quoted', params: { n: 5 } });
   assert.deepEqual(describe('get_motifs', { motif_name: 'Haus' }, { ist_count: 7, occurrences: [1, 2] }, true).result,
     { key: 'chat.toolResult.hits', params: { n: 7 } });
+  // Ein gelesener Fund ist EIN Eintrag, gleich wie viele Verknüpfungen er trägt.
+  for (const stellen of [[], [1, 2]]) {
+    assert.deepEqual(describe('read_research_item', { id: 57 }, { id: 57, stellen, bezug: [], body: 'Text' }, true).result, { key: 'chat.toolResult.entriesOne' });
+  }
   assert.equal(describe('get_stil_metrics', { pronouns: ['alle'] }, { pronouns: ['ich', 'du'] }, true).result, null);
   assert.deepEqual(describe('get_lektorat', { view: 'hotspots' }, { hotspots: [1] }, true).subject, [{ t: 'f', k: 'view', v: 'hotspots' }]);
   assert.deepEqual(describe('list_chapters', {}, { total_chapters: 120, chapters: new Array(30).fill(0) }, true).trunc, { shown: 30, total: 120 });

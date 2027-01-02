@@ -60,6 +60,7 @@ const KONTEXT_CAPS = {
   kontinuitaet: { share: 0.03, min: 1000, max: 12000 },
   ideen:        { share: 0.05, min: 1500, max: 30000 },
   szenen:       { share: 0.05, min: 1500, max: 30000 },
+  innenleben:   { share: 0.03, min: 1000, max: 12000 },
   nachbarn:     { share: 0.02, min: 800,  max: 6000 },
   lektorat:     { share: 0.04, min: 2000, max: 16000 },
   recherche:    { share: 0.03, min: 1500, max: 12000 },
@@ -85,7 +86,7 @@ const HISTORY_MIN_SHARE = 0.15;
 // [#id], Änderungsnotiz, Welt-Fakten und Format-Regeln bleiben ganz.
 const SHRINKABLE = {
   figuren: 'figuren', zeitstrahl: 'zeitstrahl', kontinuitaet: 'kontinuitaet',
-  buchIdeen: 'ideen', szenen: 'szenen', nachbarn: 'nachbarn', lektorat: 'lektorat',
+  buchIdeen: 'ideen', szenen: 'szenen', innenleben: 'innenleben', nachbarn: 'nachbarn', lektorat: 'lektorat',
   recherche: 'recherche', quellen: 'quellen',
 };
 
@@ -102,7 +103,7 @@ function historyReserve(history, total) {
  * Deckel, mit denen der System-Prompt in `available` Zeichen passt: die schrumpf-
  * baren Blöcke anteilig gekürzt (gleicher Faktor für alle). `sizes` = Zeichen je
  * Baustein des letzten Baus.
- * @returns {null | { figuren, zeitstrahl, kontinuitaet, ideen, szenen, nachbarn, lektorat, recherche, quellen }}
+ * @returns {null | { figuren, zeitstrahl, kontinuitaet, ideen, szenen, innenleben, nachbarn, lektorat, recherche, quellen }}
  *   null = passt schon (oder es gibt nichts zu kürzen).
  */
 function shrinkKontextCaps(sizes, sysChars, available) {
@@ -203,7 +204,7 @@ function formatPromptSizes(sizes = {}, extra = {}) {
   const k = (n) => `${((Number(n) || 0) / 1000).toFixed(1)}K`;
   return `Prompt-Zeichen: Block1 ${k(sizes.block1)} (System ${k(sizes.system)}, Figuren ${k(sizes.figuren)} [${sizes.figurenModus || '-'}], `
     + `Buchbewertung ${k(sizes.review)}, Titel ${k(sizes.titel)}, Zeitstrahl ${k(sizes.zeitstrahl)}, Kontinuität ${k(sizes.kontinuitaet)}) · Block2 ${k(sizes.block2)} (Abschnitt ${k(sizes.abschnitt)}, `
-    + `Änderungen ${k(sizes.aenderungen)}, Figuren-Nachtrag ${k(sizes.figurenAbschnitt)}, Ideen ${k(sizes.ideen)}, Buch-Ideen ${k(sizes.buchIdeen)}, frühere Szenen ${k(sizes.szenen)}, Welt ${k(sizes.welt)}, Stimmen ${k(sizes.stimmen)}, Recherche ${k(sizes.recherche)}, Quellen ${k(sizes.quellen)}, Lektorat ${k(sizes.lektorat)}) · `
+    + `Änderungen ${k(sizes.aenderungen)}, Figuren-Nachtrag ${k(sizes.figurenAbschnitt)}, Ideen ${k(sizes.ideen)}, Buch-Ideen ${k(sizes.buchIdeen)}, frühere Szenen ${k(sizes.szenen)}, Innenleben ${k(sizes.innenleben)}, Welt ${k(sizes.welt)}, Stimmen ${k(sizes.stimmen)}, Recherche ${k(sizes.recherche)}, Quellen ${k(sizes.quellen)}, Lektorat ${k(sizes.lektorat)}) · `
     + `Buch-Kontext ${k(extra.buchKontext)} · Figuren aus Frage ${k(extra.figurenFrage)} · Verlauf ${k(extra.verlauf)} (${extra.verlaufNachrichten || 0} Nachrichten).`;
 }
 

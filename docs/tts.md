@@ -65,7 +65,7 @@ Reines Lesen: **keine DOM-Mutation**, kein Save-Pfad, kein `data-bid`, kein Stal
 - **Lese-Container:** `#editor-card .page-content-view:not(.page-content-view--editing)` — bewusst nicht das contenteditable. Eigener Scroll-Container → `_ttsScrollViewIntoView` nudgt `scrollTop`.
 - **Dock-Sichtbarkeit:** `_ttsHasReadableText` parst `renderedPageHtml` in ein inertes `<template>` und fragt `hasTtsText` — dieselbe Regel wie die Segmentierung (eine Seite aus nur einer Tabelle zeigt keinen Knopf). Gemerkt pro HTML-Stand.
 - **Start-Position:** nicht-leere Markierung in der Leseansicht → ab deren Satz; sonst gemerkte Stelle dieser Seite (`localStorage tts.pos.<pageId>`, 14 Tage, Abgleich über den Satztext); sonst Anfang. Abgebrochen → Stelle merken, zu Ende gehört → vergessen.
-- **«Vorlesen ab hier»** ([Lese-Bubble](notebook-editor.md#lese-bubble), `ttsFromSelection`): ab dem Satz der Markierung, auch mitten in einer laufenden Session (pausiert → läuft weiter); auf einer Tabelle oder einem Diagramm ab dem nächsten Satz danach. Die Markierung wird dabei aufgehoben.
+- **«Vorlesen ab hier»** ([Lese-Bubble](notebook-editor/toolbar.md#lese-bubble), `ttsFromSelection`): ab dem Satz der Markierung, auch mitten in einer laufenden Session (pausiert → läuft weiter); auf einer Tabelle oder einem Diagramm ab dem nächsten Satz danach. Die Markierung wird dabei aufgehoben.
 - **Während des Vorlesens:** Klick in den Text springt zum Satz (nicht auf Links, Lektorat-/Chat-Markierungen, Erwähnungen, Belege; nicht beim Markieren). Tastatur: Leertaste Pause/Weiter (ausser ein Bedienelement hat den Fokus), ←/→ Satz zurück/vor (auch mit Fokus im Dock).
 - **Weiterlesen** (`continueReading`, `localStorage tts.continue`): am natürlichen Seitenende die nächste Seite **desselben Kapitels** öffnen und von vorn lesen; Kapitelgrenze = Ende. Bricht ab, sobald der User woanders hin navigiert oder in den Edit-Modus geht.
 - **Lifecycle** (`_initTtsProof`): Stop bei `book:changed`/`view:reset`, Wechsel in den Edit-Modus und Seitenwechsel; `renderedPageHtml`-Watch → `updateSegments` (Fremd-Änderung nachgeladen, Lektorat-Markierungen ein/aus).
@@ -92,12 +92,6 @@ Reines Lesen: **keine DOM-Mutation**, kein Save-Pfad, kein `data-bid`, kein Stal
 - Kein Audio persistiert (nur flüchtige Caches in Prozess und Browser). Ein einzelner Satz-Fehler stoppt die Session nicht.
 - **Kein Abspielen nach Stop** — Stop nullt die Session, abortet Requests, pausiert Audio, revokiert Object-URLs.
 - Abschaltbar über `tts.enabled=false` (Default) → Dock auf beiden Oberflächen nicht im DOM, Routen `404`.
-
-## Tests
-
-- Unit: [tts-segment-dom.test.mjs](../tests/unit/tts-segment-dom.test.mjs) (`<br>`, Listen, Verschachtelung, Skip-Blöcke, Korrektur-Einschübe, Klick-Position, Normalisierung), [tts-player.test.mjs](../tests/unit/tts-player.test.mjs) (Ablauf, Vor während des Ladens, Zurück, 408 ohne / 503 mit Retry, fatale Status, Cache, Pause beim Laden, `updateSegments`, Tempo auch über den Satzwechsel, Autoplay-Sperre pausiert statt zu überspringen, Stop), [tts-proof.test.mjs](../tests/unit/tts-proof.test.mjs) + [tts-segment.test.mjs](../tests/unit/tts-segment.test.mjs) (Satz-/Chunk-Logik), [tts-config-delivery.test.js](../tests/unit/tts-config-delivery.test.js) (Secret-Leck-Schutz).
-- Integration: [tts-proxy.test.js](../tests/integration/tts-proxy.test.js) (`/tts/speak`: disabled/no-text/forward/502/408, `/v1`-Strip, Voice aus Buch-Locale, fremdes Buch → 403, Audio-Cache, `pcm`-Fallback), [share-tts.test.js](../tests/integration/share-tts.test.js) (`/share/:token/tts`: disabled/Token/no-text/OK+Voice/502, fremder Text → 422, normalisierter Text ok, Ratenlimit → 429).
-- E2E: [tts-proof.spec.js](../tests/e2e/tts-proof.spec.js) (Notebook-Harness [tts-harness.html](../tests/fixtures/tts-harness.html): Dock, Highlight, Durchlesen, Pause/Resume, Vor/Zurück, Vor während des Ladens, Klick-Sprung, Start ab Markierung, gemerkte Stelle, Pfeiltasten mit Fokus im Dock, `<br>`, Stop-Aufräumen, 404/401, ein Fehler-Toast), [share-tts.spec.js](../tests/e2e/share-tts.spec.js) (Share-Harness [share-tts-harness.html](../tests/fixtures/share-tts-harness.html): Dock, `<br>`, Vor/Zurück pausiert, Tempo, Fehler-Status ohne eingefrorene Tasten, kein Stop im Hintergrund).
 
 ## Betreiber (self-hosted Backend)
 

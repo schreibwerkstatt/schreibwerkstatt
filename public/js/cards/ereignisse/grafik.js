@@ -10,6 +10,7 @@ import { eventZeit } from './zeit.js';
 import { chapterGroupLabel } from '../../chapter-groups.js';
 import { dateTimeFormat } from '../../utils.js';
 import { lsGet, lsSet } from '../../safe-storage.js';
+import { scrollMotion } from '../../utils/glide.js';
 
 export const GRAFIK_ANSICHTEN = ['spuren', 'erzaehlt'];
 const VIEW_KEY = 'ereignisse.viewMode';
@@ -128,7 +129,7 @@ export const grafikMethods = {
   },
   grafikScrollToEvent(id, el = this.$refs.grafikScroll) {
     const x = this._grafikX(id);
-    if (el && x != null) el.scrollTo({ left: x - el.clientWidth / 2, behavior: 'smooth' });
+    if (el && x != null) el.scrollTo({ left: x - el.clientWidth / 2, behavior: scrollMotion() });
   },
 
   // ── Beschriftungen ────────────────────────────────────────────────────────

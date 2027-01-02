@@ -1,0 +1,59 @@
+<!-- Aktionsmenü einer Idee (⋯-Knopf, Rechtsklick/Long-Press auf die Zeile),
+     Mechanik aus action-menu.js. Via x-teleport zu <body>, weil .ideen-list im
+     Split-View einen Scroll-Container darstellt (max-height + overflow-y) und
+     ein lokales position:absolute-Popover dort abgeschnitten würde. -->
+<template x-teleport="body">
+  <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
+    <template x-if="menuOpenIdee()">
+      <div>
+        <div class="context-menu-header" x-text="menuOpenIdee()?.content"></div>
+        <!-- «Bearbeiten» zuerst (DESIGN.md «Werkstatt-Bedienvertrag»). -->
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="startEditIdee(menuOpenIdee())"
+                :disabled="busy">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+          <span x-text="$app.t('ideen.edit')"></span>
+        </button>
+        <div class="context-menu-sep" role="separator"></div>
+        <!-- Stufen-Leiter mit Häkchen an der aktuellen. Der einzige Schreibpfad der Achse (setIdeeStatus) — dieselbe
+             Methode, die im Board der Drag aufruft. -->
+        <div class="context-menu-header context-menu-header--inline" x-text="$app.t('ideenBoard.list.status')"></div>
+        <template x-for="target in statusChoices(menuOpenIdee())" :key="target">
+          <button type="button" role="menuitemradio" class="context-menu-item context-menu-item--icon"
+                  :class="{ 'context-menu-item--on': ideeStatus(menuOpenIdee()) === target }"
+                  :aria-checked="ideeStatus(menuOpenIdee()) === target"
+                  @click="setIdeeStatus(menuOpenIdee(), target)"
+                  :disabled="busy">
+            <svg class="icon" aria-hidden="true"><use :href="ideeStatus(menuOpenIdee()) === target ? '/icons.svg#check' : '/icons.svg#circle'"/></svg>
+            <span x-text="statusLabel(target)"></span>
+          </button>
+        </template>
+        <div class="context-menu-sep" role="separator"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="openLinkPicker(actionMenuAnchor(), menuOpenIdee())"
+                :disabled="busy || isPendingIdee(menuOpenIdee())"
+                :data-tip="isPendingIdee(menuOpenIdee()) ? $app.t('ideen.link.pending') : null">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
+          <span x-text="$app.t('ideen.link.add')"></span>
+        </button>
+        <!-- Verschieben nur, solange die Idee offen ist: eine abgeschlossene
+             Idee ist die Spur einer Entscheidung an DIESER Stelle (der
+             Server lehnt den Move ab, IDEE_CLOSED). -->
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                x-show="isOpenIdee(menuOpenIdee())"
+                @click="startMoveIdee(actionMenuAnchor(), menuOpenIdee())"
+                :disabled="busy">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-left"/></svg>
+          <span x-text="$app.t('ideen.move')"></span>
+        </button>
+        <div class="context-menu-sep" role="separator"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger"
+                @click="deleteIdee(menuOpenIdee())"
+                :disabled="busy">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+          <span x-text="$app.t('ideen.delete')"></span>
+        </button>
+      </div>
+    </template>
+  </div>
+</template>

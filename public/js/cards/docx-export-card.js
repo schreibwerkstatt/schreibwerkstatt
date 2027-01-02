@@ -85,7 +85,8 @@ export function registerDocxExportCard() {
           this.exportSnapshots = [];
         },
         onViewReset: () => {
-          this._resetExportRun();
+          // Startseite: ein laufender Export geht weiter, sonst käme sein Download nie.
+          if (!this.exporting) this._resetExportRun();
           this._clearSavedFlash();
           this.exportScope = 'book';
           this.exportChapterId = null;
@@ -93,7 +94,7 @@ export function registerDocxExportCard() {
           this.exportSnapshots = [];
           this.exportSnapshotId = '';
           this.activeTab = 'layout';
-          this._resetReview();
+          if (!this.reviewBusy) this._resetReview();
         },
       });
       this._initScopeWatches();

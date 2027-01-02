@@ -13,7 +13,7 @@
 //   7. Unter der Markierung zeigt der Tooltip nach unten, nicht über sie.
 //   8. Fett/Kursiv, wo die Absatzart es schon setzt: inaktiv mit Begründung.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit, selectRange } = require('./_helpers/notebook');
 
 const BUBBLE = '.edit-bubble-toolbar';

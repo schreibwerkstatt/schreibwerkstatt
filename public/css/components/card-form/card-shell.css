@@ -231,7 +231,7 @@
    in .card-actions / .card-header-aside) bleiben oben rechts verankert statt in
    eine eigene Zeile darunter umzubrechen. Die Titelspalte schrumpft
    (flex 1 1 0 / min-width 0) und der Titel bricht bei Bedarf um.
-   Reine Text-Button-Leisten OHNE Titelspalte (Export/Admin) sind ausgenommen
+   Reine Text-Button-Leisten OHNE Titelspalte (Admin) sind ausgenommen
    und behalten ihren Full-Width-Stack (base .card-header column-Regel). */
 @media (max-width: 768px) {
   .card-header:has(.card-header-titlebar) {
@@ -266,11 +266,12 @@
      Splitter, in dem ein halber Tab steht und der Rest nur per Wischen
      erreichbar ist. Darum bricht eine Action-Leiste MIT Tab-Reihe auf Touch in
      die eigene, volle Zeile; dort passt die Reihe meist ganz hinein und muss
-     gar nicht scrollen. Icon-Leisten ohne Tabs behalten die Kopfzeile. */
-  .card-header:has(.card-header-titlebar):has(> .card-actions > .tabs) {
+     gar nicht scrollen. Icon-Leisten ohne Tabs behalten die Kopfzeile.
+     Dasselbe gilt fuer die Umfang-Auswahl der Export-Karten (Felder + Textknopf). */
+  .card-header:has(.card-header-titlebar):has(> .card-actions > :is(.tabs, .export-scope-picker)) {
     flex-wrap: wrap;
   }
-  .card-header:has(.card-header-titlebar) > .card-actions:has(> .tabs) {
+  .card-header:has(.card-header-titlebar) > .card-actions:has(> :is(.tabs, .export-scope-picker)) {
     flex-basis: 100%;
     justify-content: flex-start;
     margin-left: 0;

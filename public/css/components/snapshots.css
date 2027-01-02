@@ -32,7 +32,7 @@
   margin-bottom: var(--space-lg);
   padding: var(--space-sm) var(--space-md);
   padding-inline-end: calc(var(--space-md) + var(--space-xl));
-  border-inline-start: 3px solid var(--color-border);
+  border-inline-start: var(--border-accent) solid var(--color-border);
   background: var(--color-bg);
   border-radius: var(--radius-none);
 }
@@ -121,7 +121,7 @@
   margin-bottom: var(--space-md);
   padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--color-border);
-  border-inline-start: 3px solid var(--card-accent, var(--color-border));
+  border-inline-start: var(--border-accent) solid var(--card-accent, var(--color-border));
   border-radius: var(--radius-none);
 }
 .snapshots-pubdiff__title {
@@ -140,7 +140,7 @@
 .snapshots-entry {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-none);
-  border-inline-start: 3px solid var(--card-accent, var(--color-border));
+  border-inline-start: var(--border-accent) solid var(--card-accent, var(--color-border));
   overflow: hidden;
 }
 .snapshots-entry--added   { border-inline-start-color: var(--color-success); }

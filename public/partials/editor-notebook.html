@@ -25,12 +25,11 @@
       <template x-if="currentPage && canEdit()">
         <textarea class="card-title card-title--input" rows="1"
                   :value="currentPage.name"
+                  x-fit-height
                   x-init="const fit = () => $nextTick(() => $fitHeight());
                           fit();
                           $watch('currentPage?.id', fit);
-                          $watch('currentPage?.name', fit);
-                          $watch('showEditorCard', v => v && fit());
-                          $watch('pageEditorFullscreen', fit);"
+                          $watch('currentPage?.name', fit);"
                   @input="$fitHeight()"
                   @focusin="$fitHeight()"
                   @blur="$fitHeight(); renameCurrentPage($event)"
@@ -136,7 +135,7 @@
     <span class="editor-draft-banner__text"
           x-text="t('edit.draftRecovery.banner', { when: pendingDraft?.savedAt ? formatDate(pendingDraft.savedAt) : '' })"></span>
     <button type="button" class="editor-draft-banner__action"
-            @click="resumeDraft()"
+            @click="resumeDraft()" :disabled="!canStartEdit()"
             x-text="t('edit.draftRecovery.resume')"></button>
     <button type="button" class="editor-draft-banner__discard"
             @click="discardDraft()"

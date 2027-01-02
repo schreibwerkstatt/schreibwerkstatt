@@ -34,6 +34,7 @@ require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { qMarks } = require('../lib/validate');
 const { followMovedPages } = require('./page-chapter-follow');
+const { parseJsonCol } = require('../lib/json-col');
 
 // Maximale Kapitel-Verschachtelung. Top-Level = 1, Sub = 2, Sub-Sub = 3.
 // PDF-Renderer mapped 1→h1, 2→h2, 3→h3. Organizer-DnD blockt tiefer.
@@ -218,10 +219,7 @@ function _getRowStmt() {
 function getOrder(bookId) {
   const r = _getRowStmt().get(bookId);
   if (!r) return null;
-  let tree = null;
-  try { tree = JSON.parse(r.order_json); }
-  catch { tree = null; }
-  return { tree, updated_at: r.updated_at, updated_by: r.updated_by };
+  return { tree: parseJsonCol(r.order_json), updated_at: r.updated_at, updated_by: r.updated_by };
 }
 
 const _upsertStmt = db.prepare(`

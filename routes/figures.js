@@ -65,7 +65,7 @@ router.get('/:book_id', (req, res) => {
   res.json(listFigurenWithDetails(req.bookId, sessionEmail(req)));
 });
 
-// Beziehungsprüfung des Katalogs (docs/finetuning.md#beziehungsprüfung): dieselbe
+// Beziehungsprüfung des Katalogs (docs/finetuning/qualitaet.md#beziehungsprüfung): dieselbe
 // Prüfung, die den Fine-Tuning-Export anhält — hier nur als Hinweis. Keine KI,
 // nur Daten; nach jeder Korrektur sofort aktuell.
 router.get('/:book_id/relation-check', async (req, res) => {

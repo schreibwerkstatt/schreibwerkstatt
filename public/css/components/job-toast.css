@@ -14,14 +14,14 @@
   gap: var(--space-md);
   padding: var(--space-md) var(--space-lg);
   border: 1px solid var(--color-border);
-  border-left-width: 3px;
+  border-left-width: var(--border-accent);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: var(--shadow-md);
   font-size: var(--font-size-sm);
   color: var(--color-text);
   max-width: 360px;
-  animation: jobToastFadeIn var(--duration-slow) ease-out;
+  animation: cardFadeIn var(--duration-slow) ease-out;
 }
 .job-toast--ok  { border-left-color: var(--color-ok-border);  background: var(--color-ok-bg);  color: var(--color-ok-text); }
 .job-toast--err { border-left-color: var(--color-err-border); background: var(--color-err-bg); color: var(--color-err-text); }
@@ -35,10 +35,6 @@
 .job-toast-action { flex: 0 0 auto; }
 .job-toast-close { flex: 0 0 auto; width: 22px; height: 22px; --close-pad: 0; }
 
-@keyframes jobToastFadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
 @media (prefers-reduced-motion: reduce) {
   .job-toast { animation: none; }
 }

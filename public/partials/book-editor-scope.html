@@ -10,7 +10,7 @@
     <span x-data="menu()" class="editor-edit-status menu-anchor">
       <button type="button" class="badge badge--sm editor-edit-status__trigger book-editor-scope__goal" :class="'badge--redaktion-' + currentReviewGoal()"
               x-bind="trigger" aria-haspopup="menu" :data-tip="$app.t('bookEditor.review.goalTip')"
-              x-text="$app.t('bookEditor.review.progress', { status: $app.editStatusLabel(currentReviewGoal()), ...reviewProgress() })"></button>
+              x-text="reviewProgressLabel()"></button>
       <div class="context-menu context-menu--dropdown editor-edit-status__menu" x-bind="panel" x-cloak>
         <div class="context-menu-header" x-text="$app.t('bookEditor.review.goalLabel')"></div>
         <template x-for="st in $store.badges.editStatusChain" :key="st">
@@ -21,6 +21,19 @@
             <span x-text="$app.editStatusLabel(st)"></span>
           </button>
         </template>
+        <div class="context-menu-sep" role="separator" x-show="reviewCanStartRound() || reviewRoundAt"></div>
+        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="reviewCanStartRound()"
+                :data-tip="$app.t('bookEditor.review.roundStartTip')"
+                @click="startReviewRound()">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
+          <span x-text="$app.t('bookEditor.review.roundStart')"></span>
+        </button>
+        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="reviewRoundAt"
+                :data-tip="$app.t('bookEditor.review.roundEndTip')"
+                @click="endReviewRound()">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+          <span x-text="$app.t('bookEditor.review.roundEnd')"></span>
+        </button>
       </div>
     </span>
   </template>

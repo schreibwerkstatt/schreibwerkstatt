@@ -128,7 +128,7 @@ test('onEnd der Boards reicht das Promise seines Speicherns weiter', () => {
     assert.ok(ends.length > 0, `${f}: kein onEnd gefunden`);
     for (const m of ends) {
       if (m[2]) assert.match(m[3], /return this\.\w+SortEnd\(/, `${f}: onEnd ohne return`);
-      else assert.match(m[4], /^this\.\w+SortEnd\(evt\),$/, f);
+      else assert.match(m[4], /^this\.\w+SortEnd\(evt\b.*\),$/, f);
     }
   }
 });

@@ -8,7 +8,7 @@
 //
 // Der Fetch wird per Route-Interception festgehalten, bis der Test ihn
 // freigibt; nur so ist der Zwischenzustand im echten Template-Baum greifbar.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test.describe.configure({ mode: 'serial' });

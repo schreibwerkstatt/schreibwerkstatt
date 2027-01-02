@@ -19,6 +19,8 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EXCLUSIVE_CARDS } from '../../public/js/cards/feature-registry.js';
+import { ASIDE_MODULES } from '../../public/js/app/aside-modules.js';
 
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
@@ -27,6 +29,9 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 const APP = join(ROOT, 'public', 'js', 'app.js');
 const STATE = join(ROOT, 'public', 'js', 'app', 'app-state.js');
 const GETTERS = join(ROOT, 'public', 'js', 'app', 'app-root-getters.js');
+
+// Verzeichnisse, aus denen Root-Flags entstehen: `Object.fromEntries(NAME.map(x => [x.flag, …]))`.
+const FLAG_TABLES = { EXCLUSIVE_CARDS, ASIDE_MODULES };
 
 const sfCache = new Map();
 function sourceFile(file) {
@@ -77,6 +82,8 @@ function keysOfExpr(file, expr, depth) {
   if (ts.isCallExpression(expr)) {
     const callee = expr.expression.getText();
     if (callee === 'makeHeartbeatTracker') return heartbeatKeys(expr);
+    const table = /^Object\.fromEntries\((\w+)\.map\((\w+) => \[\2\.flag,/.exec(expr.getText())?.[1];
+    if (FLAG_TABLES[table]) return FLAG_TABLES[table].map(e => e.flag).filter(Boolean);
     // Slice-Aufruf `fooState()`: Rückgabe der Arrow-Funktion auswerten.
     if (ts.isIdentifier(expr.expression)) return keysOfName(file, expr.expression.text, depth + 1, { call: true });
   }

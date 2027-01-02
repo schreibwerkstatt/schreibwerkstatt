@@ -1,7 +1,7 @@
 // Command-Palette gegen die ECHTE App: Fokus nach Klicks neben einen Eintrag,
 // Optik des Suchfelds (generische input[type=text]-Regel darf nicht gewinnen),
 // Handy: Schliessen-Knopf und Panelhöhe über der Bildschirmtastatur.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootSeededBook } = require('./_helpers/app');
 
 const open = async (page) => {
@@ -47,29 +47,32 @@ test('Palette: Suchfeld ohne eigenen Kasten, Text bündig mit der Liste', async 
   await expect(page.locator('.palette-close')).toBeHidden();
 });
 
-test('Palette am Handy: Schliessen-Knopf, Panel endet über der Bildschirmtastatur', async ({ page }) => {
-  // Tastatur-Attrappe: Headless-Chromium fährt keine aus, darum ein eigener
-  // visualViewport, dessen Höhe der Test ändert.
-  await page.addInitScript(() => {
-    const vv = new EventTarget();
-    Object.assign(vv, { offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, width: 390, height: 844, scale: 1 });
-    Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+test.describe('frischer Start', () => {
+  test.use({ freshApp: true }); // Skript vor dem Start
+  test('Palette am Handy: Schliessen-Knopf, Panel endet über der Bildschirmtastatur', async ({ page }) => {
+    // Tastatur-Attrappe: Headless-Chromium fährt keine aus, darum ein eigener
+    // visualViewport, dessen Höhe der Test ändert.
+    await page.addInitScript(() => {
+      const vv = new EventTarget();
+      Object.assign(vv, { offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, width: 390, height: 844, scale: 1 });
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await bootSeededBook(page);
+    await open(page);
+    const bottom = () => page.evaluate(() => document.querySelector('.palette-panel').getBoundingClientRect().bottom);
+    expect(await bottom()).toBeGreaterThan(700);
+    await page.evaluate(() => { window.visualViewport.height = 500; window.visualViewport.dispatchEvent(new Event('resize')); });
+    await expect.poll(bottom).toBeLessThanOrEqual(500);
+    // iOS schiebt das sichtbare Band zusätzlich nach unten.
+    await page.evaluate(() => { window.visualViewport.offsetTop = 60; window.visualViewport.dispatchEvent(new Event('scroll')); });
+    await expect.poll(() => page.evaluate(() => document.querySelector('.palette-panel').getBoundingClientRect().top)).toBeGreaterThanOrEqual(60);
+    await expect.poll(bottom).toBeLessThanOrEqual(560);
+    const box = await page.locator('.palette-close').boundingBox();
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(40);
+    await page.locator('.palette-close').click();
+    await expect(page.locator('.palette-overlay')).toBeHidden();
   });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await bootSeededBook(page);
-  await open(page);
-  const bottom = () => page.evaluate(() => document.querySelector('.palette-panel').getBoundingClientRect().bottom);
-  expect(await bottom()).toBeGreaterThan(700);
-  await page.evaluate(() => { window.visualViewport.height = 500; window.visualViewport.dispatchEvent(new Event('resize')); });
-  await expect.poll(bottom).toBeLessThanOrEqual(500);
-  // iOS schiebt das sichtbare Band zusätzlich nach unten.
-  await page.evaluate(() => { window.visualViewport.offsetTop = 60; window.visualViewport.dispatchEvent(new Event('scroll')); });
-  await expect.poll(() => page.evaluate(() => document.querySelector('.palette-panel').getBoundingClientRect().top)).toBeGreaterThanOrEqual(60);
-  await expect.poll(bottom).toBeLessThanOrEqual(560);
-  const box = await page.locator('.palette-close').boundingBox();
-  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(40);
-  await page.locator('.palette-close').click();
-  await expect(page.locator('.palette-overlay')).toBeHidden();
 });
 
 test('Palette: Label verschiebt sich beim Tippen nicht (Treffer so breit wie der Rest)', async ({ page }) => {

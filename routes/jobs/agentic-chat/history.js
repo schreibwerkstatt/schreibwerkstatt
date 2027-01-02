@@ -6,6 +6,7 @@
 const { buildChatMessageHistory } = require('../shared');
 const { getSessionKind } = require('../../../db/chat-sessions');
 const { formatCitationNote, formatSourceNote, formatConsultedNote, formatBefundeNote, formatIdeenNote, formatMissingNote, stripHistoryNote } = require('../../../lib/chat-history-note');
+const { parseJsonCol } = require('../../../lib/json-col');
 
 // Modell-Drift: schreibt Prosa-Antwort und hängt am Ende ```json\n{}\n``` als
 // Compliance-Theater an. extractBalancedJson greift dann das leere {} → antwort
@@ -39,8 +40,7 @@ function _stripEcho(row) {
 }
 
 function _ciOf(row) {
-  if (!row.context_info) return null;
-  try { return JSON.parse(row.context_info); } catch { return null; }
+  return parseJsonCol(row.context_info);
 }
 
 // Belegmarker einer Recherche-Antwort (`<cite index="N-…">TEXT</cite>` der

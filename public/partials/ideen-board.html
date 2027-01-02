@@ -18,7 +18,7 @@
      Schmal steht der Chat ueber dem Board (`--aside-first`). -->
 <div class="aside-split main-aside-split aside-split--aside-first ideen-split fullscreen-shell" id="ideen-board-split"
      x-data="ideenBoardCard" x-show="$app.showIdeenBoardCard" x-cloak
-     x-aside-resize="'asideZoom'" :class="{ 'aside-split--beside': $app.layoutNow().beside === 'ideen', 'aside-split--zoom': $store.shell.boardChats.ideen.zoom }">
+     x-aside-resize="'asideZoom'" :class="$app.asideSplitClass('ideen')">
 <div class="card card--ideenboard" id="ideen-board-card">
   <div class="card-header card-header--subline">
     <div class="card-header-titlebar">
@@ -103,7 +103,7 @@
   <!-- @include ideen-board-menu -->
 </div><!-- /.card--ideenboard -->
 
-<div :class="$app.layoutNow().stacked === 'ideen' ? 'aside-split-stack' : 'display-contents'">
+<div :class="$app.asideStackClass('ideen')">
 <div class="display-contents" data-ablage-dock="ideen"></div>
 <!-- @include ideen-chat -->
 <div class="aside-stack-handle" x-aside-stack-resize></div>

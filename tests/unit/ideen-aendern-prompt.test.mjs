@@ -27,6 +27,15 @@ test('Buch-Chat: Verweis auf den Ideen-Chat als eigene Regel, nicht in der final
   assert.doesNotMatch(fa.description, /Ideen-Chat/, 'Werkzeug-Budget: Regel gehört in den System-Block');
 });
 
+// Prod (Session 265): zwei Planungsantworten ohne einen Vorschlag; die Autorin übertrug
+// fünf Ideen von Hand. Ohne Schreibrecht fehlt das Werkzeug, dann auch die Regel.
+test('Buch-Chat: empfohlene Planungsschritte von sich aus als Idee abgeben, nur mit propose_idee', () => {
+  const prompt = (toolNames) => textOf(P.buildBookChatAgentSystemPrompt('B', [], null, null, 6, { toolNames }));
+  assert.match(prompt(['propose_idee', 'list_chapters', 'final_answer']), /PLANUNG FESTHALTEN:.*ohne dass er darum bittet.*`list_chapters`/);
+  assert.match(prompt(['propose_idee', 'final_answer']), /PLANUNG FESTHALTEN:(?!.*list_chapters)/);
+  assert.doesNotMatch(prompt(['list_chapters', 'final_answer']), /PLANUNG FESTHALTEN/);
+});
+
 // Prod (Amoklauf, Session 274): der Chat sah eine 624-Zeichen-Idee nur angeschnitten
 // und verzichtete deshalb aufs Zusammenführen; eine teilweise eingelöste Pendenz
 // blieb unverändert, eine verwandte Idee am selben Abschnitt «nicht geprüft».

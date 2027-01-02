@@ -44,7 +44,7 @@
   padding: var(--space-md);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--card-accent, var(--color-accent));
+  border-left: var(--border-accent) solid var(--card-accent, var(--color-accent));
   border-radius: var(--radius-md);
 }
 .onboarding-step.is-done {

@@ -105,7 +105,9 @@ test('markReviewed stuft ein seither bearbeitetes «final» nicht zurück', asyn
 
 test('Wahl je Buch gemerkt; gelöschtes Kapitel fällt auf das ganze Buch zurück', () => {
   const c = ctx();
-  c.scopeChapterId = '20';
+  c.chooseScope('20');
+  c._revealInScope(2); // Sprung aus der Suche: wechselt, zählt aber nicht als Wahl
+  assert.equal(c.scopeChapterId, '10');
   c.setReviewGoal('final');
   const d = ctx();
   d._restoreReviewPrefs(true);
@@ -129,4 +131,45 @@ test('Suche: Treffer ausserhalb wird erst gezeigt, nie ungesehen ersetzt oder ü
   c.scopeChapterId = '10';
   c.findNext();
   assert.deepEqual([c.scopeChapterId, c.findIndex], ['20', 0]);
+});
+
+test('Neue Runde: alles wieder offen, Stufen bleiben, erneut Markieren zählt', async () => {
+  const c = ctx();
+  c.blocks.length = 0;
+  c.blocks.push(ch(20), pg(4), pg(5));
+  const at = (t) => `2026-03-0${t}T00:00:00.000Z`;
+  badges.editStatus = { 4: entry('final', { updated_at: at(1) }), 5: entry('redigiert', { updated_at: at(2) }) };
+  assert.equal(c.reviewCanStartRound(), true);
+  let offered = 0;
+  window.__app.offerSnapshot = async () => { offered++; };
+  await c.startReviewRound();
+  assert.deepEqual([c.reviewProgress(), offered], [{ done: 0, total: 2 }, 1]);
+  assert.equal(c.reviewMarkStatus(c.blocks[1]), 'final', 'der Knopf nennt die Stufe, die er setzt');
+  const set = window.__app.setPageEditStatus;
+  window.__app.setPageEditStatus = async (id, st) => { await set(id, st); badges.editStatus[id].updated_at = at(3); };
+  await c.markReviewed(c.blocks[1]);
+  assert.equal(c.log.includes('set 4 final'), true);
+  assert.deepEqual(c.reviewProgress(), { done: 1, total: 2 });
+
+  const d = ctx([ch(20), pg(4), pg(5)]);
+  badges.editStatus = { 4: entry('final', { updated_at: at(1) }) };
+  d._restoreReviewPrefs(true);
+  assert.equal(d.reviewProgress().done, 0, 'Runde übersteht ein Neuladen');
+  d.endReviewRound();
+  assert.equal(d.reviewProgress().done, 1);
+});
+
+test('Neue Runde mit ungespeichertem Text: erst speichern, sonst keine Fassung anbieten', async () => {
+  const c = ctx();
+  badges.editStatus = { 4: entry('final', { updated_at: '2026-03-01T00:00:00.000Z' }) };
+  let offered = 0;
+  window.__app.offerSnapshot = async () => { offered++; };
+  c.dirtyCount = 1;
+  c.saveAllDirty = async () => { c.log.push('saveAll'); };
+  await c.startReviewRound();
+  assert.deepEqual([c.log, offered], [['saveAll'], 0]);
+  c.saveAllDirty = async () => { c.dirtyCount = 0; };
+  c.reviewRoundAt = '';
+  await c.startReviewRound();
+  assert.equal(offered, 1);
 });

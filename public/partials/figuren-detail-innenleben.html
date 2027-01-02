@@ -1,0 +1,58 @@
+<!-- @expects f -->
+<!-- Figur-Detail: Innenleben aus dem Buchtext (Muster unter Druck, Wissensstand, Sichten).
+     String-Include in figuren-detail.html (steht im x-for über die Figuren).
+     Scope: `figurenCard` + `f`. Methods: public/js/book/figuren-innenleben.js. -->
+<template x-if="figurInnenlebenZeigen(f)">
+  <section class="figur-group">
+    <h4 class="figur-group-title" x-text="$app.t('figuren.innenleben.title')"></h4>
+    <p class="muted-msg muted-msg--sm" x-show="!figurInnenleben(f)"
+       x-text="$app.t(figurInnenlebenData.scan ? 'figuren.innenleben.leer' : 'figuren.innenleben.nieGelaufen')"></p>
+    <p class="muted-msg muted-msg--sm" x-show="figurInnenlebenData.scan?.veraltet" x-text="$app.t('figuren.innenleben.veraltet')"></p>
+
+    <template x-for="gruppe in ['muster', 'wissen']" :key="gruppe">
+      <div x-show="figurInnenlebenFakten(f, gruppe).length">
+        <div class="card-section-title" x-text="$app.t('figuren.innenleben.' + gruppe)"></div>
+        <template x-for="x in figurInnenlebenFakten(f, gruppe)" :key="x.key">
+          <div class="figur-detail-row">
+            <span class="card-section-title card-section-title--inline" x-text="$app.t('figuren.innenleben.art.' + x.art) + ' '"></span>
+            <span class="figur-detail-value" x-text="x.text"></span>
+            <template x-if="x.page_id">
+              <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: x.page_id, snippet: x.zitat }"></button>
+            </template>
+            <template x-if="x.bis_page_id && x.bis_page_id !== x.page_id">
+              <span><span x-text="$app.t('figuren.innenleben.bis')"></span>
+                <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: x.bis_page_id }"></button></span>
+            </template>
+          </div>
+        </template>
+      </div>
+    </template>
+
+    <div x-show="figurInnenleben(f)?.sichten.length">
+      <div class="card-section-title" x-text="$app.t('figuren.innenleben.sichten')"></div>
+      <template x-for="s in (figurInnenleben(f)?.sichten || [])" :key="s.other_id">
+        <div class="figur-detail-row">
+          <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: s.other_fig_id, label: s.other_name }"></button>
+          <span class="tag" x-show="s.naehe != null" x-text="figurInnenlebenNaehe(s.naehe)"></span>
+          <span class="figur-detail-value" x-text="s.sicht"></span>
+          <ol class="figur-arc-stations" x-show="s.verlauf.length > 1">
+            <template x-for="(v, vi) in s.verlauf" :key="vi">
+              <li>
+                <span x-text="v.was"></span>
+                <template x-if="v.page_id">
+                  <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: v.page_id }"></button>
+                </template>
+              </li>
+            </template>
+          </ol>
+        </div>
+      </template>
+    </div>
+
+    <div class="figur-detail-actions">
+      <button type="button" class="btn-compact" :disabled="figurInnenlebenLoading" @click.stop="runFigurInnenleben()"
+              :data-tip="$app.t('figuren.innenleben.startTip')" x-text="$app.t('figuren.innenleben.start')"></button>
+    </div>
+    <div x-job-progress="{ active: figurInnenlebenLoading, progress: figurInnenlebenProgress, text: figurInnenlebenStatus }"></div>
+  </section>
+</template>

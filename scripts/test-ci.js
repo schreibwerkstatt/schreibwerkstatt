@@ -7,9 +7,9 @@
 //   1. Import-Gate, Prompt-Config, Boot-Smoke
 //   2. Unit, Integration
 //   3. gleichzeitig: E2E-Harness (Port E2E_PORT, Default 8765), App-Specs Chromium in
-//      TEST_CI_SHARDS Shards (Default 8, wie auf der CI-VM: gleicher Zuschnitt, gleiche Vorgaenger;
-//      SMOKE_SHARD ab TEST_CI_SHARD_BASE, lokal reserviert). Sieben von
-//      acht Shards fahren gegen das Prod-Bündel (tests/.tmp/bundle, frisch gebaut),
+//      TEST_CI_SHARDS Shards (Default 10, wie auf der CI-VM: gleicher Zuschnitt, gleiche Vorgaenger;
+//      SMOKE_SHARD ab TEST_CI_SHARD_BASE, lokal reserviert). Die
+//      meisten Shards fahren gegen das Prod-Bündel (tests/.tmp/bundle, frisch gebaut),
 //      der Rest gegen die Einzeldateien: welche Spec wohin, scripts/app-spec-sets.js.
 //      Why: ein Test gegen das Bündel braucht die halbe CPU (3,8 statt 8,1 CPU-s,
 //      gemessen auf der CI-VM), und Prod liefert genau diese Fassung aus.
@@ -39,7 +39,7 @@ const { currentReleasePlan } = require('./release-plan');
 
 const ROOT = path.join(__dirname, '..');
 // Mindestens zwei: je einer fuer Bündel und Einzeldateien (scripts/app-spec-sets.js).
-const SHARDS = Math.max(2, Number(process.env.TEST_CI_SHARDS) || 8);
+const SHARDS = Math.max(2, Number(process.env.TEST_CI_SHARDS) || 10);
 // Nach gemessener Testzeit: der Einzeldatei-Satz braucht rund ein Achtel (CI, 01.01.2027:
 // mit zwei von acht waren seine Shards nach 4–6 min fertig, die des Bündels nach 10).
 const SINGLE_SHARDS = Math.max(1, Math.round(SHARDS / 8));
@@ -92,12 +92,15 @@ const app = (label, set, count, offset, env = {}, extra = {}) => appGroups({
 });
 
 function fullGroups(bundleDir) {
+  const plan = require('./app-spec-times').planShards(require('./app-spec-sets').appSpecSets(), SHARDS);
+  const split = (bins) => ({ split: bins.map((b) => b.files.map((f) => `tests/e2e-app/${f}`)) });
+  const bn = plan.buendel.length;
   return {
-    text: `E2E + ${SHARDS} App-Shards (${BUNDLE_SHARDS} Bündel, ${SINGLE_SHARDS} Einzeldateien)`,
+    text: `E2E + ${SHARDS} App-Shards (${bn} Bündel, ${SHARDS - bn} Einzeldateien)`,
     groups: [
       { name: 'E2E (Fixture-Harness)', args: ['test', '--reporter=list'] },
-      ...app('Bündel', 'buendel', BUNDLE_SHARDS, 0, { BUNDLE_DIR: bundleDir }),
-      ...app('Einzeldateien', 'einzel', SINGLE_SHARDS, BUNDLE_SHARDS),
+      ...app('Bündel', 'buendel', bn, 0, { BUNDLE_DIR: bundleDir }, split(plan.buendel)),
+      ...app('Einzeldateien', 'einzel', SHARDS - bn, bn, {}, split(plan.einzel)),
     ],
   };
 }

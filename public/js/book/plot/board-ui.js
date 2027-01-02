@@ -5,6 +5,7 @@
 
 import { lsGetJSON, lsSetJSON } from '../../safe-storage.js';
 import { getUserPref, setUserPref } from '../../local-prefs.js';
+import { scrollToWhenReady } from '../../utils/scroll-when-ready.js';
 import { syncFilterUsage } from '../../filter-usage.js';
 
 // Dichte: 'normal' (Beschreibung auf drei Zeilen gekappt) | 'compact' (nur die
@@ -53,12 +54,13 @@ export const boardUiMethods = {
   },
 
   // Ansichts-Menü der Filterleiste (view-menu.html, Vertrag in view-menu.js):
-  // Archiv nur, solange es archivierte Akte gibt — sonst wirkt der Haken nicht;
+  // Archiv nur, solange es archivierte Akte gibt (sonst wirkt der Haken nicht) oder
+  // er eingeschaltet ist (sonst bliebe der nächste archivierte Akt ohne Ausweg stehen);
   // die Beat-Schalter nur, solange es Beats gibt.
   viewMenuSpec() {
     const t = (k, p) => window.__app.t(k, p);
     const items = [];
-    if (this.archivedActCount() > 0) {
+    if (this.archivedActCount() > 0 || this.plotShowArchived) {
       items.push({ kind: 'toggle', key: 'archived', on: this.plotShowArchived,
         label: t('plot.archive.show', { n: this.archivedActCount() }),
         toggle: () => { this.plotShowArchived = !this.plotShowArchived; } });
@@ -105,8 +107,8 @@ export const boardUiMethods = {
     if (act?.archiviert && !this.plotShowArchived) this.plotShowArchived = true;
     if (this.isActCollapsed(actId)) this.toggleActCollapsed(actId);
     if (scroll) {
-      this.$nextTick(() => this._plotRoot()?.querySelector(`[data-act-id="${actId}"]`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }));
+      this.$nextTick(() => scrollToWhenReady(
+        () => this._plotRoot()?.querySelector(`[data-act-id="${actId}"]`), { block: 'nearest' }));
     }
   },
 
@@ -177,20 +179,21 @@ export const boardUiMethods = {
     if (key) lsSetJSON(key, Object.keys(next));
   },
 
-  _revealThread(threadId) {
+  // Strang-Zeile aufklappen, mit `scroll` danach in den Blick holen.
+  _revealThread(threadId, { scroll = false } = {}) {
     if (this.isThreadCollapsed(threadId)) this.toggleThreadCollapsed(threadId);
+    if (scroll) {
+      this.$nextTick(() => scrollToWhenReady(
+        () => this._plotRoot()?.querySelector(`[data-plot-cell][data-thread-id="${threadId}"]`), { block: 'nearest' }));
+    }
   },
 
   // ── Leer-Zustand: ersten Akt anlegen ─────────────────────────────────────
-  // Ohne Strang lebt das Eingabefeld im flachen Board (addingAct); gibt es schon
-  // Stränge (alle Akte gelöscht), rendert das Grid — dort heisst der Weg
-  // „geteilten Akt anlegen" (addingActScope = null). Ein addingAct = true allein
-  // bliebe dann unsichtbar, der Knopf wäre tot.
+  // Das Eingabefeld sitzt im Board-Reiter, im flachen Board wie im Raster unter
+  // demselben Schlüssel (geteilter Akt).
   startFirstAct() {
-    this.setPlotView('board'); // die Eingabefelder sitzen im Board-Reiter
-    if ((this.threads || []).length) { this.startAddAct(null); return; }
-    this.addingAct = true;
-    this.$nextTick(() => this._plotRoot()?.querySelector('#partial-plot-board-flat .plot-new-act-input')?.focus());
+    this.setPlotView('board');
+    this.startAddAct(null);
   },
 
   // ── Brainstorm-Lauf eines archivierten Akts ──────────────────────────────

@@ -6,7 +6,9 @@
 // Konsumenten: Abschnitts-Chat-Prompt (prompts/page-chat.js), Chat-Verlaufsnotiz
 // (lib/chat-history-note.js), Werkzeug-Anzeige der agentischen Chats
 // (routes/jobs/agentic-chat/tool-view.js), SearXNG-Treffer (lib/websearch/searxng.js),
-// Struktur-/Welt-Zusammenfassungen (lib/struktur-summary.js, lib/welt-summary.js).
+// Struktur-/Welt-Zusammenfassungen (lib/struktur-summary.js, lib/welt-summary.js),
+// Druckreife-Check (lib/druckreife.js), Ideen-Kontext (lib/idea-context.js), Web-
+// Werkzeuge (routes/jobs/research-web-tools.js), Plot-Prompt (prompts/plot-handwerk.js).
 
 export function clipText(s, max, { trimEnd = false } = {}) {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();

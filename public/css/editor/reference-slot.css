@@ -115,7 +115,7 @@
    ist eine Zeile mit Zeitmarke, Sprecher und Einfüge-Knopf. */
 .reference-oton {
   padding: var(--space-2xs) 0 var(--space-xs) var(--space-sm);
-  border-left: 2px solid var(--card-accent);
+  border-left: var(--border-thick) solid var(--card-accent);
   margin: 0 0 var(--space-xs) var(--space-2xs);
 }
 .reference-oton-row { padding: var(--space-2xs) 0; }

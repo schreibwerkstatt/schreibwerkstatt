@@ -93,7 +93,7 @@
 .research-detail__text--quote {
   font-style: italic;
   padding-left: var(--space-md);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
   color: color-mix(in srgb, var(--color-text) 88%, var(--color-muted));
 }
 
@@ -229,7 +229,7 @@
   flex-direction: column;
   gap: var(--space-sm);
   padding: var(--space-sm);
-  border-left: 3px solid var(--color-warn-text);
+  border-left: var(--border-accent) solid var(--color-warn-text);
   background: var(--color-surface);
 }
 .research-findings__head {
@@ -257,7 +257,7 @@
 .research-finding__stelle {
   margin: var(--space-xs) 0 0;
   padding-left: var(--space-3);
-  border-left: 2px solid var(--color-border);
+  border-left: var(--border-thick) solid var(--color-border);
   font-style: italic;
 }
 .research-finding__why { margin: var(--space-xs) 0 0; font-size: var(--font-size-sm); }

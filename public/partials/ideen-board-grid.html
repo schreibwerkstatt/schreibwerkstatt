@@ -95,7 +95,7 @@
                     <div class="idee-board-card-main">
                       <!-- Text = Knopf, der das Bearbeiten öffnet. -->
                       <template x-if="editingId !== idee.id">
-                        <button type="button" class="idee-board-text text-link" @click="startEdit(idee)" :disabled="busy"
+                        <button type="button" class="idee-board-text text-link" data-dnd-label @click="startEdit(idee)" :disabled="busy"
                                 x-text="idee.content"></button>
                       </template>
                       <!-- Alter nur an offenen Pendenzen: dort ist es eine Frage

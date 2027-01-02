@@ -9,6 +9,7 @@
 //
 // Geprueft wird die Verankerung, nicht die Sichtbarkeit: die Knoten existieren
 // dauerhaft (x-show + x-cloak), ihr Inhalt braucht Fundstellen/Straenge/Graph.
+// @eigener-start: gesucht werden Popover im ganzen Dokument, eine vorher geöffnete Karte brächte ihre mit
 const { test, expect } = require('../e2e/_helpers/fixtures');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 

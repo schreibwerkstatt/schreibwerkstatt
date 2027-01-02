@@ -1,6 +1,7 @@
 'use strict';
 const { wordRegex } = require('../../lib/text-search');
 const { createPacer } = require('../../lib/yield-loop');
+const { nameKey } = require('../../public/js/shared/fold-sharp-s.js');
 // Facetten des Tagebuch-Rückblicks (Themen, Personen, Orte): Namen normalisieren,
 // Schreibvarianten zusammenführen, Belege per Textsuche ergänzen und der Verlauf
 // über die Monate. Pure (kein DB-/AI-State) — SSoT für Job, Belegprüfung und die
@@ -22,7 +23,6 @@ const THEMEN_LABEL_MAX_WORDS = 4;
 const MIN_TERM_LEN = 3;
 
 const _str = (v) => String(v == null ? '' : v).trim();
-const _key = (s) => _str(s).toLocaleLowerCase('de');
 
 // «Name (Zusatz)» → { name, zusatz }; «Basel / Basel-Stadt» → Name + Alias.
 // Der Klammer-Zusatz ist Anzeige (Rolle, Nachname, Art des Orts) und wird NICHT
@@ -40,11 +40,11 @@ function splitName(raw) {
 // eindeutige Liste ohne den Namen selbst.
 function normalizeNennung(item, key = 'name') {
   const { name, slashAliase, zusatz } = splitName(item?.[key]);
-  const seen = new Set([_key(name)]);
+  const seen = new Set([nameKey(name)]);
   const aliase = [];
   for (const a of [...slashAliase, ...(Array.isArray(item?.aliase) ? item.aliase : [])]) {
     const s = splitName(a).name;
-    const k = _key(s);
+    const k = nameKey(s);
     if (!s || seen.has(k)) continue;
     seen.add(k);
     aliase.push(s);
@@ -55,7 +55,7 @@ function normalizeNennung(item, key = 'name') {
   return out;
 }
 
-const _keysOf = (item, key) => [item[key], ...(item.aliase || [])].map(_key).filter(Boolean);
+const _keysOf = (item, key) => [item[key], ...(item.aliase || [])].map(nameKey).filter(Boolean);
 
 // Führt Nennungen zusammen, die einen Namen oder Alias teilen (case-insensitiv):
 // Belege und Aliase werden vereinigt, der Name des ersten Treffers bleibt
@@ -68,7 +68,7 @@ function mergeNennungen(items, key = 'name') {
   for (const raw of items || []) {
     const item = key === 'label' ? { ...raw, label: _str(raw?.label) } : normalizeNennung(raw, key);
     if (!item[key]) continue;
-    const keys = key === 'label' ? [_key(item.label)] : _keysOf(item, key);
+    const keys = key === 'label' ? [nameKey(item.label)] : _keysOf(item, key);
     const hits = [...new Set(keys.map(k => byKey.get(k)).filter(Boolean).map(find))];
     let rec = hits[0];
     if (!rec) {
@@ -81,7 +81,7 @@ function mergeNennungen(items, key = 'name') {
         if (key !== 'label') rec.item.aliase.push(other.item[key], ...other.item.aliase);
         if (!rec.item.zusatz && other.item.zusatz) rec.item.zusatz = other.item.zusatz;
       }
-      if (key !== 'label' && _key(item[key]) !== _key(rec.item[key])) rec.item.aliase.push(item[key]);
+      if (key !== 'label' && nameKey(item[key]) !== nameKey(rec.item[key])) rec.item.aliase.push(item[key]);
       if (key !== 'label') rec.item.aliase.push(...(item.aliase || []));
       if (!rec.item.zusatz && item.zusatz) rec.item.zusatz = item.zusatz;
     }
@@ -94,7 +94,7 @@ function mergeNennungen(items, key = 'name') {
     else {
       // Erste Schreibweise je Schlüssel gewinnt.
       const seen = new Map();
-      for (const a of item.aliase) if (_key(a) !== _key(item[key]) && !seen.has(_key(a))) seen.set(_key(a), a);
+      for (const a of item.aliase) if (nameKey(a) !== nameKey(item[key]) && !seen.has(nameKey(a))) seen.set(nameKey(a), a);
       out.aliase = [...seen.values()];
     }
     return out;
@@ -108,20 +108,23 @@ function _termRe(term) {
   return wordRegex(term, { genitive: true });
 }
 
+// Längstes Stück des Begriffs ohne ß/ss: es steht in beiden Schreibungen wörtlich im Text.
+const _probe = (term) => term.split(/ß|ss/i).reduce((a, b) => (b.length > a.length ? b : a));
+
 // Tage, an denen einer der Begriffe im Eintragstext vorkommt. Gibt den Prozess
 // nach Zeit ab (lib/yield-loop.js): hunderte Namen über den Text eines ganzen
 // Jahres rechnen sonst mehrere hundert Millisekunden am Stück. `pace` teilt der
 // Aufrufer über alle Nennungen. Der wörtliche Vortest spart den Regex-Lauf.
 async function findTermDays(terms, entries, pace = createPacer()) {
   const res = (terms || []).map(_str).filter(t => [...t].length >= MIN_TERM_LEN)
-    .map(term => ({ term, re: _termRe(term) }));
+    .map(term => ({ probe: _probe(term), re: _termRe(term) }));
   const days = new Set();
   if (!res.length) return days;
   for (const e of entries || []) {
     if (!e?.datum || typeof e.text !== 'string' || days.has(e.datum)) continue;
-    for (const { term, re } of res) {
+    for (const { probe, re } of res) {
       await pace();
-      if (e.text.includes(term) && re.test(e.text)) { days.add(e.datum); break; }
+      if (e.text.includes(probe) && re.test(e.text)) { days.add(e.datum); break; }
     }
   }
   return days;
@@ -160,7 +163,7 @@ function mergeRueckblickFacets(partResults) {
 function clusterThemen(mergedThemen, clusters) {
   const merged = Array.isArray(mergedThemen) ? mergedThemen : [];
   if (!Array.isArray(clusters) || !clusters.length) return merged;
-  const lk = (s) => _key(_str(s).replace(/\s*\(\d+\s*×\)\s*$/, ''));
+  const lk = (s) => nameKey(_str(s).replace(/\s*\(\d+\s*×\)\s*$/, ''));
   const byKey = new Map(merged.map(t => [lk(t.label), t]));
   const used = new Set();
   const out = [];

@@ -38,7 +38,7 @@
   padding: var(--space-10) var(--space-lg);
   background: var(--color-err-bg);
   color: var(--color-err-text);
-  border-bottom: 2px solid var(--color-err-border);
+  border-bottom: var(--border-thick) solid var(--color-err-border);
   font-size: var(--font-size-sm);
   font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-sm);
@@ -62,7 +62,7 @@
 .session-banner--rescue {
   background: var(--color-warn-bg);
   color: var(--color-warn-text);
-  border-bottom: 2px solid var(--color-warn-text);
+  border-bottom: var(--border-thick) solid var(--color-warn-text);
 }
 body.focus-mode .session-banner--offline {
   padding: var(--space-2xs) var(--space-10);
@@ -72,7 +72,7 @@ body.focus-mode .session-banner--offline {
   color: var(--color-muted);
   border-bottom: none;
   box-shadow: none;
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
   pointer-events: none;
 }
 body.focus-mode .session-banner--offline:hover { opacity: 1; }

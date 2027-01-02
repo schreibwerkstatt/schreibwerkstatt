@@ -5,6 +5,7 @@
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
 const { requireUserEmail } = require('./write-helpers');
+const { parseJsonCol } = require('../lib/json-col');
 require('./migrations');
 
 const MAX_TRAINING_LABELS = 2000;
@@ -126,8 +127,7 @@ function listStaleTrainingAccounts(modelKey) {
   `).all(modelKey);
   const stale = new Set();
   for (const r of rows) {
-    let labels = null;
-    try { labels = JSON.parse(r.metrics_json || 'null')?.labels ?? null; } catch { labels = null; }
+    const labels = parseJsonCol(r.metrics_json)?.labels ?? null;
     if (!r.trained_at || r.last > r.trained_at || labels !== Math.min(r.n, MAX_TRAINING_LABELS)) {
       stale.add(r.user_email);
     }

@@ -11,7 +11,7 @@
 // Der Seed-User ist frisch (`changelog_seen_version IS NULL`), der Punkt steht
 // also am Anfang jedes Laufs.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, reboot } = require('./_helpers/app');
 

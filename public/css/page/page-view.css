@@ -87,7 +87,7 @@
 
 /* Zitat-Einzug ist Notebook-spezifisch (Lesekasten mit 12px-Innenabstand); die
    Innenabstände der Kinder + das orphan-<br>-Artefakt liegen in der SSoT. */
-.page-content-view blockquote { border-left: 3px solid var(--color-border); padding: 0.3em 0 0.3em 12px; margin: 0.4em 0; color: var(--color-subtle); font-style: italic; }
+.page-content-view blockquote { border-left: var(--border-accent) solid var(--color-border); padding: 0.3em 0 0.3em 12px; margin: 0.4em 0; color: var(--color-subtle); font-style: italic; }
 /* Leere Bildunterschrift im Edit-Modus sichtbar machen. Ohne das ist die
    `<figcaption>` einer frisch eingefügten Abbildung eine Zeile aus Nichts — der
    Autor sieht nicht, dass dort ein Schreibplatz ist, und lässt sie leer.
@@ -101,13 +101,13 @@
 .page-content-view--editing figcaption:is(:empty, :has(> br:only-child))::before {
   content: var(--figcaption-ph, '');
   color: var(--color-subtle);
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
   font-style: italic;
   pointer-events: none;
 }
 .page-content-view--editing figure img { cursor: pointer; }
 .page-content-view--editing hr { cursor: pointer; }
-.page-content-view--editing hr.hr-selected { border-top-color: var(--color-accent); border-top-width: 2px; outline: 2px solid var(--color-accent); outline-offset: 4px; }
+.page-content-view--editing hr.hr-selected { border-top-color: var(--color-accent); border-top-width: var(--border-thick); outline: 2px solid var(--color-accent); outline-offset: 4px; }
 /* hr ist void ohne Caret-Slot: der Caret landet quer zwischen Linie und
    Folgeabsatz. Caret ausblenden, solange eine hr per Klick markiert ist
    (hr-clicked, toolbar/_shared.js#clearHrSelected) oder eine Text-Selektion über eine hr hinweggeht

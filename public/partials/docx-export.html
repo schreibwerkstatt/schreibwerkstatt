@@ -10,7 +10,10 @@
      x-unsaved="{ key: () => canEdit() && activeProfile, draft: () => activeProfile, ask: true, save: () => saveProfile(), cancel: () => loadProfiles(), busy: () => saving }"
      @keydown="$editKeys($event, { save: () => !saving && saveProfile() })">
   <div class="card-header">
-    <span class="card-title" x-text="$app.t('docxExport.title')"></span>
+    <div class="card-header-titlebar">
+      <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
+      <span class="card-title" x-text="$app.t('docxExport.title')"></span>
+    </div>
     <div class="card-actions">
       <div class="export-scope-picker" x-show="!exporting">
         <div x-data="combobox({ placeholder: $app.t('export.scope.label'), compact: false })"

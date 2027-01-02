@@ -9,7 +9,10 @@
 <div class="card card--epubexport epub-export-card" x-data="epubExportCard" x-show="$app.showEpubExportCard" x-cloak x-unsaved="{ key: () => canEditPublication() && pubLoaded && pub, draft: () => pub, ask: true, save: () => savePublication(), cancel: () => loadPublication(), busy: () => saving }"
      @keydown="$editKeys($event, { save: () => !saving && savePublication() })">
   <div class="card-header">
-    <span class="card-title" x-text="$app.t('epubExport.title')"></span>
+    <div class="card-header-titlebar">
+      <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
+      <span class="card-title" x-text="$app.t('epubExport.title')"></span>
+    </div>
     <div class="card-actions">
       <div class="export-scope-picker" x-show="!exporting">
         <div x-data="combobox({ placeholder: $app.t('export.scope.label'), compact: false })"

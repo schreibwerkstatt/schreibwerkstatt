@@ -13,6 +13,8 @@
 //      und kein CSS kennt eine andere `*-dnd-active`-Klasse.
 //   4. Jeder Container, an dem `boardSortableOpts` haengt, traegt im Markup
 //      `board-dnd-zone` (sonst fehlt ihm die Drop-Zone im Drag).
+//   6. In der Zelle stehen nur Karten (`<template x-for>`): alles andere verschiebt
+//      den Index beim Ablegen.
 //   5. Kein natives HTML5-Drag an Elementen (`draggable`, `dragstart`) — der
 //      naheliegende Umweg am Kern vorbei. Ausnahme: Datei-Drop aus dem
 //      Betriebssystem (file-drop.js) zieht keine Elemente der App.
@@ -21,7 +23,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  INDEX_HTML, JS_DIR, PARTIALS_DIR, cssSources, lineOf, rel, stripHtmlComments, styledOutside, walk,
+  INDEX_HTML, JS_DIR, PARTIALS_DIR, assertNoStale, cssSources, htmlElements, lineOf, rel, stripHtmlComments, styledOutside, walk,
 } from './_helpers/scan.mjs';
 
 const CORE = 'public/js/sortable-dnd.js';
@@ -41,6 +43,7 @@ const TREE_SORTABLES = new Set([
 const ZONES = [
   { attr: 'data-plot-cell', cls: 'plot-beats' },
   { attr: 'data-idee-status-cell', cls: 'ideen-board-cell' },
+  { attr: 'data-ideen-dnd', cls: 'ideen-dnd-list' },
   { attr: 'data-research-status-cell', cls: 'research-status-cell' },
 ];
 
@@ -90,6 +93,19 @@ test('jede Board-Zelle traegt board-dnd-zone', () => {
     }
   }
   assert.deepEqual(bad, [], bad.join('\n'));
+});
+
+test('in der Board-Zelle stehen nur Karten', () => {
+  const allow = { 'ideen-board-folded': 'Zaehler «+N» hinter der letzten Karte, verschiebt keinen Index' };
+  const els = walk(PARTIALS_DIR, '.html').flatMap(f => htmlElements(stripHtmlComments(readFileSync(f, 'utf8'))).map(e => Object.assign(e, { at: `${rel(f)}:${e.line}` })));
+  const inZone = els.filter(e => e.parent?.cls.includes('board-dnd-zone'));
+  assert.ok(inZone.length >= 6, 'keine Zellen gefunden');
+  const seen = new Set();
+  const bad = inZone.filter(e => !(e.tag === 'template' && /\sx-for=/.test(e.attrs)))
+    .filter(e => { const k = e.cls.find(c => allow[c]); if (k) seen.add(k); return !k; })
+    .map(e => `${e.at}  <${e.tag} class="${e.cls.join(' ')}">`);
+  assert.deepEqual(bad, [], `gehoert neben die Zelle (docs/design/boards.md):\n${bad.join('\n')}`);
+  assertNoStale(allow, seen);
 });
 
 // Native Drag-Quellen in der App. Datei-Drop (`drop`/`dragover` auf einer

@@ -23,6 +23,7 @@ const { recordUsageEvent } = require('../lib/usage-events');
 const { runTask } = require('../lib/worker-task');
 const { capturePayload, insertPayload, captureSnapshot, extrasSummary } = require('./snapshots/payload');
 const { registerRestoreRoutes } = require('./snapshots/restore');
+const { parseJsonCol } = require('../lib/json-col');
 
 const router = express.Router();
 router.param('bookId', bookParamHandler);
@@ -121,7 +122,7 @@ router.get('/:bookId/:id', (req, res) => {
   // bekommen sie hier einmalig nachgerechnet und gespeichert.
   let summary = null;
   if (row.extras_summary) {
-    try { summary = JSON.parse(row.extras_summary); } catch { summary = null; }
+    summary = parseJsonCol(row.extras_summary);
   } else if (row.has_extras) {
     summary = extrasSummary(snapshots.getExtrasJson(bookId, id));
     try { snapshots.setExtrasSummary(bookId, id, JSON.stringify(summary)); }

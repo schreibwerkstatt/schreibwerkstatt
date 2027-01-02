@@ -29,6 +29,7 @@ const { mirrorMethods } = await import('../../public/js/book-organizer/mirror.js
 const { dndMethods } = await import('../../public/js/book-organizer/dnd.js');
 const { historyMethods } = await import('../../public/js/book-organizer/history.js');
 const { crudMethods } = await import('../../public/js/book-organizer/crud.js');
+const { makeChapterItem } = await import('../../public/js/book/tree/mutate.js');
 const { viewMethods } = await import('../../public/js/book-organizer/view.js');
 const { redaktionMethods } = await import('../../public/js/book-organizer/redaktion.js');
 
@@ -286,8 +287,7 @@ test('Alt+Shift+↑/↓ im Abschnittsfeld verschiebt, ←/→ nicht', async () =
 });
 
 test('Neues Kapitel-Tree-Item traegt priority aus dem Server-Feld position', () => {
-  const card = makeCard();
-  const it = card._buildChapterEntry({ id: 9, name: 'Neu', position: 4 }, 'Neu', { depth: 1, parentId: null });
+  const it = makeChapterItem({ id: 9, name: 'Neu', position: 4 });
   assert.equal(it.priority, 4);
 });
 

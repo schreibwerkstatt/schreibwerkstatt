@@ -34,10 +34,11 @@ const { db } = require('../db/schema');
 const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const { getOwnedSession } = require('../db/chat-sessions');
+const { parseJsonCol } = require('../lib/json-col');
 
 function readProposalContext(messageId) {
   const row = db.prepare('SELECT context_info FROM chat_messages WHERE id = ?').get(messageId);
-  try { return JSON.parse(row?.context_info || '{}') || {}; } catch { return {}; }
+  return parseJsonCol(row?.context_info) || {};
 }
 
 function openProposal(req, res, kinds, { precheck = null } = {}) {

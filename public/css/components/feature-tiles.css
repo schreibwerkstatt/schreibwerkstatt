@@ -135,7 +135,7 @@ input.palette-input {
   text-align: left;
   font-family: inherit;
   color: var(--color-text);
-  border-left: 2px solid transparent;
+  border-left: var(--border-thick) solid transparent;
 }
 .palette-item-headrow {
   display: flex;
@@ -179,7 +179,7 @@ input.palette-input {
   border-left-color: var(--color-accent);
 }
 .palette-item--disabled {
-  opacity: var(--opacity-hint);
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 .palette-item:active { transform: none; }

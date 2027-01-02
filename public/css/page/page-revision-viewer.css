@@ -150,7 +150,7 @@ html.revision-viewer-open {
 .revision-diff-body .diff-cell {
   padding: 0.4rem 0.65rem;
   border-radius: var(--radius-none);
-  border-left: 3px solid transparent;
+  border-left: var(--border-accent) solid transparent;
   background: var(--color-surface);
   min-height: 1em;
 }

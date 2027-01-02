@@ -19,8 +19,9 @@ const { restorableSettings } = require('../../lib/snapshot-drift');
 const bookOrder = require('../../db/book-order');
 const snapshots = require('../../db/book-snapshots');
 const { runTask } = require('../../lib/worker-task');
+const { codedError } = require('../../lib/coded-error');
+const { parseJsonCol } = require('../../lib/json-col');
 
-function _err(code) { const e = new Error(code); e.code = code; return e; }
 
 // Alle Seiten-Metas (Top-Pages + rekursiv aus Kapiteln) flach einsammeln.
 function _collectMetas(tree) {
@@ -53,10 +54,8 @@ function _countChapters(nodes) {
 // JSON-String. Defekt/leer → null.
 function extrasSummary(extras) {
   if (!extras) return null;
-  let parsed = extras;
-  if (typeof extras === 'string') {
-    try { parsed = JSON.parse(extras); } catch { return null; }
-  }
+  const parsed = typeof extras === 'string' ? parseJsonCol(extras) : extras;
+  if (!parsed) return null;
   const a = parsed?.analysis || {};
   const len = (x) => (Array.isArray(x) ? x.length : 0);
   const out = {
@@ -109,18 +108,18 @@ async function buildSnapshotPayload(bookId, req, { light = false } = {}) {
       contentStore.bookTree(bookId, req),
     ]);
   } catch (e) {
-    if (e.status === 404) throw _err('NOT_FOUND');
-    throw _err('CAPTURE_FAILED');
+    if (e.status === 404) throw codedError('NOT_FOUND');
+    throw codedError('CAPTURE_FAILED');
   }
 
   const metas = _collectMetas(tree);
-  if (!metas.length) throw _err('BOOK_EMPTY');
+  if (!metas.length) throw codedError('BOOK_EMPTY');
 
   let details;
   try {
     details = await contentStore.loadPagesBatch(metas, req, { batchSize: 15, onError: () => null });
   } catch (e) {
-    throw _err('CAPTURE_FAILED');
+    throw codedError('CAPTURE_FAILED');
   }
   const htmlById = new Map();
   for (const d of details) if (d && d.id) htmlById.set(d.id, d.html || '');

@@ -53,6 +53,8 @@ export const HOTKEYS = {
   chatOpen:      { mod: true, shift: true, key: '1' },
   pageAblage:    { mod: true, shift: true, key: '8' },
   pageReference: { mod: true, shift: true, key: '9' },
+  // Leser-Kommentare in beiden Editoren (editor/lektorat-tuck.js).
+  comments:      { mod: true, shift: true, key: 'L' },
   // Leiste kurz gross: hängt am Spaltengriff neben dem Editor (aside-resize.js).
   asideZoom:     { mod: true, shift: true, key: '.' },
   // Höhe zweier Leisten übereinander, drei Stufen reihum (app/pane-hotkeys.js).

@@ -22,9 +22,12 @@ import { scrollParent } from '../../utils/scroll-parent.js';
 export const SCOPE_SOLO = 'solo';
 const PREFS_SCOPE = 'bookEditorReview';
 
-// In sessionState der Karte: beides gehört zum geladenen Buch.
+// In sessionState der Karte: alles gehört zum geladenen Buch.
+//   reviewScopeChosen  selbst gewählter Umfang; `scopeChapterId` weicht davon ab,
+//                      solange ein Sprung (Suche, Kommentar) woanders hinführte
+//   reviewRoundAt      Beginn der laufenden Runde, '' = keine
 export function reviewState() {
-  return { scopeChapterId: '', reviewGoal: '', reviewBusyId: null };
+  return { scopeChapterId: '', reviewScopeChosen: '', reviewGoal: '', reviewRoundAt: '', reviewBusyId: null };
 }
 
 // Abschnitte und Kapitel im Umfang; null = ganzes Buch (auch bei einem Kapitel,
@@ -61,13 +64,21 @@ export function defaultReviewGoal(chain) {
 
 // Steht der Abschnitt auf der Zielstufe (oder weiter), und ist der Text seither
 // unverändert? `stale` rechnet der Server nur beim Laden; was hier im Stream
-// gespeichert wurde, zeigt erst der Stempel des Blocks. Pure.
-export function isReviewed(entry, block, goal) {
+// gespeichert wurde, zeigt erst der Stempel des Blocks. In einer Runde (`since`)
+// zählt nur, was nach ihrem Beginn markiert wurde. Pure.
+export function isReviewed(entry, block, goal, since = '') {
   if (!goal || !entry?.status || entry.stale || block.dirty) return false;
   if (statusRank(entry.status) < statusRank(goal)) return false;
+  if (since && !(Date.parse(entry.updated_at || '') > Date.parse(since))) return false;
   const at = Date.parse(entry.content_updated_at || '');
   const now = Date.parse(block.originalUpdatedAt || '');
   return !(now > at);
+}
+
+// Jüngstes Setzen einer Stufe im Buch = Beginn einer neuen Runde. Bewusst nicht
+// die Uhr des Geräts: verglichen wird gegen Server-Zeiten. Pure.
+export function latestStatusAt(entries) {
+  return Object.values(entries || {}).reduce((max, e) => (Date.parse(e?.updated_at || '') > (Date.parse(max) || 0) ? e.updated_at : max), '');
 }
 
 export const bookEditorReviewMethods = {
@@ -120,6 +131,7 @@ export const bookEditorReviewMethods = {
   chooseScope(value) {
     const next = String(value || '');
     if (next !== this.scopeChapterId) this._applyScope(next);
+    this.reviewScopeChosen = next;
     this._saveReviewPrefs();
     this.$nextTick(() => {
       const first = this.blocks.find((b) => b.kind === 'page' && this.pageInScope(b.pageId));
@@ -155,7 +167,7 @@ export const bookEditorReviewMethods = {
   // ── Gemerkte Wahl je User und Buch ──────────────────────────────────────
   _saveReviewPrefs() {
     setFilters(Alpine.store('session')?.currentUser?.email, this._loadedBookId, PREFS_SCOPE,
-      { scope: this.scopeChapterId, goal: this.reviewGoal });
+      { scope: this.reviewScopeChosen, goal: this.reviewGoal, round: this.reviewRoundAt });
   },
 
   // Nach dem Laden (`restore`: anderes Buch als vorher) — ein inzwischen
@@ -164,9 +176,12 @@ export const bookEditorReviewMethods = {
     if (restore) {
       const p = getFilters(Alpine.store('session')?.currentUser?.email, this._loadedBookId, PREFS_SCOPE) || {};
       this.scopeChapterId = typeof p.scope === 'string' ? p.scope : '';
+      this.reviewScopeChosen = this.scopeChapterId;
       this.reviewGoal = typeof p.goal === 'string' ? p.goal : '';
+      this.reviewRoundAt = typeof p.round === 'string' ? p.round : '';
     }
     if (!scopeMembers(this.outlineNodes, this.scopeChapterId)) this.scopeChapterId = '';
+    if (!scopeMembers(this.outlineNodes, this.reviewScopeChosen)) this.reviewScopeChosen = '';
   },
 
   // ── Fortschritt ─────────────────────────────────────────────────────────
@@ -185,7 +200,47 @@ export const bookEditorReviewMethods = {
   },
 
   isBlockReviewed(block) {
-    return isReviewed(Alpine.store('badges').editStatus[String(block.pageId)], block, this.currentReviewGoal());
+    return isReviewed(Alpine.store('badges').editStatus[String(block.pageId)], block, this.currentReviewGoal(), this.reviewRoundAt);
+  },
+
+  // Stufe, die «markieren und weiter» setzt. Nie zurückstufen: ein «final», das
+  // seither bearbeitet wurde oder in einer neuen Runde drankommt, bleibt final.
+  reviewMarkStatus(block) {
+    const goal = this.currentReviewGoal();
+    const cur = Alpine.store('badges').editStatus[String(block.pageId)]?.status;
+    return statusRank(cur) > statusRank(goal) ? cur : goal;
+  },
+
+  // ── Runden ──────────────────────────────────────────────────────────────
+  // Eine neue Runde öffnet alle Abschnitte des Buchs wieder, ohne eine Stufe
+  // anzufassen: gezählt wird ab dann nur neu Markiertes.
+  reviewCanStartRound() {
+    const at = latestStatusAt(Alpine.store('badges').editStatus);
+    return this._canEdit() && !!at && at !== this.reviewRoundAt;
+  },
+
+  async startReviewRound() {
+    const app = window.__app;
+    if (!app || !this.reviewCanStartRound()) return;
+    const bookId = this._loadedBookId;
+    this.reviewRoundAt = latestStatusAt(Alpine.store('badges').editStatus);
+    this._saveReviewPrefs();
+    // Die Fassung hält den Server-Stand fest: erst sichern. Bleibt etwas
+    // ungespeichert (meldet saveAllDirty), fehlte es darin → nicht anbieten.
+    if (this.dirtyCount) await this.saveAllDirty();
+    if (this.dirtyCount || this._loadedBookId !== bookId) return;
+    await app.offerSnapshot(app.t('bookEditor.review.roundSnapshot'), app.t('bookEditor.review.roundSnapshotLabel'));
+  },
+
+  endReviewRound() {
+    this.reviewRoundAt = '';
+    this._saveReviewPrefs();
+  },
+
+  reviewProgressLabel() {
+    const app = window.__app;
+    return app.t(this.reviewRoundAt ? 'bookEditor.review.progressRound' : 'bookEditor.review.progress',
+      { status: app.editStatusLabel(this.currentReviewGoal()), ...this.reviewProgress() });
   },
 
   _reviewPages() {
@@ -208,7 +263,7 @@ export const bookEditorReviewMethods = {
     const next = this._nextOpenBlock(block);
     if (next) { this.scrollToBlock(next.pageId); return; }
     const app = window.__app;
-    app?.setStatus?.(app.t('bookEditor.review.allDone', { status: app.editStatusLabel(this.currentReviewGoal()) }), false, 5000);
+    app?.setStatus?.(app.t(this.reviewRoundAt ? 'bookEditor.review.allDoneRound' : 'bookEditor.review.allDone', { status: app.editStatusLabel(this.currentReviewGoal()) }), false, 5000);
   },
 
   // Abschnitt gelesen: erst den Text sichern, dann die Stufe setzen, dann weiter.
@@ -224,10 +279,7 @@ export const bookEditorReviewMethods = {
         app.setStatus(app.t('bookEditor.review.notSaved'), true, 6000);
         return;
       }
-      // Nie zurückstufen: ein «final», das seither bearbeitet wurde, bleibt final.
-      const goal = this.currentReviewGoal();
-      const cur = app.pageEditStatus(block.pageId)?.status;
-      await app.setPageEditStatus(block.pageId, statusRank(cur) > statusRank(goal) ? cur : goal);
+      await app.setPageEditStatus(block.pageId, this.reviewMarkStatus(block));
     } finally {
       this.reviewBusyId = null;
     }

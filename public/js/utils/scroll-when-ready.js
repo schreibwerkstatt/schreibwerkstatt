@@ -32,6 +32,8 @@
 // lieber ungenau als gar nicht. Ein neuer Aufruf verwirft einen noch wartenden
 // älteren: sonst liefe der ältere Sprung nach dem neueren los.
 
+import { scrollMotion } from './glide.js';
+
 // Ab dieser Differenz zwischen Fensterhöhe und sichtbarem Bereich gilt die
 // Tastatur als offen (Adressleiste/Browser-UI liegen deutlich darunter).
 const KEYBOARD_MIN_PX = 120;
@@ -83,8 +85,8 @@ export function cancelPendingScroll() {
 
 // `target`: CSS-Selektor oder Funktion, die das Element liefert (oder null).
 // `block`: wie scrollIntoView, oder Funktion `(el) => block` (beim Scroll gefragt). `tries`: Frame-Budget (~1 s).
-// `onScroll(el)`: läuft mit dem Ziel, sobald der Scroll startet.
-export function scrollToWhenReady(target, { block = 'center', tries = 60, onScroll } = {}) {
+// `inline`: waagrecht, wie scrollIntoView. `onScroll(el)`: läuft mit dem Ziel, sobald der Scroll startet.
+export function scrollToWhenReady(target, { block = 'center', inline = 'nearest', tries = 60, onScroll } = {}) {
   const seq = ++_seq;
   let lastOffset = null;
   let lastHeight = null;
@@ -111,7 +113,7 @@ export function scrollToWhenReady(target, { block = 'center', tries = 60, onScro
       requestAnimationFrame(() => step(left - 1));
       return;
     }
-    el.scrollIntoView({ behavior: 'smooth', block: typeof block === 'function' ? block(el) : block });
+    el.scrollIntoView({ behavior: scrollMotion(), block: typeof block === 'function' ? block(el) : block, inline });
     onScroll?.(el);
   };
   step(tries);
@@ -129,6 +131,16 @@ export function revealOpenRow(row) {
 }
 
 const FLASH_MS = 1600;
+const _flashTimers = new WeakMap();
+
+// Zeile kurz aufleuchten lassen; ein zweites Mal vor dem Ende startet neu.
+export function flashRow(el, flashClass) {
+  clearTimeout(_flashTimers.get(el));
+  el.classList.remove(flashClass);
+  void el.offsetWidth; // Reflow → Animation startet auch beim zweiten Mal neu
+  el.classList.add(flashClass);
+  _flashTimers.set(el, setTimeout(() => el.classList.remove(flashClass), FLASH_MS));
+}
 
 // Listenzeile anspringen und kurz aufleuchten lassen (Permalink, neu angelegt).
 // Wartet, bis die Zeile wirklich gerendert ist: öffnet die Karte wieder, steht ihre
@@ -140,11 +152,6 @@ export function jumpToRow(find, flashClass, { block = 'center' } = {}) {
     return el?.getClientRects().length ? el : null;
   }, {
     block,
-    onScroll: (el) => {
-      el.classList.remove(flashClass);
-      void el.offsetWidth; // Reflow → Animation startet auch beim zweiten Mal neu
-      el.classList.add(flashClass);
-      setTimeout(() => el.classList.remove(flashClass), FLASH_MS);
-    },
+    onScroll: (el) => flashRow(el, flashClass),
   });
 }

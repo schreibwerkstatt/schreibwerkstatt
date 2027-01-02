@@ -1,6 +1,6 @@
 # Abschnitts-Chat-Eval
 
-Misst Änderungen am **Abschnitts-Chat** ([docs/chats.md](../../docs/chats.md#abschnitts-chat)) an echten Fragen statt nach Gefühl: der echte Job ([routes/jobs/chat/page-chat.js](../../routes/jobs/chat/page-chat.js)) über die echte Job-Queue, gegen eine Kopie der Prod-DB. Nicht Teil von `npm test` — jeder Lauf kostet Geld.
+Misst Änderungen am **Abschnitts-Chat** ([docs/chats.md](../../docs/chats/abschnitts-chat.md#abschnitts-chat)) an echten Fragen statt nach Gefühl: der echte Job ([routes/jobs/chat/page-chat.js](../../routes/jobs/chat/page-chat.js)) über die echte Job-Queue, gegen eine Kopie der Prod-DB. Nicht Teil von `npm test` — jeder Lauf kostet Geld.
 
 ## Vor jedem Lauf: Org-Limit prüfen
 

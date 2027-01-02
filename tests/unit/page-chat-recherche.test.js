@@ -1,6 +1,6 @@
 'use strict';
 // Abschnitts-Chat: nur Recherche-Einträge und Quellen, die eindeutig an DIESEM
-// Abschnitt hängen (routes/jobs/chat/page-chat-recherche.js, docs/chats.md#abschnitts-chat).
+// Abschnitt hängen (routes/jobs/chat/page-chat-recherche.js, docs/chats/abschnitts-chat.md#abschnitts-chat).
 // Recherche = am Abschnitt verknüpft oder Befund hier; Kapitel-Links, archivierte
 // und verworfene Einträge nicht. Quellen = Beleg im Abschnitt + dem Buch zugeordnet.
 

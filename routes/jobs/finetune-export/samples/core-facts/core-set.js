@@ -1,6 +1,6 @@
 'use strict';
 
-// Kernfakten der Hauptfiguren (docs/finetuning.md#kernfakten-der-hauptfiguren):
+// Kernfakten der Hauptfiguren (docs/finetuning/kernwissen.md#kernfakten-der-hauptfiguren):
 // ein explizites Set je Hauptfigur — Eltern, Geschwister, Partner, Kinder,
 // Beruf und Werdegang, Geburtsjahr, die wichtigsten persönlichen Wendepunkte
 // mit Jahr, das Kapitel, in dem die Figur im Zentrum steht, und ihr Antrieb.

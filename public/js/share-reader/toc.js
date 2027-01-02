@@ -5,6 +5,7 @@
 
 import { el } from './dom.js';
 import { headerOffset } from './header-offset.js';
+import { glideWindowTo } from '../utils/glide.js';
 
 export function setupToc({ menuSection }) {
   setupTocToggle(menuSection);
@@ -56,9 +57,7 @@ function setupTocScroll() {
       const target = document.getElementById(id);
       if (!target) return;
       ev.preventDefault();
-      const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const top = window.scrollY + target.getBoundingClientRect().top - headerOffset();
-      window.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
+      glideWindowTo(() => window.scrollY + target.getBoundingClientRect().top - headerOffset());
       flashTarget(target);
       try { history.replaceState(null, '', '#' + id); } catch {}
     });

@@ -24,7 +24,7 @@ Nebenprodukt eines teuren Gesamtlaufs. Wer danach weiterschreibt, hat ein Alter 
 dem Stand von damals — **und sieht das nicht**. Dieser Job ist klein genug für einen
 Knopfdruck und liest den heutigen Text. Ausserdem reiht ihn die Komplettanalyse nach
 dem Katalog als eigenen Job ein (Schritt `figurAlter` im Lauf-Umfang, Default an,
-[docs/komplett.md](komplett.md#katalog-und-prüfung-sind-zwei-jobs)) — dann **ohne**
+[docs/komplett.md](komplett/pruefung.md#katalog-und-prüfung-sind-zwei-jobs)) — dann **ohne**
 `force`: hat sich weder Text noch Figurenstamm geändert, greift der Delta-Skip und der
 Lauf kostet keinen Call. Umgekehrt weist `POST /jobs/figur-alter` einen Start ab, solange
 eine Komplettanalyse läuft (`409 KOMPLETT_ANALYSIS_RUNNING`, die Karte zeigt die

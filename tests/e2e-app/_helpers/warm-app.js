@@ -12,7 +12,8 @@
 // `shell` und `config`, offene Karten und Edit-Modus; Buchliste und Baum kommen
 // neu vom Server. NICHT zurueckgesetzt: was ein Test an window haengt
 // (Listener, eigene Globals), Modul-State und Serverdaten. Haengt das Zuruecksetzen
-// oder hat der Bucheditor Ungespeichertes, startet die App frisch.
+// oder hat der Bucheditor Ungespeichertes, startet die App frisch. Ein offener
+// Edit-Modus wird gleich nach dem Test verworfen, nicht gespeichert.
 //
 // Test, der einen echten Neustart braucht (addInitScript, eigenes `goto`, Kaltstart):
 //   test.describe('…', () => { test.use({ freshApp: true }); … })
@@ -27,6 +28,7 @@
 
 const { test: base, expect } = require('../../e2e/_helpers/fixtures');
 const { warmPages, bootHooks } = require('./app');
+const { discardEdit } = require('./notebook');
 
 let warm = null; // { file, context, page, storage }
 
@@ -95,6 +97,9 @@ async function reset({ page, storage }, viewport) {
     await root.loadBooks({ fresh: true, skipPages: true });
     await root.loadPages({ fresh: true });
     await Alpine.nextTick();
+    // Der stille Buchwechsel oben zieht die Adresse nicht nach: stuende dort noch das
+    // Seed-Buch, hielte `selectSeededBook` seinen Sprung fuer erledigt.
+    root._syncUrlNow();
     return !root.editMode && String(nav.selectedBookId) === String(b.bookId) && nav.pages.length > 0;
   }, storage).catch(() => false)]);
 }
@@ -121,6 +126,11 @@ const test = base.extend({
     const { page } = warm;
     await use(page);
     warmPages.delete(page);
+    // Offenen Edit-Modus verwerfen: sonst speichert die App den Testtext spaeter in
+    // den Seed-Abschnitt, den sich alle Specs des Shards teilen.
+    if (!page.isClosed()) {
+      await Promise.race([discardEdit(page).catch(() => {}), new Promise((r) => { setTimeout(r, 3000); })]);
+    }
     if (alone) await drop();
   },
 

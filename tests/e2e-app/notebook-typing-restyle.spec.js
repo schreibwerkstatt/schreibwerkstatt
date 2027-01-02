@@ -11,7 +11,7 @@
 // Chromium-Trace, nicht die Zeit — die schwankt mit der Maschine, die Zahl
 // nicht. Nur Chromium (Tracing-API).
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const EDIT_SEL = '#editor-card .page-content-view--editing';

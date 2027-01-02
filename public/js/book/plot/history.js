@@ -39,10 +39,9 @@
 // interaktiven Methoden (saveEditBeat, moveAct, …) aufzurufen: die zeichnen selbst
 // auf, ein Undo würde sich sonst rekursiv in den Stack schreiben.
 
-import { fetchJson } from '../../utils.js';
+import { sendJson } from '../../utils.js';
 import { boardHistoryMethods } from '../../cards/board-history.js';
 
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 export const historyMethods = {
   ...boardHistoryMethods,
@@ -204,24 +203,15 @@ export const historyMethods = {
     return await this._persistCells(list);
   },
 
-  async _hPatchBeat(id, fields) {
-    const g = this._mutationScope();
-    const app = window.__app;
-    try {
-      const updated = await fetchJson(`/plot/beats/${id}`, {
-        method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(fields),
-      });
-      if (!g.ok()) return false;
-      // _replaceBeat merged über _mergeBeatRow (occ_count/occ_top bleiben stehen).
-      this._replaceBeat(updated);
-      app.refreshPlotBeatCounts?.();
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (!g.ok()) return false;
-      this.errorMessage = this._plotErrorText(e);
-      return false;
-    }
+  _hPatchBeat(id, fields) {
+    return this._runApplier({
+      request: () => sendJson(`/plot/beats/${id}`, 'PATCH', fields),
+      apply: (row) => {
+        // _replaceBeat merged über _mergeBeatRow (occ_count/occ_top bleiben stehen).
+        this._replaceBeat(row);
+        window.__app.refreshPlotBeatCounts?.();
+      },
+    });
   },
 
   // Mehrere Beat-PATCHes nacheinander, lokal EINMAL gespiegelt (ein Board-
@@ -234,9 +224,7 @@ export const historyMethods = {
     let ok = true;
     for (const { id, fields } of (list || [])) {
       try {
-        rows.push(await fetchJson(`/plot/beats/${id}`, {
-          method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(fields),
-        }));
+        rows.push(await sendJson(`/plot/beats/${id}`, 'PATCH', fields));
       } catch (e) { ok = false; }
       // Buchwechsel/Reset mitten in der Serie: nichts weiter schreiben, nichts spiegeln.
       if (!g.ok()) return [];
@@ -251,108 +239,22 @@ export const historyMethods = {
     return rows.map(r => r.id);
   },
 
-  async _hPatchAct(id, fields) {
-    const g = this._mutationScope();
-    try {
-      const updated = await fetchJson(`/plot/acts/${id}`, {
-        method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(fields),
-      });
-      if (!g.ok()) return false;
-      this.acts = (this.acts || []).map(a => (a.id === updated.id ? updated : a));
-      this._memos = {};
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (!g.ok()) return false;
-      this.errorMessage = this._plotErrorText(e);
-      return false;
-    }
-  },
-
-  async _hPatchThread(id, fields) {
-    const g = this._mutationScope();
-    try {
-      const updated = await fetchJson(`/plot/threads/${id}`, {
-        method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(fields),
-      });
-      if (!g.ok()) return false;
-      this.threads = (this.threads || []).map(t => (t.id === updated.id ? updated : t));
-      this._memos = {};
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (!g.ok()) return false;
-      this.errorMessage = this._plotErrorText(e);
-      return false;
-    }
-  },
+  _hPatchAct(id, fields) { return this._runApplier(this._rowPatch('acts', id, fields)); },
+  _hPatchThread(id, fields) { return this._runApplier(this._rowPatch('threads', id, fields)); },
 
   // Akt-Reihenfolge eines Scopes wiederherstellen (Liste = genau die Akte dieses
   // Scopes, Index = Position — wie moveAct sendet).
-  async _hApplyActOrder(ids) {
-    const g = this._mutationScope();
-    const snapshot = this.acts;
-    const pos = new Map((ids || []).map((id, i) => [id, i]));
-    this.acts = (this.acts || []).map(a => (pos.has(a.id) ? { ...a, position: pos.get(a.id) } : a));
-    this._memos = {};
-    try {
-      await fetchJson('/plot/acts/order', {
-        method: 'PUT', headers: JSON_HEADERS,
-        body: JSON.stringify({ book_id: g.bookId, order: ids }),
-      });
-      if (!g.ok()) return false;
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (!g.ok()) return false;
-      // Lokalen Stand zurückdrehen — der Server hat die Reihenfolge nicht übernommen.
-      this.acts = snapshot;
-      this._memos = {};
-      this.errorMessage = this._plotErrorText(e);
-      return false;
-    }
-  },
+  _hApplyActOrder(ids) { return this._runApplier(this._rowOrder('acts', ids)); },
+  _hApplyThreadOrder(ids) { return this._runApplier(this._rowOrder('threads', ids)); },
 
-  async _hApplyThreadOrder(ids) {
-    const g = this._mutationScope();
-    const snapshot = this.threads;
-    const pos = new Map((ids || []).map((id, i) => [id, i]));
-    this.threads = (this.threads || [])
-      .map(t => (pos.has(t.id) ? { ...t, position: pos.get(t.id) } : t))
-      .sort((a, b) => a.position - b.position);
-    this._memos = {};
-    try {
-      await fetchJson('/plot/threads/order', {
-        method: 'PUT', headers: JSON_HEADERS,
-        body: JSON.stringify({ book_id: g.bookId, order: ids }),
-      });
-      if (!g.ok()) return false;
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (!g.ok()) return false;
-      this.threads = snapshot;
-      this._memos = {};
-      this.errorMessage = this._plotErrorText(e);
-      return false;
-    }
-  },
-
-  async _hDeleteBeat(id) {
-    const g = this._mutationScope();
-    try {
-      await fetchJson(`/plot/beats/${id}`, { method: 'DELETE' });
-      if (!g.ok()) return false;
+  _hDeleteBeat(id) {
+    return this._runApplier({
+      errorKey: 'plot.error.delete',
+      request: () => sendJson(`/plot/beats/${id}`, 'DELETE'),
       // Server kaskadiert die Kanten — _pruneBeatsLocal zieht Beat, Kanten, Edit,
       // Kapitel-Indikator und Zeit-Messung lokal nach (Historie bleibt: Applier).
-      this._pruneBeatsLocal([id]);
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (!g.ok()) return false;
-      this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
-      return false;
-    }
+      apply: () => this._pruneBeatsLocal([id]),
+    });
   },
 
   // Undo eines Akt-Create: der Akt kann inzwischen Beats tragen, die der Server
@@ -371,20 +273,16 @@ export const historyMethods = {
       if (!g.ok()) return false;
       if (!ok) return false;
     }
-    try {
-      await fetchJson(`/plot/acts/${id}`, { method: 'DELETE' });
-      if (!g.ok()) return false;
-      const gone = (this.beats || []).filter(b => b.act_id === id).map(b => b.id);
-      this.acts = (this.acts || []).filter(a => a.id !== id);
-      if (this.editingActId === id) this.cancelEditAct();
-      this._pruneBeatsLocal(gone);
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (!g.ok()) return false;
-      this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
-      return false;
-    }
+    return this._guardedWrite(g, {
+      errorKey: 'plot.error.delete',
+      request: () => sendJson(`/plot/acts/${id}`, 'DELETE'),
+      apply: () => {
+        const gone = (this.beats || []).filter(b => b.act_id === id).map(b => b.id);
+        this.acts = (this.acts || []).filter(a => a.id !== id);
+        if (this.editingActId === id) this.cancelEditAct();
+        this._pruneBeatsLocal(gone);
+      },
+    });
   },
 
   // Undo eines Strang-Create: Beats bleiben (Server setzt thread_id auf NULL),
@@ -404,19 +302,15 @@ export const historyMethods = {
       if (!g.ok()) return false;
       if (!ok) return false;
     }
-    try {
-      await fetchJson(`/plot/threads/${id}`, { method: 'DELETE' });
-      if (!g.ok()) return false;
-      this.threads = (this.threads || []).filter(t => t.id !== id);
-      this.beats = (this.beats || []).map(b => (b.thread_id === id ? { ...b, thread_id: null } : b));
-      this._memos = {};
-      if (this.editingThreadId === id) this.editingThreadId = null;
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (!g.ok()) return false;
-      this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
-      return false;
-    }
+    return this._guardedWrite(g, {
+      errorKey: 'plot.error.delete',
+      request: () => sendJson(`/plot/threads/${id}`, 'DELETE'),
+      apply: () => {
+        this.threads = (this.threads || []).filter(t => t.id !== id);
+        this.beats = (this.beats || []).map(b => (b.thread_id === id ? { ...b, thread_id: null } : b));
+        this._memos = {};
+        if (this.editingThreadId === id) this.editingThreadId = null;
+      },
+    });
   },
 };

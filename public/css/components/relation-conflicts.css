@@ -29,7 +29,7 @@
 .relcheck-evidence {
   max-width: 80ch;
   padding-left: var(--space-sm);
-  border-left: 2px solid var(--color-border);
+  border-left: var(--border-thick) solid var(--color-border);
   font-size: var(--font-size-sm);
   line-height: var(--lh-base);
   overflow-wrap: anywhere;

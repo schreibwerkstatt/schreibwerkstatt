@@ -3,7 +3,7 @@
 // Thema/Motiv anlegen, Motiv auswählen, Beziehung setzen, Graph-Aufbau — alles am
 // echten Card-/Root-Scope gegen /motifs + Wegwerf-DB, mit Konsolenfehler-Guard.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
@@ -306,39 +306,42 @@ test('Motiv-Werkstatt: Baum im Panel öffnet Motive, Zurück hebt die Graph-Mark
   guard.assertClean('Motiv-Werkstatt Baum');
 });
 
-// Gliederung: Zeile aufklappen zeigt den geteilten Detail-Editor in der Tabelle
-// (nicht im Panel); Klick daneben speichert, die Zeile bleibt offen.
-test('Motiv-Werkstatt: Gliederung — Zeile aufklappen, Klick daneben speichert', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
-  await openMotivCard(page);
+test.describe('frischer Start', () => {
+  test.use({ freshApp: true }); // die Karte muss unberührt sein
+  // Gliederung: Zeile aufklappen zeigt den geteilten Detail-Editor in der Tabelle
+  // (nicht im Panel); Klick daneben speichert, die Zeile bleibt offen.
+  test('Motiv-Werkstatt: Gliederung — Zeile aufklappen, Klick daneben speichert', async ({ page }) => {
+    const guard = attachConsoleGuard(page);
+    await openMotivCard(page);
 
-  const motifId = await page.evaluate(async () => {
-    const card = window.Alpine.$data(document.querySelector('.card--motiv'));
-    card.newMotifName = 'Gliederung-Motiv';
-    await card.addMotif();
-    const id = card.selectedMotifId;
-    await card.selectMotif(null);
-    card.setMotivView('outline');
-    return id;
+    const motifId = await page.evaluate(async () => {
+      const card = window.Alpine.$data(document.querySelector('.card--motiv'));
+      card.newMotifName = 'Gliederung-Motiv';
+      await card.addMotif();
+      const id = card.selectedMotifId;
+      await card.selectMotif(null);
+      card.setMotivView('outline');
+      return id;
+    });
+
+    const table = page.locator('.motiv-outline-table');
+    await expect(table).toBeVisible();
+    const nameBtn = table.locator('.motiv-outline-row .motiv-outline-name', { hasText: 'Gliederung-Motiv' });
+    await nameBtn.click();
+    const nameInput = table.locator('.motiv-outline-detail .motiv-name-input');
+    await expect(nameInput).toHaveValue('Gliederung-Motiv');
+    await expect(page.locator('.motiv-panel .motiv-editor'), 'nicht zugleich im Panel').toHaveCount(0);
+
+    await nameInput.fill('Gliederung umbenannt');
+    await page.locator('.motiv-outline-filter .filter-search-input').click(); // Klick daneben
+    await page.waitForFunction((id) => {
+      const c = window.Alpine.$data(document.querySelector('.card--motiv'));
+      return c.motifById(id)?.name === 'Gliederung umbenannt' && !c.motifDirty();
+    }, motifId, { timeout: 5000 });
+    await expect(nameInput, 'Zeile bleibt offen').toBeVisible();
+
+    guard.assertClean('Motiv-Werkstatt Gliederung');
   });
-
-  const table = page.locator('.motiv-outline-table');
-  await expect(table).toBeVisible();
-  const nameBtn = table.locator('.motiv-outline-row .motiv-outline-name', { hasText: 'Gliederung-Motiv' });
-  await nameBtn.click();
-  const nameInput = table.locator('.motiv-outline-detail .motiv-name-input');
-  await expect(nameInput).toHaveValue('Gliederung-Motiv');
-  await expect(page.locator('.motiv-panel .motiv-editor'), 'nicht zugleich im Panel').toHaveCount(0);
-
-  await nameInput.fill('Gliederung umbenannt');
-  await page.locator('.motiv-outline-filter .filter-search-input').click(); // Klick daneben
-  await page.waitForFunction((id) => {
-    const c = window.Alpine.$data(document.querySelector('.card--motiv'));
-    return c.motifById(id)?.name === 'Gliederung umbenannt' && !c.motifDirty();
-  }, motifId, { timeout: 5000 });
-  await expect(nameInput, 'Zeile bleibt offen').toBeVisible();
-
-  guard.assertClean('Motiv-Werkstatt Gliederung');
 });
 
 // Themen auf-/zuklappen in der Gliederung darf den ausgeblendeten Baum des
@@ -581,49 +584,52 @@ test('Motiv-Werkstatt: Undo/Redo — Umbenennen, Löschen mit Wiederanlage, Anle
 // Hängt an der echten CSS-Kette, darum e2e-app statt Fixture.
 
 
-test('Motiv-Werkstatt 390px: Graph + Panel ohne horizontalen Überlauf', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').books?.length > 0, null, { timeout: 30000 });
-  const id = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  await page.evaluate((bid) => { location.hash = '#book/' + bid + '/motiv'; }, id);
-  await page.waitForFunction(() => {
-    const el = document.querySelector('.card--motiv');
-    const c = el && window.Alpine.$data(el);
-    return c && !c.loading;
-  }, null, { timeout: 20000 });
+test.describe('frischer Start', () => {
+  test.use({ freshApp: true }); // eigenes goto
+  test('Motiv-Werkstatt 390px: Graph + Panel ohne horizontalen Überlauf', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__app && window.Alpine.store('nav').books?.length > 0, null, { timeout: 30000 });
+    const id = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
+    await page.evaluate((bid) => { location.hash = '#book/' + bid + '/motiv'; }, id);
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.card--motiv');
+      const c = el && window.Alpine.$data(el);
+      return c && !c.loading;
+    }, null, { timeout: 20000 });
 
-  await page.evaluate(async () => {
-    const c = window.Alpine.$data(document.querySelector('.card--motiv'));
-    c.newThemeName = 'Mobil-Thema mit einem ziemlich langen Namen'; await c.addTheme();
-    c.newMotifName = 'Mobil-Motiv mit sehr langem Namen ohne jeden Umbruch'; await c.addMotif();
-    c.selectedMotifId = null;
-  });
+    await page.evaluate(async () => {
+      const c = window.Alpine.$data(document.querySelector('.card--motiv'));
+      c.newThemeName = 'Mobil-Thema mit einem ziemlich langen Namen'; await c.addTheme();
+      c.newMotifName = 'Mobil-Motiv mit sehr langem Namen ohne jeden Umbruch'; await c.addMotif();
+      c.selectedMotifId = null;
+    });
 
-  const measure = () => page.evaluate(() => {
-    const vw = document.documentElement.clientWidth;
-    const card = document.querySelector('.card--motiv').getBoundingClientRect();
-    const r = (sel) => document.querySelector(sel).getBoundingClientRect().right;
-    return {
-      vw, cardRight: card.right,
-      graph: r('#motiv-graph'), panel: r('.motiv-panel'),
-      scrollW: document.documentElement.scrollWidth,
-    };
-  });
+    const measure = () => page.evaluate(() => {
+      const vw = document.documentElement.clientWidth;
+      const card = document.querySelector('.card--motiv').getBoundingClientRect();
+      const r = (sel) => document.querySelector(sel).getBoundingClientRect().right;
+      return {
+        vw, cardRight: card.right,
+        graph: r('#motiv-graph'), panel: r('.motiv-panel'),
+        scrollW: document.documentElement.scrollWidth,
+      };
+    });
 
-  for (const select of [false, true]) {
-    if (select) {
-      await page.evaluate(async () => {
-        const c = window.Alpine.$data(document.querySelector('.card--motiv'));
-        await c.selectMotif(c.motifs[c.motifs.length - 1].id);
-      });
+    for (const select of [false, true]) {
+      if (select) {
+        await page.evaluate(async () => {
+          const c = window.Alpine.$data(document.querySelector('.card--motiv'));
+          await c.selectMotif(c.motifs[c.motifs.length - 1].id);
+        });
+      }
+      await page.waitForTimeout(300);
+      const m = await measure();
+      expect(m.graph, `Graph rechts innerhalb der Karte (select=${select})`).toBeLessThanOrEqual(m.cardRight + 0.5);
+      expect(m.panel, `Panel rechts innerhalb der Karte (select=${select})`).toBeLessThanOrEqual(m.cardRight + 0.5);
+      expect(m.scrollW, `kein Seiten-H-Scroll (select=${select})`).toBeLessThanOrEqual(m.vw);
     }
-    await page.waitForTimeout(300);
-    const m = await measure();
-    expect(m.graph, `Graph rechts innerhalb der Karte (select=${select})`).toBeLessThanOrEqual(m.cardRight + 0.5);
-    expect(m.panel, `Panel rechts innerhalb der Karte (select=${select})`).toBeLessThanOrEqual(m.cardRight + 0.5);
-    expect(m.scrollW, `kein Seiten-H-Scroll (select=${select})`).toBeLessThanOrEqual(m.vw);
-  }
+  });
 });
 
 // Hover zeigt die Zeile: der Namens-Knopf darin bekommt keine eigene Fläche und

@@ -28,8 +28,8 @@
               :data-tip="$app.t('share.comments.suggestion.acceptAllTip')"
               x-text="$app.tn('share.comments.suggestion.acceptAll', acceptableSuggestionThreads().length)"></button>
       <button type="button" class="icon-btn icon-btn--ghost"
-              @click="collapseRail()"
-              :data-tip="$app.t('share.rail.collapse')" :aria-label="$app.t('share.rail.collapse')">
+              data-hotkey="comments" @click="collapseRail()"
+              :data-tip="$app.withHotkey($app.t('share.rail.collapse'), 'comments')" :aria-label="$app.t('share.rail.collapse')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
       </button>
     </div>

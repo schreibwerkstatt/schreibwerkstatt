@@ -90,7 +90,7 @@
 .research-chat-proposal-url-row--removed .research-chat-proposal-url,
 .research-chat-proposal-url-row--removed .research-chat-proposal-url-host {
   text-decoration: line-through;
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
 }
 /* Verknüpfungen des Vorschlags (Figur, Ort, Szene …), weggelassene gedämpft. */
 .research-chat-proposal-links {
@@ -101,7 +101,7 @@
 }
 .research-chat-proposal-link--removed > .entity-ref {
   text-decoration: line-through;
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
 }
 
 

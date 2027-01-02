@@ -83,6 +83,7 @@ export const JOB_TYPE_LABELS = Object.freeze({
   'struktur-check':        'job.label.strukturCheck',
   'headline-variants':     'job.label.headlineVariants',
   'interview-transcribe':  'job.label.interviewTranscribe',
+  'figur-innenleben':      'job.label.figurInnenleben',
   'figur-alter':           'job.label.figurAlter',
   'schulweg-vorschlag':    'job.label.schulwegVorschlag',
   'figuren-naehe':         'job.label.figurenNaehe',

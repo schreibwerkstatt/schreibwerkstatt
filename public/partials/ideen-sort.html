@@ -1,0 +1,21 @@
+<!-- Reihenfolge der Ideen-Leiste (Fragment in ideen.html): ein Knopf, eine Wahl,
+     keine Richtung — jede Sortierung hat genau eine sinnvolle
+     (book/ideen.js#IDEEN_SORTS). -->
+<span x-data="menu()" x-show="offeneIdeen().length > 1">
+  <button type="button" class="icon-btn icon-btn--ghost" x-bind="trigger" aria-haspopup="menu"
+          :class="{ 'is-active': ideenSort !== 'manual' }"
+          :data-tip="$app.t('ideen.sort.label') + ': ' + $app.t('ideen.sort.' + ideenSort)"
+          :aria-label="$app.t('ideen.sort.label') + ': ' + $app.t('ideen.sort.' + ideenSort)">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-up-down"/></svg>
+  </button>
+  <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
+    <template x-for="k in ideenSortKeys()" :key="k">
+      <button type="button" role="menuitemradio" class="context-menu-item context-menu-item--icon"
+              :class="{ 'context-menu-item--on': ideenSort === k }" :aria-checked="ideenSort === k ? 'true' : 'false'"
+              @click="setIdeenSort(k)">
+        <svg class="icon" aria-hidden="true"><use :href="ideenSort === k ? '/icons.svg#check' : '/icons.svg#circle'"/></svg>
+        <span x-text="$app.t('ideen.sort.' + k)"></span>
+      </button>
+    </template>
+  </div>
+</span>

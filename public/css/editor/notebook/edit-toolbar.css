@@ -173,7 +173,7 @@
 }
 .edit-cite-item {
   padding: var(--space-5) var(--space-10);
-  border-left: 2px solid transparent;
+  border-left: var(--border-thick) solid transparent;
   font-size: var(--font-size-sm);
   color: var(--color-text);
   cursor: pointer;
@@ -259,7 +259,7 @@
 .edit-slash-hint--query {
   letter-spacing: 0;
   background: var(--color-hover);
-  border-left: 2px solid var(--color-accent, var(--color-text));
+  border-left: var(--border-thick) solid var(--color-accent, var(--color-text));
   padding-left: var(--space-sm);
 }
 .edit-slash-query {
@@ -293,7 +293,7 @@
   text-align: left;
   background: transparent;
   border: none;
-  border-left: 2px solid transparent;
+  border-left: var(--border-thick) solid transparent;
   padding: var(--space-5) var(--space-10);
   font-size: var(--font-size-sm);
   color: var(--color-text);
@@ -349,7 +349,7 @@
 }
 .edit-slash-item--blockquote .edit-slash-label {
   padding-left: var(--space-sm);
-  border-left: 2px solid var(--color-border);
+  border-left: var(--border-thick) solid var(--color-border);
   font-style: italic;
 }
 .edit-slash-item--poem .edit-slash-label {

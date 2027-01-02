@@ -12,7 +12,7 @@
 /* Refetch bei bereits geladener Liste: Tabelle bleibt stehen, wird nur gedimmt
    und klick-inert — kein Skeleton-Swap, der bei jedem Reload flackert. */
 .sources-table-wrap.is-refreshing {
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
   pointer-events: none;
 }
 
@@ -26,7 +26,7 @@
   .sources-table tbody tr:hover { background: var(--color-hover); }
 }
 
-.sources-row--archived { opacity: var(--opacity-disabled); }
+.sources-row--archived { opacity: var(--opacity-dimmed); }
 /* Geoeffnete Zeile: Flaeche wie .entity-row--selected, dazu die Akzentkante. */
 .sources-row--active { background: var(--color-hover); box-shadow: inset 3px 0 0 var(--card-accent); }
 
@@ -167,7 +167,7 @@
 .sources-citations {
   margin-top: var(--space-md);
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
   border-radius: var(--radius-md);
   padding: var(--space-sm) var(--space-md);
 }
@@ -201,7 +201,7 @@
 .sources-export {
   margin: var(--space-md) 0;
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
   border-radius: var(--radius-md);
   padding: var(--space-sm) var(--space-md);
 }
@@ -297,7 +297,7 @@
 .sources-detect {
   margin: var(--space-md) 0;
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
   border-radius: var(--radius-md);
   padding: var(--space-sm) var(--space-md);
 }
@@ -352,7 +352,7 @@
 .sources-detect-item:last-child { border-bottom: none; }
 /* Bereits erfasst: sichtbar zurueckgenommen, aber nicht ausgeblendet — der
    Hinweis „diese Stelle waere belegbar" ist die eigentliche Information. */
-.sources-detect-item--known { opacity: var(--opacity-disabled); }
+.sources-detect-item--known { opacity: var(--opacity-dimmed); }
 
 .sources-detect-entry {
   flex: 1;
@@ -427,7 +427,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  border-left: 2px solid transparent;
+  border-left: var(--border-thick) solid transparent;
   padding-left: var(--space-6);
 }
 .sources-detect-run--active { border-left-color: var(--card-accent); }

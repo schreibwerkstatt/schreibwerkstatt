@@ -58,10 +58,10 @@
   padding: var(--space-md) var(--space-14);
   margin-bottom: var(--space-10);
   background: var(--color-surface);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
 }
 .share-row--revoked, .share-row--expired {
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
   border-left-color: var(--color-faint);
 }
 .share-row__head {

@@ -13,6 +13,7 @@ import { historyMethods } from '../../public/js/book/plot/history.js';
 import { beatRestoreMethods } from '../../public/js/book/plot/beat-restore.js';
 import { boardMethods } from '../../public/js/book/plot/derived/board.js';
 import { BEAT_REL_TYPES } from '../../public/js/book/plot/constants.js';
+import { mutationMethods } from '../../public/js/book/plot/mutation.js';
 import { memoMethods } from '../../public/js/cards/card-memo.js';
 
 const rel = (id, from, to, typ = 'fuehrt-zu') => ({ id, from_beat_id: from, to_beat_id: to, typ });
@@ -80,7 +81,7 @@ function ctxWith(t, { relFails = false } = {}) {
     ...memoMethods, ...boardMethods, ...historyMethods, ...beatRestoreMethods, ...relationMethods, ...plotLinksState(), ...linksMethods,
     beats: [beat(1, 1, 0), beat(2, 2, 0), beat(3, 2, 1)], acts: [...actMap.values()], threads: [], relations: [rel(5, 1, 2)],
     busy: false, errorMessage: '', _memos: {}, _undoStack: [], _redoStack: [], _inHistoryFlight: false, shown: [],
-    _beginMutation: scope, _mutationScope: scope,
+    ...mutationMethods, _beginMutation: scope, _mutationScope: scope,
     _plotErrorText: () => 'fehler',
     _persistCells: async (c) => { card.persisted = c; return true; },
     _revealPickedLink(r, beatId) { this.shown.push(r?.id ?? null); this.scrolledTo = beatId; },

@@ -90,11 +90,13 @@ export const bookEditorRemoteMethods = {
       // DOM und Verlauf bleiben.
       block.originalHtml = html;
       block.originalUpdatedAt = remote.updated_at;
+      window.__app?.noteEditStatusSaved?.(id, remote.updated_at, { textChanged: false });
       return;
     }
     this._applyBlockHtml(block, html, { base: block.originalHtml, remote: html });
     block.originalHtml = html;
     block.originalUpdatedAt = remote.updated_at;
+    window.__app?.noteEditStatusSaved?.(id, remote.updated_at);
     this._scheduleCommentRecompute?.();
   },
 

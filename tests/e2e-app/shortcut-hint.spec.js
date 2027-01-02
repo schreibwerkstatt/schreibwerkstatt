@@ -1,7 +1,7 @@
 // Kürzel-Hinweis nach dem Mausklick gegen die ECHTE App (public/js/shortcut-hint.js).
 // Hier statt nur Unit: Capture-Listener, Top-Layer (<dialog>) und Alpine-Attribute
 // wirken erst im echten Template-Baum.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const HINT = '.shortcut-hint';
@@ -93,7 +93,7 @@ test('Leisten neben dem Editor: öffnen, ×, blättern und Breite ziehen nennen 
   await expect(text('.shortcut-hint-label')).toHaveText(await page.evaluate(() => `${window.__app.t('palette.action.asideZoom')}:`));
   await expect(text('kbd')).toContainText('.');
 
-  // Menü am Titel: jeder Eintrag nennt das Kürzel seiner Leiste.
+  // Menü im Kopf: jeder Eintrag nennt das Kürzel seiner Leiste.
   const pick = async (card, key) => {
     await page.locator(`${card} .aside-picker [aria-haspopup]`).click();
     const name = await page.evaluate(k => window.__app.t(k), key);

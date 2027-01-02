@@ -101,7 +101,7 @@
 }
 .overview-sparkline-hover-col:hover .overview-sparkline-tick,
 .overview-sparkline-hover-col:focus-visible .overview-sparkline-tick {
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
 }
 .overview-trend-meta {
   display: flex;

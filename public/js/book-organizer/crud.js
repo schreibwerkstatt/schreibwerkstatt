@@ -8,6 +8,7 @@ import { singleSectionOf } from './view.js';
 import { tFetchError } from '../i18n.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { findChapterItem } from '../book/tree/chapter-items.js';
+import { addChapter, addSoloPage, renamePage } from '../book/tree/mutate.js';
 
 export const crudMethods = {
   onRenameChapter(id, ev) {
@@ -38,7 +39,7 @@ export const crudMethods = {
   },
 
   // Kapitel aus genau einem gleichnamigen Abschnitt: der Abschnitt wird
-  // mitbenannt, wie im Seitenbaum (tree-context-menu.js#renameChapterById) —
+  // mitbenannt, wie im Seitenbaum (tree/structure.js#renameChapterById) —
   // sonst laufen die Namen auseinander, und Editorkopf und Seitenbaum zeigen
   // Verschiedenes. Undo/Redo laufen ueber denselben Weg und nehmen ihn mit.
   async _doRenameChapter(id, newName, inputEl) {
@@ -95,19 +96,15 @@ export const crudMethods = {
     try {
       // bookId: der Buch-Baum traegt die Abschnittsnamen — ohne Cache-Bust
       // zeigte der naechste Kaltstart aus dem SW-Cache den alten Namen.
-      await contentRepo.updatePage(id, { name: newName }, { bookId });
+      const saved = await contentRepo.updatePage(id, { name: newName }, { bookId });
       if (!isSelectedBook(bookId)) return false; // wie _doRenameChapter
+      root.noteEditStatusSaved?.(id, saved?.updated_at, { textChanged: false });
       const page = this._findPage(id);
       if (page) page.name = newName;
       // In-place mirror: Page in nav.pages + ggf. solo-Tree-Entry.
-      const rp = nav.pages.find(p => p.id === id);
-      if (rp) rp.name = newName;
-      for (const it of nav.tree) {
-        if (it.type === 'chapter' && it.solo && it.pages?.[0]?.id === id) it.name = newName;
-      }
+      renamePage(nav, id, newName);
       // Order-Maps neu aufbauen (Reihenfolge unverändert, aber Name-Index drin).
       this._rebuildOrderMaps();
-      this._invalidateDiaryCache();
       this._signalXrefsChanged();
       if (twinOf && sameStructureTitle(twinOf.name, oldName) && !sameStructureTitle(twinOf.name, newName)) {
         await this._doRenameChapter(chapterId, newName, null);
@@ -229,31 +226,10 @@ export const crudMethods = {
   },
 
   _mirrorCreatedChapter(created, name) {
-    const nav = Alpine.store('nav');
-    // Neues Top-Level-Kapitel steht in Depth-First-Reihenfolge am Ende — push
-    // trifft die richtige Position, kein Re-Sort (der wuerde Sub-Kapitel aus
-    // ihrem Parent reissen, siehe mirror.js Ordnungs-Invariante).
-    nav.tree.push(this._buildChapterEntry(created, name, { depth: 1, parentId: null }));
+    // Neues Top-Level-Kapitel steht in Depth-First-Reihenfolge am Ende.
+    addChapter(Alpine.store('nav'), { ...created, name: created.name || name });
     this._rebuildOrderMaps();
     this._refreshChapterStats();
-  },
-
-  // Tree-Item eines neuen Kapitels. Shape muss zu tree/build.js passen.
-  _buildChapterEntry(created, name, { depth, parentId }) {
-    return {
-      type: 'chapter',
-      id: created.id,
-      name: created.name || name,
-      // Server liefert `position`; `priority` ist der UI-Alias (tree/build.js#decoratePage).
-      priority: created.position ?? created.priority ?? Number.MAX_SAFE_INTEGER,
-      depth,
-      parent_id: parentId,
-      excluded: false,
-      hasChildren: false,
-      open: true,
-      solo: false,
-      pages: [],
-    };
   },
 
   // Neue Seite in den Store spiegeln. Mit Kapitel: derselbe Root-Helper wie
@@ -268,13 +244,7 @@ export const crudMethods = {
     if (treeCh) {
       root._insertCreatedPageIntoTree(treeCh, created);
     } else {
-      const newPage = { ...created, priority: created.position ?? created.priority, chapterName: null };
-      nav.pages.splice(this._soloPageInsertIndex(nav.pages), 0, newPage);
-      let lastSolo = -1;
-      for (let i = 0; i < nav.tree.length; i++) {
-        if (nav.tree[i].type === 'chapter' && nav.tree[i].solo) lastSolo = i;
-      }
-      nav.tree.splice(lastSolo + 1, 0, this._buildSoloEntry(newPage));
+      const newPage = addSoloPage(nav, created);
       // Reassignment statt Index-Assign: der `tokTotals`-Memo haengt an der
       // Identitaet von `tokEsts` (app/app-root-getters.js).
       root.tokEsts = { ...root.tokEsts, [newPage.id]: { tok: 0, words: 0, chars: 0 } };
@@ -282,14 +252,6 @@ export const crudMethods = {
     }
     this._invalidateDiaryCache();
     this._refreshChapterStats();
-  },
-
-  // Kapitellose Seiten stehen in nav.pages vorne (tree/build.js) — die neue
-  // hinter die letzte davon.
-  _soloPageInsertIndex(pages) {
-    let i = 0;
-    while (i < pages.length && !pages[i].chapter_id) i++;
-    return i;
   },
 
   async deleteChapter(id) {
@@ -394,8 +356,8 @@ export const crudMethods = {
         pages: [],
         subchapters: [],
       }];
-      Alpine.store('nav').tree.push(this._buildChapterEntry(created, name,
-        { depth: parentNow.depth + 1, parentId: parentNow.id }));
+      addChapter(Alpine.store('nav'), { ...created, name: created.name || name },
+        { depth: parentNow.depth + 1, parentId: parentNow.id });
       this._mirrorChapterOrderInRoot();
       await this._reattachSortables();
     }, 'bookOrganizer.createFailed');

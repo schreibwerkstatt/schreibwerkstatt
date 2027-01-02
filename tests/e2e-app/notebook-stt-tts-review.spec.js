@@ -7,6 +7,7 @@
 // tests/fixtures/stt-harness.html), /stt/transcribe und /tts/speak im Browser
 // abgefangen.
 
+// @eigener-start: Mikrofon- und Audio-Attrappen müssen vor dem App-Start stehen
 const { test, expect } = require('../e2e/_helpers/fixtures');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 

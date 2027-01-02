@@ -1,6 +1,8 @@
 // Teil von notebookEditMethods (siehe Facade edit.js).
 import { clearNormalSnapshot, editorHost, findInHtml, getActiveEditorContainer, htmlToText, installEditCounter, isEmptyManuscript, isNoChange, localeTag, mountEditorHtml, readDraft, readEditorPrefs, stripLektoratMarks, tzOpts, writeDraft, writeNormalSnapshot } from './_shared.js';
 import { isLiveEditedElsewhere, startLiveEdit, stopLiveEdit } from '../../live-edit.js';
+import { isForeignLiveDraft } from '../../draft-storage.js';
+import { mayStartEdit } from '../edit-gate.js';
 import { noteEditStartDuringOutage } from '../save-outage.js';
 import { claimSaveOwner, ownsSave } from '../save-owner.js';
 import { isDiscardAsking, setDiscardAsking } from './save-guard.js';
@@ -114,13 +116,14 @@ export const lifecycleMethods = {
 
   startEdit() {
     const app = editorHost();
-    if (!app || !app.currentPage || app.originalHtml === null) return;
+    if (!app) return;
     // Re-Entry würde `el.innerHTML` überschreiben und die Undo-Baseline neu
     // setzen. Aktuell hält kein Aufrufer den Button im Edit-Modus sichtbar
     // (`<template x-if="!editMode">`), aber ein zweiter Aufruf darf niemals
     // laufende Arbeit anfassen.
     if (app.editMode) return;
-    if (app.checkLoading || app.saveApplying != null) return;
+    // Defense-in-depth zu den gesperrten bzw. versteckten Knöpfen.
+    if (!mayStartEdit(app)) return;
     // Ein Haken aus der Leseansicht wird gerade gespeichert: erst danach
     // öffnen, sonst mountet der Editor den Stand ohne ihn, und der nächste
     // Save nähme ihn still zurück (book/page-view.js#_todoIdle). Nur auf
@@ -135,9 +138,6 @@ export const lifecycleMethods = {
     // Prüfmodus darf offen bleiben: die Befunde stehen dann neben dem Editor und
     // sind im Live-Text als Highlights markiert (editor/lektorat-live.js) — nie
     // als Markup im contenteditable.
-    // viewer/lektor duerfen Page-HTML nicht direkt mutieren.
-    // Defense-in-depth zum verstecken Button-Hide in editor.html.
-    if (!app.canEdit?.()) return;
     // Neue Session (save-pin.js): ein Save der vorigen Session auf derselben
     // Seite (A→B→A) fasst diese nicht an.
     this._bumpEditSession();
@@ -169,7 +169,11 @@ export const lifecycleMethods = {
     // Server-Stand gemergt (edit/draft-reconcile.js#_reconcileDraftWithServer) — sonst
     // stünde alter Text unter frischem Stempel, und der nächste Save nähme die
     // Remote-Änderung still zurück.
-    const draft = readDraft(app.currentPage.id);
+    // Ausnahme: ein anderer Tab schreibt gerade daran. Seinen Zwischenstand
+    // übernommen, speicherte dieser Tab ihn sofort auf den Server, und der
+    // andere liefe in einen Konflikt mit dem eigenen Text.
+    const stored = readDraft(app.currentPage.id);
+    const draft = isForeignLiveDraft(app.currentPage.id, stored) ? null : stored;
     let draftConflict = null;
     let pullAfterRebase = false;
     if (draft && draft.html && !isNoChange(draft.html, app.originalHtml)) {
@@ -333,9 +337,10 @@ export const lifecycleMethods = {
     // Offenes Konflikt-Modal entscheidet, welche Fassung gilt — ein Save daneben
     // liefe in denselben Merge und setzte die Auflösung zurück.
     if (app.conflictResolution) return;
-    if (!app.canEdit?.()) return;
+    if (!app.canEdit?.()) { app.setStatus(app.t('edit.saveError.forbidden'), true, 8000); return; }
     const el = this._getEditEl();
     if (!el) return;
+    if (!app.focusActive && window.__editorPageHeadCard?.headPending() && !(await this._saveHeadBeforeClose())) return;
     this._ensureLiveBlockIds();
     const newHtml = stripLektoratMarks(el.innerHTML);
     if (isNoChange(newHtml, app.originalHtml)) {
@@ -426,6 +431,34 @@ export const lifecycleMethods = {
   },
 
 
+  // ✓ schliesst den Editor und entfernt damit die Felder des Titel-Kopfs, ohne
+  // dass deren `@blur` noch läuft (Alpine baut die Listener vorher ab). Offene
+  // Eingaben darum vorher speichern. `editSaving` steht währenddessen wie beim
+  // Text-Save (Pflicht-Invariante #6). Scheitert es, wird der Text trotzdem
+  // gespeichert, und der Editor bleibt mit der Eingabe offen.
+  // Rückgabe false: nicht schliessen.
+  async _saveHeadBeforeClose() {
+    const app = editorHost();
+    if (app.editSaving) return false;
+    const pageId = app.currentPage.id;
+    const session = app._editSession || 0;
+    app.editSaving = true;
+    const saveOwner = claimSaveOwner();
+    let ok = false;
+    try { ok = await window.__editorPageHeadCard.headFlush(); }
+    finally {
+      if (ownsSave(saveOwner)) app.editSaving = false;
+      this._runPendingPull();
+    }
+    if (!this._stillEditing(pageId, session)) return false;
+    if (!ok) {
+      await this.quickSave('save');
+      if (this._stillEditing(pageId, session)) app.setStatus(app.t('headline.saveError'), true, 8000);
+    }
+    return ok;
+  },
+
+
   // Nachbereitung eines gelungenen ✓-Saves — direkt oder nach stillem
   // 409-Re-Merge, beide Wege gleich. Session gewechselt → nur den Draft der
   // gepinnten Seite räumen ('released'); sonst Erfolg übernehmen: 'typed',
@@ -461,7 +494,10 @@ export const lifecycleMethods = {
     if (app.conflictResolution) return;
     // Ohne Edit-Recht kein Auto-Save (Defense; startEdit blockt
     // ohnehin den Eintritt — aber Race mit Role-Refresh waehrend Edit-Session).
-    if (!app.canEdit?.()) return;
+    if (!app.canEdit?.()) {
+      if (reason === 'quick') app.setStatus(app.t('edit.saveError.forbidden'), true, 8000);
+      return;
+    }
     const el = this._getEditEl();
     if (!el) return;
     this._ensureLiveBlockIds();

@@ -122,3 +122,12 @@ test('teil_von: Kennung der Antwort bzw. bek_N → Name, Klarname bleibt, Selbst
   assert.deepEqual(orte.map(o => o.teil_von_name ?? null), [null, 'Berlin', 'Bremen', 'Zeltdorf', null, null]);
   assert.ok(orte.every(o => !('teil_von' in o)));
 });
+
+test('Schreibvariante ß/ss: bekannter Ort nur einmal gelistet, Abschnitt der Gap-Szene gefunden', () => {
+  assert.equal(knownOrtRefs([{ name: 'Hauptstrasse' }, { name: 'Hauptstraße' }]).lines.length, 1);
+  const a = { titel: 'A', kapitel: 'K1', seite: 'Auf der Strasse' }, b = { titel: 'B', kapitel: 'K1', seite: 'Daheim' };
+  const target = [a, b];
+  placeGapSzenen(target, [{ titel: 'x', kapitel: 'K1', seite: 'Auf der Straße' }],
+    { pageOrder: buildPageOrder([{ kapitel: 'K1', seiten: ['Auf der Strasse', 'Daheim'] }]) });
+  assert.deepEqual(target.map(s => s.titel), ['A', 'x', 'B']);
+});

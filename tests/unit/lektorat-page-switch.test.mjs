@@ -212,3 +212,23 @@ test('runCheck: Wechsel während des Vorab-Speicherns startet keinen Lauf', asyn
   assert.equal(calls.filter(c => c.url.includes('/jobs/check')).length, 0, 'kein Job gestartet');
   assert.equal(app.checkLoading, false);
 });
+
+test('runCheck: meldet den Startweg, sobald der Job angenommen ist', async () => {
+  const calls = [];
+  let accept = true;
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push({ url: String(url), body: opts.body ? JSON.parse(opts.body) : null });
+    const ok = accept || !String(url).includes('/jobs/check');
+    return { ok, status: ok ? 200 : 500, headers: { get: () => 'application/json' }, json: async () => ({ jobId: 'j1' }), text: async () => '' };
+  };
+  const starts = () => calls.filter(c => c.url.includes('/usage/event') && c.body?.event === 'lektorat.start');
+  const app = makeApp({ checkLoading: false, editDirty: false, saveOffline: false, currentPageEmpty: false });
+  app.startCheckPoll = () => {};
+  await app.runCheck('tree-menu');
+  assert.deepEqual(starts().map(c => c.body.meta), [{ via: 'tree-menu' }]);
+
+  accept = false;
+  app.checkLoading = false;
+  await app.runCheck('toolbar');
+  assert.equal(starts().length, 1, 'abgelehnter Start zählt nicht');
+});

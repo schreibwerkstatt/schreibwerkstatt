@@ -7,7 +7,7 @@
 // Die Seiten-/Kapitelzuordnung kommt aus dem Buchtree (`Alpine.store('nav').pages`),
 // nicht aus dem Index: dort stehen bewusst keine Snapshot-Namen, und der Tree
 // liegt im Frontend ohnehin schon vor. Er liefert zugleich die Leserichtung —
-// seine Reihenfolge ist die Buchreihenfolge (siehe book/tree/load.js).
+// seine Reihenfolge ist die Buchreihenfolge (siehe book/tree/mutate.js).
 
 /** Seiten-Lookup aus der Tree-Seitenliste: id → { name, chapterId, order }.
  *  `order` ist der Listenindex und damit die Leseposition der Seite. */

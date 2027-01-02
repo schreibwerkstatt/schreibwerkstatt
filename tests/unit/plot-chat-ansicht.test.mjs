@@ -113,7 +113,7 @@ test('«Im Board zeigen» macht sichtbar und springt — Beat, Akt und Strang', 
   assert.equal(av.canShow, true);
   av.show();
   assert.equal(act.card.view, 'board');
-  const th = makeCard({ type: 'thread_create', name: 'S', applied_at: 'x', applied_id: 3 }, { threads: [{ id: 3 }], _scrollToPlotLane: (id) => seen.push(['thread', id]) });
+  const th = makeCard({ type: 'thread_create', name: 'S', applied_at: 'x', applied_id: 3 }, { threads: [{ id: 3 }], _revealThread: (id) => seen.push(['thread', id]) });
   const tv = th.card.plotProposalView(th.msg, 0);
   assert.equal(tv.canShow, true);
   tv.show();

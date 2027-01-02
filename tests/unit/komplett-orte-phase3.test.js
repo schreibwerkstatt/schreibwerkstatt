@@ -256,3 +256,16 @@ test('dedupeLocationsWithinRun: teil_von_name übersteht das Verschmelzen', () =
   assert.equal(orte.length, 1);
   assert.equal(orte[0].teil_von_name, 'Bettlach');
 });
+
+test('Orte-Merge: Schreibvariante ß/ss ist derselbe Ort, in Fallback, Quellnamen und Alias', () => {
+  const { restoreOmittedOrte } = require('../../routes/jobs/komplett/phases/orte/orte-merge');
+  const chapterOrte = [
+    { kapitel: 'K1', orte: [{ name: 'Die Große Halle' }] },
+    { kapitel: 'K2', orte: [{ name: 'Die Grosse Halle' }] },
+  ];
+  assert.equal(buildFallbackOrte(chapterOrte, karte()).length, 1);
+  const ki = [{ id: 'ort_1', name: 'Reithalle', quellnamen: ['Die Grosse Halle'] }];
+  const { restored, quellOf } = restoreOmittedOrte(ki, chapterOrte, karte());
+  assert.deepEqual(restored, []);
+  assert.deepEqual(ortAliasesFromSources(ki, chapterOrte, quellOf), [['Die Große Halle']]);
+});

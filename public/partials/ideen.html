@@ -7,18 +7,15 @@
      ganze Buch; die Stufen-Achse und die Verknüpfungs-Chips sind darum geteilt
      (public/js/book/ideen-shared.js, ideen-links.js). „Offen" heisst hier wie
      dort `offen` ODER `in_arbeit`. -->
-<div class="card card--ideen aside-split-aside" id="ideen-card" :class="{ 'aside-split-aside--top': $app.asideTop === 'ideen' }" x-data="ideenCard" x-show="$app.ideenCardVisible" x-cloak>
-  <div class="card-header card-header--subline">
+<div class="card card--ideen aside-split-aside" id="ideen-card" :class="{ 'aside-split-aside--top': $app.asideTop === 'ideen' || $app.asideTop === 'ideen-chapter' }" x-data="ideenCard" x-show="$app.asideShown('ideen') || $app.asideShown('ideen-chapter')" x-cloak>
+  <div class="card-header">
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="ideenPlaceName() || '–'"></span>
-      <div class="aside-title-row" x-data="{ asideHere: 'ideen' }">
-        <span class="card-title" x-text="$app.ideenScope === 'chapter' ? $app.t('ideen.titleChapter') : $app.t('ideen.title')"></span>
-        <!-- @include aside-picker -->
-      </div>
-      <div class="card-subline"
-           x-text="$app.ideenScope === 'chapter' ? $app.t('ideen.chatNoteChapter') : $app.t('ideen.chatNote')"></div>
+      <span class="card-title" x-text="$app.ideenScope === 'chapter' ? $app.t('ideen.titleChapter') : $app.t('ideen.title')"
+            :data-tip="$app.ideenScope === 'chapter' ? $app.t('ideen.chatNoteChapter') : $app.t('ideen.chatNote')"></span>
     </div>
-    <button type="button" class="btn-card-close" :data-hotkey="$app.ideenScope === 'chapter' ? null : 'pageIdeen'" @click="$app.closeAside('ideen')" :data-tip="$app.withHotkey($app.t('common.close'), $app.ideenScope === 'chapter' ? '' : 'pageIdeen')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    <div class="display-contents" x-data="{ asideHere: 'ideen' }"><!-- @include aside-picker --></div>
+    <button type="button" class="btn-card-close" data-hotkey="pageIdeen" @click="$app.closeAside($app.ideenScope === 'chapter' ? 'ideen-chapter' : 'ideen')" :data-tip="$app.withHotkey($app.t('common.close'), 'pageIdeen')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
   <div x-show="errorMessage" class="card-status card-status--error" x-text="errorMessage"></div>
@@ -34,21 +31,23 @@
 
   <!-- Waehrend des Speicherns `readonly`, nicht `disabled`: ein deaktiviertes
        Feld verliert den Fokus, und wer Ideen in Serie anlegt, tippt nach Enter
-       sofort die naechste (book/ideen.js#addIdee). -->
+       sofort die naechste (book/ideen.js#addIdee). Eine Zeile hoch, waechst mit. -->
   <div class="ideen-input-row">
     <textarea
       class="ideen-input"
       x-unsaved="{ keep: true, dirty: () => !!newContent.trim(), cancel: () => { newContent = '' } }" x-model="newContent"
       :placeholder="$app.ideenScope === 'chapter' ? $app.t('ideen.placeholderChapter') : $app.t('ideen.placeholder')"
       :aria-label="$app.ideenScope === 'chapter' ? $app.t('ideen.placeholderChapter') : $app.t('ideen.placeholder')"
-      rows="2"
+      rows="1"
       :readonly="busy"
+      x-effect="newContent; $nextTick(() => autosizeIdeeEditInput($el))"
       data-spellcheck="spelling"
       @keydown.enter="$enter($event, () => addIdee(), { multiline: true })"
       @keydown.escape="$app.returnFromAside($event)"
     ></textarea>
     <button type="button"
       class="ideen-add-btn"
+      x-show="(newContent || '').trim()" x-cloak
       @click="addIdee()"
       :disabled="busy || !(newContent || '').trim()"
       x-text="$app.t('ideen.add')"></button>
@@ -94,116 +93,68 @@
              von Hand an (book/ideen-check.js); Treffer erscheinen als Hinweis an der Idee. -->
         <div class="card-section-head">
           <div class="card-section-title" x-text="$app.t('ideen.sectionOpen')"></div>
+          <div class="card-section-head__actions">
           <button type="button" class="icon-btn icon-btn--ghost" x-show="$app.ideenScope === 'page'"
                   @click="runIdeenCheck()" :disabled="ideenCheckRunningHere()"
                   :data-tip="ideenCheckRunningHere() ? $app.t('ideen.check.running') : $app.t('ideen.check.run') + ': ' + $app.t('ideen.check.tip')" :aria-label="$app.t(ideenCheckRunningHere() ? 'ideen.check.running' : 'ideen.check.run')"><span class="spinner" x-show="ideenCheckRunningHere()" x-cloak aria-hidden="true"></span><svg x-show="!(ideenCheckRunningHere())" class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg></button>
+          <!-- @include ideen-sort -->
+          </div>
         </div>
         <div x-show="ideenCheckResult" class="card-status" x-text="ideenCheckResult"></div>
-        <template x-for="idee in offeneIdeen()" :key="idee.id">
-          <div class="idee-item hover-reveal-host" :class="{'idee-item--moving': movingId === idee.id}" :data-idee-id="idee.id"
-               @contextmenu="if (!busy && editingId !== idee.id && movingId !== idee.id) openMenu($event, idee)" x-long-press>
-            <template x-if="ideeStatusBadgeShown(idee)">
-              <div class="stage-badge idee-status-badge" :class="'stage--' + ideeStatus(idee)"
-                   x-text="statusLabel(ideeStatus(idee))"></div>
-            </template>
-            <div class="idee-menu" x-show="editingId !== idee.id && movingId !== idee.id">
-              <!-- Häufigste Aktion als Abkürzung (Hover-Reveal, DESIGN.md
-                   «Werkstatt-Bedienvertrag»): abhaken mit einem Klick statt
-                   ⋯ → «Erledigt». Gleicher Schreibpfad wie das Menü. -->
-              <button type="button"
-                class="icon-btn icon-btn--ghost hover-reveal idee-done-btn"
-                x-show="statuses().includes('erledigt')"
-                @click="setIdeeStatus(idee, 'erledigt')"
-                :disabled="busy || statusPendingIds.includes(idee.id)"
-                :data-tip="$app.t('ideen.setStatus', { status: statusLabel('erledigt') })"
-                :aria-label="$app.t('ideen.setStatus', { status: statusLabel('erledigt') })"><svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg></button>
-              <button type="button"
-                class="icon-btn icon-btn--ghost"
-                @click="openMenu($event, idee)"
-                :disabled="busy"
-                :data-tip="$app.t('ideen.actions')"
-                :aria-label="$app.t('ideen.actions')"
-                :aria-expanded="isActionMenuOpen('idee:' + idee.id)"
-                aria-haspopup="menu"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>
+        <!-- Umordnen und Ziehen auf den Seitenbaum: book/ideen-dnd.js. -->
+        <div class="ideen-dnd-list board-dnd-zone" :class="{ 'ideen-dnd-list--fixed': ideenSort !== 'manual' }" data-ideen-dnd x-init="bindIdeenDnd($el)">
+          <template x-for="idee in offeneIdeen()" :key="idee.id">
+            <div class="idee-item idee-item--drag drag-gutter board-dnd-slim hover-reveal-host" :class="{'idee-item--moving': movingId === idee.id}" :data-idee-id="idee.id" :data-idee-status="ideeStatus(idee)"
+                 @contextmenu="if (!busy && editingId !== idee.id && movingId !== idee.id) openMenu($event, idee)" x-long-press>
+              <span class="drag-grip idee-grip" role="img" x-show="editingId !== idee.id && movingId !== idee.id"
+                    :data-tip="dragTipIdee(idee)" :aria-label="dragTipIdee(idee)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#grip-vertical"/></svg></span>
+              <div class="idee-item-main">
+                <template x-if="ideeStatusBadgeShown(idee)">
+                  <span class="idee-status-mark drag-gutter__mark" role="img" :class="'stage--' + ideeStatus(idee)"
+                        :data-tip="statusLabel(ideeStatus(idee))" :aria-label="statusLabel(ideeStatus(idee))"><span class="dot"></span></span>
+                </template>
+                <div class="idee-menu hover-reveal" x-show="editingId !== idee.id && movingId !== idee.id">
+                  <!-- Häufigste Aktion als Abkürzung (Hover-Reveal, DESIGN.md
+                       «Werkstatt-Bedienvertrag»): abhaken mit einem Klick statt
+                       ⋯ → «Erledigt». Gleicher Schreibpfad wie das Menü. -->
+                  <button type="button"
+                    class="icon-btn icon-btn--ghost idee-done-btn"
+                    x-show="statuses().includes('erledigt')"
+                    @click="setIdeeStatus(idee, 'erledigt')"
+                    :disabled="busy || statusPendingIds.includes(idee.id)"
+                    :data-tip="$app.t('ideen.setStatus', { status: statusLabel('erledigt') })"
+                    :aria-label="$app.t('ideen.setStatus', { status: statusLabel('erledigt') })"><svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg></button>
+                  <button type="button"
+                    class="icon-btn icon-btn--ghost"
+                    @click="openMenu($event, idee)"
+                    :disabled="busy"
+                    :data-tip="$app.t('ideen.actions')"
+                    :aria-label="$app.t('ideen.actions')"
+                    :aria-expanded="isActionMenuOpen('idee:' + idee.id)"
+                    aria-haspopup="menu"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>
+                </div>
+                <template x-if="editingId !== idee.id">
+                  <div class="idee-content" data-dnd-label :class="movingId === idee.id ? 'idee-content--moving' : ''" x-text="idee.content"></div>
+                </template>
+                <!-- @include ideen-passage -->
+                <!-- Fälligkeit nur anzeigen (gesetzt wird im Ideen-Board). -->
+                <span class="idee-due" x-show="editingId !== idee.id && ideeDueState(idee)" x-cloak
+                      :class="'idee-due--' + ideeDueState(idee)" x-text="ideeDueLabel(idee)"></span>
+                <!-- @include ideen-link-chips -->
+                <!-- @include ideen-check-hint -->
+                <!-- @include ideen-edit -->
+              </div>
             </div>
-            <template x-if="editingId !== idee.id">
-              <div class="idee-content" :class="movingId === idee.id ? 'idee-content--moving' : ''" x-text="idee.content"></div>
-            </template>
-            <!-- @include ideen-passage -->
-            <!-- Fälligkeit nur anzeigen (gesetzt wird im Ideen-Board). -->
-            <span class="idee-due" x-show="editingId !== idee.id && ideeDueState(idee)" x-cloak
-                  :class="'idee-due--' + ideeDueState(idee)" x-text="ideeDueLabel(idee)"></span>
-            <!-- @include ideen-link-chips -->
-            <!-- @include ideen-check-hint -->
-            <!-- @include ideen-edit -->
-          </div>
-        </template>
+          </template>
+        </div>
       </div>
     </template>
 
-    <!-- Aktionsmenü einer Idee (⋯-Knopf, Rechtsklick/Long-Press auf die Zeile),
-         Mechanik aus action-menu.js. Via x-teleport zu <body>, weil .ideen-list im
-         Split-View einen Scroll-Container darstellt (max-height + overflow-y) und
-         ein lokales position:absolute-Popover dort abgeschnitten würde. -->
-    <template x-teleport="body">
-      <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
-        <template x-if="menuOpenIdee()">
-          <div>
-            <div class="context-menu-header" x-text="menuOpenIdee()?.content"></div>
-            <!-- «Bearbeiten» zuerst (DESIGN.md «Werkstatt-Bedienvertrag»). -->
-            <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                    @click="startEditIdee(menuOpenIdee())"
-                    :disabled="busy">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
-              <span x-text="$app.t('ideen.edit')"></span>
-            </button>
-            <div class="context-menu-sep" role="separator"></div>
-            <!-- Stufen-Leiter mit Häkchen an der aktuellen. Der einzige Schreibpfad der Achse (setIdeeStatus) — dieselbe
-                 Methode, die im Board der Drag aufruft. -->
-            <div class="context-menu-header context-menu-header--inline" x-text="$app.t('ideenBoard.list.status')"></div>
-            <template x-for="target in statusChoices(menuOpenIdee())" :key="target">
-              <button type="button" role="menuitemradio" class="context-menu-item context-menu-item--icon"
-                      :class="{ 'context-menu-item--on': ideeStatus(menuOpenIdee()) === target }"
-                      :aria-checked="ideeStatus(menuOpenIdee()) === target"
-                      @click="setIdeeStatus(menuOpenIdee(), target)"
-                      :disabled="busy">
-                <svg class="icon" aria-hidden="true"><use :href="ideeStatus(menuOpenIdee()) === target ? '/icons.svg#check' : '/icons.svg#circle'"/></svg>
-                <span x-text="statusLabel(target)"></span>
-              </button>
-            </template>
-            <div class="context-menu-sep" role="separator"></div>
-            <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                    @click="openLinkPicker(actionMenuAnchor(), menuOpenIdee())"
-                    :disabled="busy || isPendingIdee(menuOpenIdee())"
-                    :data-tip="isPendingIdee(menuOpenIdee()) ? $app.t('ideen.link.pending') : null">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
-              <span x-text="$app.t('ideen.link.add')"></span>
-            </button>
-            <!-- Verschieben nur, solange die Idee offen ist: eine abgeschlossene
-                 Idee ist die Spur einer Entscheidung an DIESER Stelle (der
-                 Server lehnt den Move ab, IDEE_CLOSED). -->
-            <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                    x-show="isOpenIdee(menuOpenIdee())"
-                    @click="startMoveIdee(actionMenuAnchor(), menuOpenIdee())"
-                    :disabled="busy">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-left"/></svg>
-              <span x-text="$app.t('ideen.move')"></span>
-            </button>
-            <div class="context-menu-sep" role="separator"></div>
-            <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger"
-                    @click="deleteIdee(menuOpenIdee())"
-                    :disabled="busy">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
-              <span x-text="$app.t('ideen.delete')"></span>
-            </button>
-          </div>
-        </template>
-      </div>
-    </template>
+    <!-- @include ideen-menu -->
 
     <!-- Abgeschlossene Ideen: erledigt UND verworfen. Beide gehören unter
-         denselben Strich (offen ist keins von beiden); welches davon, sagt die
-         Plakette an der Zeile. Verworfen wird NICHT gelöscht — die Spur der
+         denselben Strich (offen ist keins von beiden); welches davon, sagt der
+         Punkt an der Zeile. Verworfen wird NICHT gelöscht — die Spur der
          Entscheidung ist der Grund, sie festzuhalten. -->
     <template x-if="abgeschlosseneIdeen().length > 0">
       <!-- Klappbar; der Stand gilt je Abschnitt bzw. Kapitel (book/ideen.js#_setDoneOpen). -->
@@ -214,13 +165,13 @@
         </button>
         <div x-bind="panel" x-cloak>
           <template x-for="idee in abgeschlosseneIdeen()" :key="idee.id">
-            <div class="idee-item idee-item--erledigt" :data-idee-id="idee.id"
+            <div class="idee-item idee-item--erledigt drag-gutter hover-reveal-host" :data-idee-id="idee.id"
                  @contextmenu="if (!busy && editingId !== idee.id) openMenu($event, idee)" x-long-press>
               <template x-if="ideeStatusBadgeShown(idee)">
-                <div class="stage-badge idee-status-badge" :class="'stage--' + ideeStatus(idee)"
-                     x-text="statusLabel(ideeStatus(idee))"></div>
+                <span class="idee-status-mark drag-gutter__mark" role="img" :class="'stage--' + ideeStatus(idee)"
+                        :data-tip="statusLabel(ideeStatus(idee))" :aria-label="statusLabel(ideeStatus(idee))"><span class="dot"></span></span>
               </template>
-              <div class="idee-menu" x-show="editingId !== idee.id">
+              <div class="idee-menu hover-reveal" x-show="editingId !== idee.id">
                 <button type="button"
                   class="icon-btn icon-btn--ghost"
                   @click="openMenu($event, idee)"

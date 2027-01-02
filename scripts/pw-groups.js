@@ -21,12 +21,16 @@ const PW = path.join(ROOT, 'node_modules', '.bin', 'playwright');
 // In GitHub Actions jede Gruppe einklappbar; die Zusammenfassung bleibt draussen.
 const GH = !!process.env.GITHUB_ACTIONS;
 
-/** App-Specs einer Engine in `count` Gruppen; `firstShard` = erster SMOKE_SHARD. */
-function appGroups({ label, engine, count, firstShard, specs = [], args = [], env = {} }) {
+/**
+ * App-Specs einer Engine in `count` Gruppen; `firstShard` = erster SMOKE_SHARD.
+ * Ohne `split` teilt Playwright (`--shard`, nach Testzahl); mit `split` faehrt Gruppe k
+ * genau die Dateien `split[k]` (scripts/app-spec-times.js, nach gemessener Zeit).
+ */
+function appGroups({ label, engine, split = null, count = split?.length, firstShard, specs = [], args = [], env = {} }) {
   return Array.from({ length: count }, (_, k) => ({
     name: count > 1 ? `${label} ${k + 1}/${count}` : label,
     args: ['test', '--config=playwright.app.config.js', `--project=${engine}`, '--reporter=list',
-      ...(count > 1 ? [`--shard=${k + 1}/${count}`] : []), ...args, ...specs],
+      ...(count > 1 && !split ? [`--shard=${k + 1}/${count}`] : []), ...args, ...(split ? split[k] : specs)],
     env: { SMOKE_ENGINES: engine, SMOKE_SHARD: String(firstShard + k), ...env },
   }));
 }

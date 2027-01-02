@@ -7,6 +7,7 @@ const { normName: _normalizeName, nameTokens: _nameTokens, nameQualifier, stripN
 const { words: textWords } = require('../../../../lib/text-search');
 const { figureEvidence, figureDistinctive, FIGURE_CONTRADICTION } = require('../../../../lib/entity-match');
 const { unionKapitel, unionAbschnitte, fillEmpty, copyKap } = require('../../../../lib/entity-match/merge-fields');
+const { nameKey } = require('../../../../public/js/shared/fold-sharp-s.js');
 
 // Katalog-Anker (`katalog_id`): die Extraktion meldet, welche Bestandsfigur sie meint.
 // Zwei Einträge mit VERSCHIEDENEM Anker sind zwei Figuren, egal wie ähnlich die Namen
@@ -61,7 +62,7 @@ function _mergeFigurFields(canon, other, { sum }) {
   canon.eigenschaften = [...eig];
   // Rufnamen beider Varianten; die Erzählstimme bleibt es, wenn eine Variante sie trägt.
   const wn = [...(canon.weitere_namen || []), ...(other.weitere_namen || [])].filter(n => typeof n === 'string' && n.trim());
-  if (wn.length) canon.weitere_namen = [...new Map(wn.map(n => [n.trim().toLowerCase(), n.trim()])).values()];
+  if (wn.length) canon.weitere_namen = [...new Map(wn.map(n => [nameKey(n), n.trim()])).values()];
   if (other.ist_erzaehler === true) canon.ist_erzaehler = true;
   // Namenlos bleibt nur, wer in beiden Varianten keinen Namen hat; die Abschnitte gelten weiter.
   if (canon.namenlos !== other.namenlos) {

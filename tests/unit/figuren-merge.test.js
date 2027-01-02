@@ -353,3 +353,12 @@ test('dropPseudoFiguren: nur vom Modell markierte Nicht-Personen fallen weg', ()
   assert.deepEqual(figuren.map(f => f.name),
     ['Vater von Thomas Buddenbrook', 'Allgemeiner Krankenpfleger', 'Metaphernhändler']);
 });
+
+test('mergeDuplicate: weitere Namen in Schreibvariante ß/ss stehen nur einmal', () => {
+  const { figuren } = mergeDuplicateFiguren([
+    { id: 'fig_1', name: 'Anna Weber', weitere_namen: ['die Große'] },
+    { id: 'fig_2', name: 'Anna Weber', weitere_namen: ['die Grosse'] },
+  ]);
+  assert.equal(figuren.length, 1);
+  assert.equal(figuren[0].weitere_namen.length, 1);
+});

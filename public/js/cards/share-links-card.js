@@ -22,6 +22,7 @@ import { statusRank } from '../redaktion/status.js';
 import { openShareLinkComments } from './share-link-comments.js';
 import { shareStatsMethods } from './share-links-stats.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
+import { nameKey } from '../shared/fold-sharp-s.js';
 
 // Stufe, die ein abgeschlossenes Review anbietet (redaktionelle Kette,
 // docs/bearbeitungsstand.md). Gesetzt wird sie nie automatisch.
@@ -391,10 +392,30 @@ export function registerShareLinksCard() {
       this.editReviewers = [];
     },
 
+    // Reviewer mit Stand (Name gewählt oder abgeschlossen), die das Speichern
+    // entfernt. Aktueller Stand aus `links`: wer seit dem Öffnen gewählt hat, zählt.
+    _droppedReviewers(token) {
+      if (!this.editReview) return [];
+      const kept = new Set(this.editReviewers.map(nameKey));
+      const link = this.links.find(l => l.token === token);
+      return (link?.review?.reviewers || []).filter(r => (r.claimed || r.done)
+        && this.editKnownReviewerIds.includes(r.id) && !kept.has(nameKey(r.name)));
+    },
+
     async saveEdit(token) {
       if (this.savingEdit) return;
       this.savingEdit = true;
       try {
+        const dropped = this._droppedReviewers(token);
+        if (dropped.length) {
+          const app = window.__app;
+          const ok = await app.appConfirm({
+            message: app.t('share.review.confirmDrop', { names: dropped.map(r => r.name).join(', ') }),
+            confirmLabel: app.t('common.remove'),
+            danger: true,
+          });
+          if (!ok) return;
+        }
         await sendJson(`/share/api/links/${encodeURIComponent(token)}`, 'PATCH', {
           intro: this.editIntro || null,
           expires_at: zonedWallToIso(this.editExpiresAt) || null,

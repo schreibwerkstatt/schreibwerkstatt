@@ -24,6 +24,7 @@ import { EVT } from '../events.js';
 import { notebookReadView as readView } from './notebook/read-view.js';
 import { scrollWindowToRange } from '../share-anchor.js';
 import { acceptSuggestionsOnPage } from './comment-suggestion-bulk.js';
+import { scrollMotion } from '../utils/glide.js';
 
 const rail = createCommentRail({
   id: 'notebook',
@@ -90,14 +91,14 @@ function scrollRailTo(rootId) {
     const el = rail?.querySelector(`.comment-rail__thread[data-root-id="${CSS.escape(String(rootId))}"]`);
     if (!rail || !el || rail.scrollHeight <= rail.clientHeight + 1) return;
     const top = el.getBoundingClientRect().top - rail.getBoundingClientRect().top + rail.scrollTop;
-    rail.scrollTo({ top: Math.max(0, top - 8), behavior: 'smooth' });
+    rail.scrollTo({ top: Math.max(0, top - 8), behavior: scrollMotion() });
   });
 }
 
 function scrollCardIntoView(rootId) {
   requestAnimationFrame(() => {
     document.querySelector(`.comment-rail:not(.book-editor-comments) .comment-rail__thread[data-root-id="${CSS.escape(String(rootId))}"]`)
-      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      ?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
   });
 }
 
@@ -266,13 +267,13 @@ export const editorCommentsRailMethods = {
     if (pane && pane.scrollHeight > pane.clientHeight + 1) {
       const paneRect = pane.getBoundingClientRect();
       const top = Math.max(0, Math.min(pane.scrollHeight - pane.clientHeight, pane.scrollTop + (r.top - paneRect.top) - 80));
-      pane.scrollTo({ top, behavior: 'smooth' });
+      pane.scrollTo({ top, behavior: scrollMotion() });
       // Gestapelt steht die Leiste unter dem Blatt: das Fenster muss mit, sonst
       // scrollt das Blatt ausserhalb des Bildes. Die untere Hälfte gehört dort
       // der gewählten Karte.
       const y = r.top - (top - pane.scrollTop);
       const low = window.matchMedia?.('(max-width: 1099.98px)').matches ? window.innerHeight * 0.45 : window.innerHeight - 80;
-      if (y < 100 || y > low) window.scrollTo({ top: window.scrollY + y - 140, behavior: 'smooth' });
+      if (y < 100 || y > low) window.scrollTo({ top: window.scrollY + y - 140, behavior: scrollMotion() });
       return;
     }
     scrollWindowToRange(range, 140);

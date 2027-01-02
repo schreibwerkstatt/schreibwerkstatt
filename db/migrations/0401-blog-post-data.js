@@ -1,5 +1,5 @@
 'use strict';
-// Blog-Daten je Abschnitt und HubSpot-Erweiterungen (docs/blog-sync.md#blog-daten,
+// Blog-Daten je Abschnitt und HubSpot-Erweiterungen (docs/blog-sync/inhalt.md#blog-daten,
 // docs/hubspot-sync.md).
 //
 // page_blog_meta: was ein Blog-Beitrag ausser Text und Titel-Werkstatt traegt —

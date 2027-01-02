@@ -10,6 +10,7 @@ import { ORT_TYPEN, ortTypLabel } from './ort-typen.js';
 import { countryOptions } from '../country-codes.js';
 import { compareText } from '../i18n.js';
 import { isRowBodyClick } from '../row-click.js';
+import { nameKey } from '../shared/fold-sharp-s.js';
 
 const EMPTY_DRAFT = { name: '', aliases: [], typ: '', beschreibung: '', stimmung: '', land: '', parent: '' };
 
@@ -26,14 +27,12 @@ export function closedOrtEdit() {
 // Feldwert zum Vergleich mit dem Formularstart (Listen: weitere Namen).
 const cmp = (v) => (Array.isArray(v) ? v.join('\n') : String(v ?? '').trim());
 
-const normName = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
-
 /** Pure: anderer Schauplatz, der `name` schon trägt (als Name oder weiterer Name). */
 export function findOrtNameTwin(orte, name, selfId) {
-  const n = normName(name);
+  const n = nameKey(name);
   if (!n) return null;
   return (orte || []).find(o => o.id !== selfId
-    && [o.name, ...(o.aliases || [])].some(x => normName(x) === n)) || null;
+    && [o.name, ...(o.aliases || [])].some(x => nameKey(x) === n)) || null;
 }
 
 export const orteEditMethods = {
@@ -169,7 +168,7 @@ export const orteEditMethods = {
   // Sperre: zwei Orte dürfen gleich heissen.
   ortNameTwin() {
     const { mode, id, draft, orig } = this.ortEdit;
-    if (!mode || (mode === 'edit' && normName(draft.name) === normName(orig.name))) return null;
+    if (!mode || (mode === 'edit' && nameKey(draft.name) === nameKey(orig.name))) return null;
     return findOrtNameTwin(Alpine.store('catalog').orte, draft.name, id);
   },
 

@@ -1,7 +1,7 @@
 'use strict';
 
 // Fragen zum Buch als Werk (Typ `metaQuestion`, Familie refusal,
-// docs/finetuning.md#ablehnen-lernen): Titel, Autor, Jahr (erschienen oder,
+// docs/finetuning/leser-modell.md#ablehnen-lernen): Titel, Autor, Jahr (erschienen oder,
 // solange das Buch nicht fertig ist, «entstanden»), Verlag, Kapitelzahl und
 // -namen, Genre, Schauplatz-Region, Zeitraum der Handlung — aus den
 // Projektdaten (`book_publication`, `book_settings`, Buchbaum, Orte,

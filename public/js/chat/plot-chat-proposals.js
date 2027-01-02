@@ -348,7 +348,7 @@ export const plotProposalMethods = {
     this.setPlotView?.('board');
     if (target.kind === 'beat') this._revealBeat(target.row);
     else if (target.kind === 'act') this._revealAct(target.row.id, { scroll: true });
-    else this._scrollToPlotLane(target.row.id);
+    else this._revealThread(target.row.id, { scroll: true });
   },
 
   // Verbirgt die aktuelle Ansicht das Ziel? Speist den Hinweis an der Karte.
@@ -558,13 +558,6 @@ export const plotProposalMethods = {
   // mehrere Vorschläge nacheinander übernimmt, behält Filter und Scrollposition.
   _flashApplied(beatId) {
     this.$nextTick(() => this.flashBeat(beatId));
-  },
-
-  // Strang-Zeile im Grid in den Blick holen.
-  _scrollToPlotLane(threadId) {
-    this._revealThread(threadId);
-    this.$nextTick(() => this.$root?.querySelector(`[data-plot-cell][data-thread-id="${threadId}"]`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }));
   },
 
   // Neuen Akt hinter after_act_id bzw. an den Anfang seines Bereichs stellen.

@@ -14,7 +14,9 @@
 import { fetchJson, autosizeTextarea, mountAutosizeTextarea } from '../utils.js';
 import { createIdee, patchIdee, overlayPendingIdeen } from '../repo/ideen-queue.js';
 import { ideenSharedMethods } from './ideen-methods-shared.js';
-import { IDEE_STATUSES, ideeStatus, isOpenIdee, ideeStatusBadgeShown, normalizeIdeeStages, compareIdeeManual, IDEE_MAX_LEN, ideenPlace } from './ideen-shared.js';
+import { IDEE_STATUSES, ideeStatus, isOpenIdee, ideeStatusBadgeShown, normalizeIdeeStages, IDEE_MAX_LEN, ideenPlace } from './ideen-shared.js';
+import { dragIdle } from '../sortable-dnd.js';
+import { compareIdeen } from './ideen-board/model.js';
 import { findChapterItem } from './tree/chapter-items.js';
 import { isTempId as isTempPageId, resolveTempId } from '../repo/structure-queue.js';
 import { loadToken, isSelectedBook } from '../cards/book-guard.js';
@@ -49,6 +51,15 @@ const DONE_CLOSED_MAX = 500;
 function _readDoneClosed() {
   const v = getUserPref(Alpine.store('session').currentUser?.email, DONE_CLOSED_PREF_KEY, []);
   return Array.isArray(v) ? v : [];
+}
+
+// Wählbare Reihenfolgen der Leiste mit ihrer festen Richtung; `manual` = wie im
+// Board. Pro Konto gemerkt, nicht je Ort: es ist eine Lesegewohnheit.
+const IDEEN_SORTS = { manual: 'asc', created: 'desc', due: 'asc', title: 'asc' };
+const SORT_PREF_KEY = 'ideenSort';
+function _readIdeenSort() {
+  const v = getUserPref(Alpine.store('session').currentUser?.email, SORT_PREF_KEY, 'manual');
+  return Object.hasOwn(IDEEN_SORTS, v) ? v : 'manual';
 }
 
 // Hängt die Idee an diesem Ort?
@@ -92,6 +103,7 @@ export const ideenMethods = {
     };
     if (!silent) this.loading = true;
     this.doneClosedPlaces = _readDoneClosed();
+    this.ideenSort = _readIdeenSort();
     try {
       // Offline angelegter Abschnitt (negative, temporäre ID): auf dem Server
       // gibt es ihn noch nicht — nur die vorgemerkten Ideen zeigen. Ist er
@@ -106,6 +118,9 @@ export const ideenMethods = {
       // Offline vorgemerkte Writes darüberlegen (repo/ideen-queue.js).
       const merged = await overlayPendingIdeen(rows, (r) => _inPlace(r, place));
       if (!isCurrent()) return;
+      // Nicht unter einer gegriffenen Idee neu rendern, danach frisch holen.
+      const idle = silent && dragIdle();
+      if (idle) { await idle; return isCurrent() ? this.loadIdeen({ silent: true }) : undefined; }
       this.ideen = this._sortIdeen(merged);
       this.errorMessage = '';
       this._publishIdeenCount();
@@ -210,8 +225,7 @@ export const ideenMethods = {
       // Tastatur): gespeichert ist die Idee am alten Ort, in die Liste des
       // neuen gehört sie nicht — und die Plaketten zählen sonst eine zu viel.
       if (_inPlace(row, _activePlace(window.__app))) {
-        // Neueste offene Idee nach oben (Liste ist offen-zuerst, dann created_at DESC)
-        this.ideen = [row, ...this.ideen];
+        this.ideen = this._sortIdeen([row, ...this.ideen]);
       } else {
         // Die Baum-Plakette des alten Orts trotzdem nachziehen.
         if (place.pageId != null) this._bumpTreeCountForTarget('page', place.pageId);
@@ -321,6 +335,7 @@ export const ideenMethods = {
     try {
       const row = await patchIdee(idee, { content });
       this._replaceIdee(row);
+      this.ideen = this._sortIdeen(this.ideen);
       this.editingId = null;
       this.editingDraft = '';
       this.errorMessage = '';
@@ -400,28 +415,40 @@ export const ideenMethods = {
   // Ziel aus dem Picker: 'page:<id>' oder 'chapter:<id>' — der Umzug darf die
   // Ankerart wechseln (Kapitel → Abschnitt und umgekehrt), der Server leert
   // den alten Anker.
-  async confirmMoveIdee(idee) {
+  confirmMoveIdee(idee) { return this.moveIdeeTo(idee, this.moveTargetId); },
+
+  // Optimistisch: die Idee verlässt die Liste sofort, bei einem Fehler kehrt sie zurück.
+  async moveIdeeTo(idee, target) {
     const app = window.__app;
-    const [kind, rawId] = String(this.moveTargetId || '').split(':');
+    const [kind, rawId] = String(target || '').split(':');
     const targetId = Number(rawId);
     if (!targetId || (kind !== 'page' && kind !== 'chapter')) return;
 
-    this.busy = true;
-    try {
-      const row = await patchIdee(idee, kind === 'page' ? { page_id: targetId } : { chapter_id: targetId });
-      // Kapitel-Idee an den eigenen Abschnitt (Einabschnitts-Kapitel): bleibt in
-      // der Liste, die Plaketten rechnet _publishIdeenCount neu.
-      const stays = _inPlace(row || { [kind === 'page' ? 'page_id' : 'chapter_id']: targetId }, _activePlace(app));
-      this.ideen = stays && row ? this.ideen.map(i => (i.id === idee.id ? row : i)) : this.ideen.filter(i => i.id !== idee.id);
-      this.cancelMoveIdee();
-      this.errorMessage = '';
+    const prev = this._findIdee(idee.id) || idee;
+    const anchor = { page_id: null, chapter_id: null, [`${kind}_id`]: targetId };
+    // Die Idee in die Liste stellen, sofern sie an den Ort der Karte gehört: nach
+    // dem Umzug innerhalb eines Einabschnitts-Kapitels, oder wenn inzwischen der
+    // Zielort offen ist.
+    const show = (row) => {
+      const rest = this.ideen.filter(i => i.id !== idee.id);
+      const here = _inPlace(row, _activePlace(app));
+      if (!here && rest.length === this.ideen.length) return false;
+      this.ideen = here ? this._sortIdeen([row, ...rest]) : rest;
       this._publishIdeenCount();
-      // Ziel-Counts bumpen (Backend lehnt Move bei abgeschlossener Idee ab → +1 sicher).
-      if (!stays) this._bumpTreeCountForTarget(kind, targetId);
+      return here;
+    };
+    const moved = { ...prev, ...anchor, sort_order: 0 };
+    this.cancelMoveIdee();
+    // Ziel-Plakette (Backend lehnt den Umzug einer abgeschlossenen Idee ab → +1 sicher).
+    if (!show(moved)) this._bumpTreeCountForTarget(kind, targetId);
+    try {
+      const row = await this._queueIdeeWrite(() => patchIdee(prev, { [`${kind}_id`]: targetId }));
+      show(row || moved);
+      this.errorMessage = '';
     } catch (e) {
+      if (!show(prev)) this._bumpLeftPlace(prev, 1);
+      this._bumpLeftPlace(moved, -1);
       this.errorMessage = app.t('ideen.error.move');
-    } finally {
-      this.busy = false;
     }
   },
 
@@ -439,6 +466,9 @@ export const ideenMethods = {
     if (id != null) this._bumpTreeCountForTarget(kind, id, delta);
   },
   _ideenErrorKey(kind) { return `ideen.error.${kind}`; },
+
+  // Schlüssel eines Orts, ohne Angabe der Ort der Karte.
+  _ideenPlaceKey(place = _activePlace(window.__app)) { return place ? _placeKey(place) : null; },
 
   // ── Helpers ──────────────────────────────────────────────────────────────
   // Knopf-Plakette = alle offenen Ideen der Karte (beim Einabschnitts-Kapitel
@@ -493,17 +523,28 @@ export const ideenMethods = {
   // Offen zuerst, dann nach Stufe; innerhalb einer Stufe die Reihenfolge, die
   // der Autor im Ideen-Board von Hand gesetzt hat (`sort_order`, neue oben) —
   // sonst ordnete die Karte neben dem Editor dieselben Pendenzen anders als das
-  // Board.
+  // Board. Eine gewählte Sortierung (`ideenSort`) gilt über die Stufen hinweg,
+  // «Neueste zuerst» soll auch eine begonnene Idee an ihren Platz stellen.
   _sortIdeen(arr) {
+    const by = this.ideenSort;
+    const cmp = compareIdeen(by, IDEEN_SORTS[by]);
     return [...arr].sort((a, b) => {
       const ao = isOpenIdee(a) ? 0 : 1;
       const bo = isOpenIdee(b) ? 0 : 1;
       if (ao !== bo) return ao - bo;
+      if (by !== 'manual') return cmp(a, b);
       const as = IDEE_STATUSES.indexOf(ideeStatus(a));
       const bs = IDEE_STATUSES.indexOf(ideeStatus(b));
       if (as !== bs) return as - bs;
-      return compareIdeeManual(a, b);
+      return cmp(a, b);
     });
+  },
+
+  ideenSortKeys() { return Object.keys(IDEEN_SORTS); },
+  setIdeenSort(by) {
+    this.ideenSort = by;
+    this.ideen = this._sortIdeen(this.ideen);
+    setUserPref(Alpine.store('session').currentUser?.email, SORT_PREF_KEY, by);
   },
 
   // Hinweis: Keine getter — `...ideenMethods`-Spread im Alpine.data-Factory ruft

@@ -134,7 +134,7 @@
 
 /* Veraltet (Einträge seither geändert): «!» statt Häkchen, gestrichelter
    Warnrahmen. */
-.ymheat-cell--stale { border: 2px dashed var(--color-warn-text); }
+.ymheat-cell--stale { border: var(--border-thick) dashed var(--color-warn-text); }
 .ymheat-cell--stale::after {
   -webkit-mask: none;
           mask: none;

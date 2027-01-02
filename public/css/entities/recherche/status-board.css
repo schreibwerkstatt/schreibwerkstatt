@@ -28,7 +28,7 @@
 /* Refetch bei Filter/Sort/Suche: gleiche Regel wie die Liste (gedimmt + inert
    statt Skeleton-Swap). */
 .research-status-board.is-refreshing {
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
   pointer-events: none;
 }
 
@@ -75,7 +75,7 @@
   gap: var(--space-6);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--stage-accent, var(--card-accent));
+  border-left: var(--border-accent) solid var(--stage-accent, var(--card-accent));
   border-radius: var(--radius-none);
   padding: var(--space-sm);
 }
@@ -86,7 +86,7 @@
    die Karten gleiten unter dem stehenden Cursor durch und blitzen sonst auf. */
 .research-status-board.is-scrolling .research-status-card:hover { box-shadow: none; }
 .research-status-card--pinned { background: var(--color-bg); }
-.research-status-card--archived { opacity: var(--opacity-disabled); }
+.research-status-card--archived { opacity: var(--opacity-dimmed); }
 
 /* Kopfzeile: Drag-Griff (components/drag-grip.css), Kind-Badge, Menue. */
 .research-status-card-head {

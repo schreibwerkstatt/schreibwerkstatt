@@ -21,6 +21,13 @@ test('Herkunfts-Abschnitt und Subjekt im Text → page, Kapitel-Bruecke → chap
   assert.deepEqual(out.map(f => [f.id, f.refCtx]), [[1, 'page'], [2, 'page'], [3, 'chapter']]);
 });
 
+test('Herkunfts-Abschnitt trotz Schreibvariante (zerlegter Umlaut, ß neben ss)', () => {
+  for (const [seite, pageName] of [['Die Brücke'.normalize('NFD'), 'Die Brücke'], ['Auf der Straße', 'Auf der Strasse']]) {
+    const out = selectWeltfaktenForPage([{ id: 9, fakt: 'x', seite, chapter_ids: [5] }], { pageName, chapterId: 5 });
+    assert.deepEqual(out.map(f => f.refCtx), ['page'], pageName);
+  }
+});
+
 test('gleichnamiger Abschnitt eines anderen Kapitels zaehlt nicht', () => {
   const out = selectWeltfaktenForPage(fakten, { pageName: 'Der Aufbruch', chapterId: 5 });
   assert.ok(!out.some(f => f.id === 4));

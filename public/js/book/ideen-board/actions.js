@@ -6,7 +6,7 @@ import { sameData } from '../../utils/same-data.js';
 import { patchIdee, patchedIdeeRow, overlayPendingIdeen } from '../../repo/ideen-queue.js';
 import { loadSortable } from '../../lazy-libs.js';
 import {
-  patchSortableOnce, revertSortable, boardSortableOpts, endBoardDrag, dragIdle,
+  patchSortableOnce, revertSortable, boardSortableOpts, endBoardDrag, dragIdle, droppedInside,
 } from '../../sortable-dnd.js';
 import {
   IDEE_STATUSES, ideeStatus, isOpenIdee, LANE_BOOK,
@@ -23,6 +23,7 @@ import { ideenBoardTreeDrop } from './tree-drop.js';
 import { ideenBoardMove } from './move.js';
 import { ideenBoardFilters } from './filters.js';
 import { syncFilterUsage } from '../../filter-usage.js';
+import { scrollToWhenReady } from '../../utils/scroll-when-ready.js';
 
 // Key in einer Klapp-Liste umschalten — immer als neue Liste (siehe
 // toggleLaneFold).
@@ -358,8 +359,7 @@ export const ideenBoardActions = {
     if (Object.keys(patch).length) { Object.assign(this, patch); this._memos = {}; syncFilterUsage('ideenBoard'); }
     await this.$nextTick();
     await this._ensureBoardSortables();
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    this._ideeEl(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    scrollToWhenReady(() => this._ideeEl(id), { block: 'nearest' });
     this.flashIdee(id);
   },
 
@@ -431,6 +431,8 @@ export const ideenBoardActions = {
         // offene Ideen quer zur Bahn ziehen, griffe ein Saum die leere Zelle
         // der Bahn darueber, sobald man am oberen Zellrand umsortiert.
         emptyInsertThreshold: 0,
+        // Neben einer Zelle losgelassen gilt der Platzhalter (onBoardSortEnd).
+        revertOnSpill: false,
         draggable: '.idee-board-card',
         handle: '.idee-board-grip',
         sort: this.isColumnManual(el.dataset.ideeStatusCell || ''),
@@ -451,11 +453,7 @@ export const ideenBoardActions = {
           const dragged = (this.ideen || []).find(i => i.id === parseInt(evt.item?.dataset?.ideeCardId, 10));
           if (this.canMove(dragged)) this._trackTreeDrop();
         },
-        onEnd: (evt) => {
-          const treeLane = this._treeDropLane;
-          this._stopTreeDrop();
-          return this.onBoardSortEnd(evt, treeLane);
-        },
+        onEnd: (evt) => this.onBoardSortEnd(evt, this._endTreeDrop()),
       })));
     }
   },
@@ -485,21 +483,28 @@ export const ideenBoardActions = {
     const fromLane = evt.from?.dataset?.ideeLane || '';
     const toLane = evt.to?.dataset?.ideeLane || '';
     const manual = this.isColumnManual(target);
+    const inside = droppedInside(evt, evt.from?.closest('.ideen-board-wrap'));
     revertSortable(evt);
-    if (this.busy || !Number.isFinite(ideeId)) return;
-    const idee = (this.ideen || []).find(i => i.id === ideeId);
-    if (!idee) return;
-    // Ein Drop = ein Undo-Schritt (Stufe/Ort + Reihenfolge der Zielzelle).
-    this._beginHistoryGroup();
-    try {
-      await this._dropIdee(idee, { ideeId, target, domIds, sameCell, fromLane, toLane, manual, treeLane, evt });
-    } finally {
-      this._endHistoryGroup();
-    }
+    if (!Number.isFinite(ideeId) || (!treeLane && !inside)) return;
+    // Gezogen wird in Serie: ein Zug wartet, bis der vorige gespeichert ist.
+    const still = bookStill();
+    const drop = (this._boardDrops || Promise.resolve()).then(async () => {
+      const idee = still() && !this.busy && (this.ideen || []).find(i => i.id === ideeId);
+      if (!idee) return;
+      // Ein Drop = ein Undo-Schritt (Stufe/Ort + Reihenfolge der Zielzelle).
+      this._beginHistoryGroup();
+      try {
+        await this._dropIdee(idee, { ideeId, target, domIds, sameCell, fromLane, toLane, manual, treeLane, evt });
+      } finally {
+        this._endHistoryGroup();
+      }
+    });
+    this._boardDrops = drop.catch(() => {});
+    return drop;
   },
 
   async _dropIdee(idee, { ideeId, target, domIds, sameCell, fromLane, toLane, manual, treeLane, evt }) {
-    if (sameCell && treeLane) { await this._reanchorIdee(idee, treeLane); return; }
+    if (treeLane) { await this._reanchorIdee(idee, treeLane); return; }
     if (fromLane !== toLane) {
       if (!this._canDropMove(fromLane, toLane, target, evt.item)) return;
       const row = await this._reanchorIdee(idee, toLane, target);

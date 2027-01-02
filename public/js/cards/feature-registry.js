@@ -1,7 +1,5 @@
 // Single Source of Truth für Karten-Features + globale Aktionen + Provider-Hooks.
-// Wird von Quick-Pills, Command-Palette und Tracking-Hook gelesen.
-// Karten-Keys synchron mit der Allowlist in routes/usage.js — bei Erweiterung
-// beide Stellen anpassen.
+// Gelesen von Quick-Pills, Command-Palette, Tracking-Hook und der Allowlist in routes/usage.js.
 //
 // Karten (`kind: 'toggle'`): öffnen/schliessen eine Hauptkarte.
 //   `flag`   – Name des Show-State-Flags am Root.
@@ -56,7 +54,7 @@
 // haette dort kein Ziel, wuerde aber Zeit und Tokens kosten. SSoT fuer die drei
 // Einstiegspunkte: Header-Button (komplett-status.html), Palette-Aktion
 // (`action.komplett`) und das CTA-Tile der Buch-Uebersicht.
-import { ASIDE_SLOTS } from '../app/aside-modules.js';
+import { ASIDE_SLOTS, CHAPTER_IDEEN } from '../app/aside-modules.js';
 
 export const KOMPLETT_HIDDEN_BUCHTYPEN = ['journalismus'];
 
@@ -215,12 +213,13 @@ export const ACTIONS = [
   { key: 'action.shortcuts',      kind: 'action', group: 'app', labelKey: 'palette.action.shortcuts', descKey: 'palette.action.shortcuts.desc',
     aliases: ['help','hotkeys','tasten','keyboard','hilfe','shortcuts'], run: (root) => { root.toggleShortcutsOverlay(); } },
   // Leiste neben dem Notebook-Editor (editor/aside-hotkeys.js, dieselben Wege
-  // wie ⌘/Strg+Shift+1/2/8/9/0). `requiresPageAside`: nur gelistet, solange ein
-  // Abschnitt im Notebook-Editor offen ist und die Leiste dort aufgehen darf.
+  // wie ⌘/Strg+Shift+1/2/8/9/0). `requiresPageAside`: nur gelistet, solange
+  // die Leiste aufgehen darf bzw. die Spalte der Ansicht es hergibt (`asideOperations`).
   { key: 'action.pageChat',       kind: 'action', group: 'app', labelKey: 'palette.action.pageChat',  descKey: 'palette.action.pageChat.desc', requiresPageAside: 'chat',
     aliases: ['chat','abschnittschat','abschnitts-chat','fragen','ki','ai','section chat'], run: (root) => root.openPageAsideFromKeyboard('chat', { fromPalette: true }) },
   { key: 'action.pageIdeen',      kind: 'action', group: 'app', labelKey: 'palette.action.pageIdeen', descKey: 'palette.action.pageIdeen.desc', requiresPageAside: 'ideen',
     aliases: ['ideen','idee','ideas','notiz','pendenz','todo','merken'], run: (root) => root.openPageAsideFromKeyboard('ideen', { fromPalette: true }) },
+  { key: 'action.chapterIdeen', kind: 'action', group: 'app', labelKey: 'ideen.titleChapter', descKey: 'palette.action.chapterIdeen.desc', requiresPageAside: CHAPTER_IDEEN.slot, aliases: ['ideen','idee','ideas','notiz','pendenz','todo','merken','kapitel','chapter'], run: (root) => root.openPageAsideFromKeyboard(CHAPTER_IDEEN.slot, { fromPalette: true }) },
   { key: 'action.pageAblage',     kind: 'action', group: 'app', labelKey: 'palette.action.pageAblage', descKey: 'palette.action.pageAblage.desc', requiresPageAside: 'ablage',
     aliases: ['ablage','stash','zwischenablage','ausgeschnitten','gestrichen','passage','passagen','aufheben','parking lot','cuts'], run: (root) => root.openAblageAnywhere() },
   { key: 'action.pageReference',  kind: 'action', group: 'app', labelKey: 'palette.action.pageReference', descKey: 'palette.action.pageReference.desc', requiresPageAside: 'reference',
@@ -231,8 +230,9 @@ export const ACTIONS = [
     aliases: ['daneben','nebeneinander','zweiter abschnitt','split','geteilt','vergleichen','nachlesen','side by side','peek','second section'], run: (root) => root.openPageAsideFromKeyboard('peek', { fromPalette: true }) },
   { key: 'action.lastAside',      kind: 'action', group: 'app', labelKey: 'palette.action.lastAside', descKey: 'palette.action.lastAside.desc', requiresPageAside: 'ideen',
     aliases: ['letzte leiste','zurück','wechseln','panel','leiste','last panel','switch'], run: (root) => root.goLastAside() },
-  { key: 'action.asideZoom',      kind: 'action', group: 'app', labelKey: 'palette.action.asideZoom', descKey: 'palette.action.asideZoom.desc', requiresPageAside: 'ideen',
-    aliases: ['zoom','gross','breit','leiste','vergrössern','maximieren','panel','wide','enlarge'], run: (root) => root.toggleAsideZoom() },
+  { key: 'action.asideZoom',      kind: 'action', group: 'app', labelKey: 'palette.action.asideZoom', descKey: 'palette.action.asideZoom.desc', requiresPageAside: 'zoom', aliases: ['zoom','gross','breit','leiste','vergrössern','maximieren','panel','wide','enlarge'], run: (root) => root.toggleAsideZoom() },
+  { key: 'action.asideSwap',      kind: 'action', group: 'app', labelKey: 'palette.action.asideSwap', descKey: 'palette.action.asideSwap.desc', requiresPageAside: 'swap', aliases: ['tauschen','oben','unten','leiste','verschieben','swap','top','bottom','panel'], run: (root) => root.swapAsides() },
+  { key: 'action.asideClose',     kind: 'action', group: 'app', labelKey: 'palette.action.asideClose', descKey: 'palette.action.asideClose.desc', requiresPageAside: 'column', aliases: ['leiste','spalte','schliessen','zu','platz','ausblenden','close','hide','panel','column'], run: (root) => root.closeAsideColumn() },
   { key: 'action.sidebarToggle',  kind: 'action', group: 'app', labelKey: 'palette.action.sidebarToggle', descKey: 'palette.action.sidebarToggle.desc', requiresBook: true,
     aliases: ['seitenbaum','baum','inhalt','seitenleiste','ausblenden','einblenden','platz','sidebar','tree','hide'], run: (root) => root.toggleSidebar() },
   { key: 'action.myStats',        kind: 'action', group: 'app', labelKey: 'mystats.title',           descKey: 'mystats.desc',
@@ -343,6 +343,8 @@ export const ACTIONS = [
 //               Router, Palette) rufen sie wie eine handgeschriebene Methode.
 //   `bespoke` – true: keine Generierung, die Methode lebt in einem anderen
 //               Modul (z.B. kapitelReview, oder bewusst gesonderte Logik).
+//   `hash`    – Adresse `#book/<id>/<hash>[/<reiter>]`, `topHash` ohne Buch: `#<topHash>`; Admin: `admin.slug`.
+//               Der Hash-Router liest sie hier; nur Eigenlogik (Einzel-Permalink) steht in app-hash-router/.
 //   `onReclick` – 'close' (default) schliesst die Karte beim 2. Klick;
 //                 'refresh' dispatcht `card:refresh` und lässt sie offen.
 //   `usageLabel` – i18n-Key fuer die Nutzungsmessung (Admin «Verhalten»), nur bei
@@ -363,43 +365,43 @@ export const ACTIONS = [
 //                Wird vor `flag = true` lazy via `_ensurePartial` geladen.
 //                Bespoke-Toggles ohne dieses Feld lazy-laden selbst.
 export const EXCLUSIVE_CARDS = [
-  { key: 'bookOverview',   flag: 'showBookOverviewCard',   toggle: 'toggleBookOverviewCard',   onReclick: 'refresh', requiresBook: true, partial: 'bookoverview' },
-  { key: 'bookReview',     flag: 'showBookReviewCard',     toggle: 'toggleBookReviewCard',     onReclick: 'refresh', partial: 'buchreview' },
-  { key: 'kapitelReview',  flag: 'showKapitelReviewCard',  toggle: 'toggleKapitelReviewCard',  bespoke: true, usageLabel: 'kapitelReview.title', partial: 'kapitelreview' },
-  { key: 'figures',        flag: 'showFiguresCard',        toggle: 'toggleFiguresCard',        onReclick: 'refresh', refreshName: 'figuren', partial: 'figuren', hiddenForBuchtyp: ['journalismus'] },
-  { key: 'figurWerkstatt', flag: 'showFigurWerkstattCard', toggle: 'toggleFigurWerkstattCard', onReclick: 'refresh', requiresBook: true, partial: 'figur-werkstatt', hiddenForBuchtyp: ['journalismus', 'tagebuch'] },
-  { key: 'szenen',         flag: 'showSzenenCard',         toggle: 'toggleSzenenCard',         onReclick: 'refresh', partial: 'szenen', hiddenForBuchtyp: ['journalismus', 'tagebuch'],
+  { key: 'bookOverview',   flag: 'showBookOverviewCard',   toggle: 'toggleBookOverviewCard',   hash: 'uebersicht', onReclick: 'refresh', requiresBook: true, partial: 'bookoverview' },
+  { key: 'bookReview',     flag: 'showBookReviewCard',     toggle: 'toggleBookReviewCard',     hash: 'bewertung', onReclick: 'refresh', partial: 'buchreview' },
+  { key: 'kapitelReview',  flag: 'showKapitelReviewCard',  toggle: 'toggleKapitelReviewCard',  hash: 'kapitel', bespoke: true, usageLabel: 'kapitelReview.title', partial: 'kapitelreview' },
+  { key: 'figures',        flag: 'showFiguresCard',        toggle: 'toggleFiguresCard',        hash: 'figuren', onReclick: 'refresh', refreshName: 'figuren', partial: 'figuren', hiddenForBuchtyp: ['journalismus'] },
+  { key: 'figurWerkstatt', flag: 'showFigurWerkstattCard', toggle: 'toggleFigurWerkstattCard', hash: 'werkstatt', onReclick: 'refresh', requiresBook: true, partial: 'figur-werkstatt', hiddenForBuchtyp: ['journalismus', 'tagebuch'] },
+  { key: 'szenen',         flag: 'showSzenenCard',         toggle: 'toggleSzenenCard',         hash: 'szenen', onReclick: 'refresh', partial: 'szenen', hiddenForBuchtyp: ['journalismus', 'tagebuch'],
     loadDeps: [{ method: 'loadFiguren', skipIfNonEmpty: 'figuren' }, { method: 'loadOrte', skipIfNonEmpty: 'orte' }] },
-  { key: 'ereignisse',     flag: 'showEreignisseCard',     toggle: 'toggleEreignisseCard',     onReclick: 'refresh', partial: 'ereignisse', hiddenForBuchtyp: ['journalismus'],
+  { key: 'ereignisse',     flag: 'showEreignisseCard',     toggle: 'toggleEreignisseCard',     hash: 'ereignisse', onReclick: 'refresh', partial: 'ereignisse', hiddenForBuchtyp: ['journalismus'],
     loadDeps: [{ method: 'loadFiguren', skipIfNonEmpty: 'figuren' }] },
-  { key: 'plot',           flag: 'showPlotCard',           toggle: 'togglePlotCard',           onReclick: 'refresh', requiresBook: true, partial: 'plot', hiddenForBuchtyp: ['journalismus', 'tagebuch'],
+  { key: 'plot',           flag: 'showPlotCard',           toggle: 'togglePlotCard',           hash: 'plot', onReclick: 'refresh', requiresBook: true, partial: 'plot', hiddenForBuchtyp: ['journalismus', 'tagebuch'],
     loadDeps: [{ method: 'loadFiguren', skipIfNonEmpty: 'figuren' }] },
-  { key: 'motiv',          flag: 'showMotivCard',          toggle: 'toggleMotivCard',          onReclick: 'refresh', requiresBook: true, partial: 'motiv', hiddenForBuchtyp: ['journalismus'],
+  { key: 'motiv',          flag: 'showMotivCard',          toggle: 'toggleMotivCard',          hash: 'motiv', onReclick: 'refresh', requiresBook: true, partial: 'motiv', hiddenForBuchtyp: ['journalismus'],
     loadDeps: [{ method: 'loadFiguren', skipIfNonEmpty: 'figuren' }] },
-  { key: 'weltfakten',     flag: 'showWorldFactsCard',     toggle: 'toggleWorldFactsCard',     onReclick: 'refresh', partial: 'world-facts', hiddenForBuchtyp: ['journalismus'] },
-  { key: 'recherche',      flag: 'showRechercheCard',      toggle: 'toggleRechercheCard',      onReclick: 'refresh', requiresBook: true, partial: 'recherche' },
-  { key: 'ideenBoard',     flag: 'showIdeenBoardCard',     toggle: 'toggleIdeenBoardCard',     onReclick: 'refresh', requiresBook: true, partial: 'ideen-board' },
-  { key: 'sources',        flag: 'showSourcesCard',        toggle: 'toggleSourcesCard',        onReclick: 'refresh', requiresBook: true, partial: 'sources' },
-  { key: 'bookStats',      flag: 'showBookStatsCard',      toggle: 'toggleBookStatsCard',      onReclick: 'close', partial: 'bookstats' },
-  { key: 'stil',           flag: 'showStilCard',           toggle: 'toggleStilCard',           onReclick: 'close', partial: 'stil-heatmap' },
-  { key: 'fehlerHeatmap',  flag: 'showFehlerHeatmapCard',  toggle: 'toggleFehlerHeatmapCard',  onReclick: 'close', partial: 'fehler-heatmap' },
-  { key: 'buchlandkarte',  flag: 'showBuchlandkarteCard',  toggle: 'toggleBuchlandkarteCard',  onReclick: 'close', requiresBook: true, partial: 'buchlandkarte' },
-  { key: 'wortschatz',     flag: 'showWortschatzCard',     toggle: 'toggleWortschatzCard',     onReclick: 'refresh', requiresBook: true, partial: 'wortschatz' },
-  { key: 'struktur',       flag: 'showStrukturCard',       toggle: 'toggleStrukturCard',       onReclick: 'refresh', requiresBook: true, requiresBuchtyp: JOURNALISTIC_BUCHTYPEN, partial: 'struktur' },
-  { key: 'titelwerkstatt', flag: 'showTitelwerkstattCard', toggle: 'toggleTitelwerkstattCard', onReclick: 'refresh', requiresBook: true, requiresBuchtyp: JOURNALISTIC_BUCHTYPEN, partial: 'titelwerkstatt' },
-  { key: 'bookChat',       flag: 'showBookChatCard',       toggle: 'toggleBookChatCard',       onReclick: 'refresh', requiresBook: true, auditEvent: 'bookChatOpened', partial: 'chat' },
-  { key: 'orte',           flag: 'showOrteCard',           toggle: 'toggleOrteCard',           onReclick: 'refresh', partial: 'orte', hiddenForBuchtyp: ['journalismus'],
+  { key: 'weltfakten',     flag: 'showWorldFactsCard',     toggle: 'toggleWorldFactsCard',     hash: 'fakten', onReclick: 'refresh', partial: 'world-facts', hiddenForBuchtyp: ['journalismus'] },
+  { key: 'recherche',      flag: 'showRechercheCard',      toggle: 'toggleRechercheCard',      hash: 'recherche', onReclick: 'refresh', requiresBook: true, partial: 'recherche' },
+  { key: 'ideenBoard',     flag: 'showIdeenBoardCard',     toggle: 'toggleIdeenBoardCard',     hash: 'ideen', onReclick: 'refresh', requiresBook: true, partial: 'ideen-board' },
+  { key: 'sources',        flag: 'showSourcesCard',        toggle: 'toggleSourcesCard',        hash: 'quellen', onReclick: 'refresh', requiresBook: true, partial: 'sources' },
+  { key: 'bookStats',      flag: 'showBookStatsCard',      toggle: 'toggleBookStatsCard',      hash: 'stats', onReclick: 'close', partial: 'bookstats' },
+  { key: 'stil',           flag: 'showStilCard',           toggle: 'toggleStilCard',           hash: 'stil', onReclick: 'close', partial: 'stil-heatmap' },
+  { key: 'fehlerHeatmap',  flag: 'showFehlerHeatmapCard',  toggle: 'toggleFehlerHeatmapCard',  hash: 'fehler', onReclick: 'close', partial: 'fehler-heatmap' },
+  { key: 'buchlandkarte',  flag: 'showBuchlandkarteCard',  toggle: 'toggleBuchlandkarteCard',  hash: 'landkarte', onReclick: 'close', requiresBook: true, partial: 'buchlandkarte' },
+  { key: 'wortschatz',     flag: 'showWortschatzCard',     toggle: 'toggleWortschatzCard',     hash: 'wortschatz', onReclick: 'refresh', requiresBook: true, partial: 'wortschatz' },
+  { key: 'struktur',       flag: 'showStrukturCard',       toggle: 'toggleStrukturCard',       hash: 'struktur', onReclick: 'refresh', requiresBook: true, requiresBuchtyp: JOURNALISTIC_BUCHTYPEN, partial: 'struktur' },
+  { key: 'titelwerkstatt', flag: 'showTitelwerkstattCard', toggle: 'toggleTitelwerkstattCard', hash: 'titel', onReclick: 'refresh', requiresBook: true, requiresBuchtyp: JOURNALISTIC_BUCHTYPEN, partial: 'titelwerkstatt' },
+  { key: 'bookChat',       flag: 'showBookChatCard',       toggle: 'toggleBookChatCard',       hash: 'chat', onReclick: 'refresh', requiresBook: true, auditEvent: 'bookChatOpened', partial: 'chat' },
+  { key: 'orte',           flag: 'showOrteCard',           toggle: 'toggleOrteCard',           hash: 'orte', onReclick: 'refresh', partial: 'orte', hiddenForBuchtyp: ['journalismus'],
     loadDeps: [{ method: 'loadFiguren', skipIfNonEmpty: 'figuren' }] },
-  { key: 'songs',          flag: 'showSongsCard',          toggle: 'toggleSongsCard',          onReclick: 'refresh', partial: 'songs', hiddenForBuchtyp: ['journalismus'],
+  { key: 'songs',          flag: 'showSongsCard',          toggle: 'toggleSongsCard',          hash: 'songs', onReclick: 'refresh', partial: 'songs', hiddenForBuchtyp: ['journalismus'],
     loadDeps: [{ method: 'loadFiguren', skipIfNonEmpty: 'figuren' }] },
-  { key: 'kontinuitaet',   flag: 'showKontinuitaetCard',   toggle: 'toggleKontinuitaetCard',   onReclick: 'refresh', partial: 'kontinuitaet', requiresCloudModel: true, hiddenForBuchtyp: ['journalismus'] },
-  { key: 'erzaehlprofil',  flag: 'showErzaehlprofilCard',  toggle: 'toggleErzaehlprofilCard',  onReclick: 'refresh', partial: 'erzaehlprofil', requiresCloudModel: true, hiddenForBuchtyp: ['journalismus'] },
-  { key: 'tagebuchRueckblick', flag: 'showTagebuchRueckblickCard', toggle: 'toggleTagebuchRueckblickCard', onReclick: 'refresh', requiresBook: true, requiresBuchtyp: 'tagebuch', partial: 'tagebuch-rueckblick' },
-  { key: 'bookSettings',   flag: 'showBookSettingsCard',   toggle: 'toggleBookSettingsCard',   onReclick: 'close', partial: 'book-settings' },
-  { key: 'userSettings',   flag: 'showUserSettingsCard',   toggle: 'toggleUserSettingsCard',   onReclick: 'close', usageLabel: 'profile.title', partial: 'user-settings' },
-  { key: 'myStats',        flag: 'showMyStatsCard',        toggle: 'toggleMyStatsCard',        onReclick: 'close', usageLabel: 'mystats.title', partial: 'my-stats' },
-  { key: 'myBooks',        flag: 'showMyBooksCard',        toggle: 'toggleMyBooksCard',        onReclick: 'refresh', usageLabel: 'mybooks.title', partial: 'my-books' },
-  { key: 'autorenprofil',  flag: 'showAutorenprofilCard',  toggle: 'toggleAutorenprofilCard',  onReclick: 'refresh', usageLabel: 'autorenprofil.title', partial: 'autorenprofil' },
+  { key: 'kontinuitaet',   flag: 'showKontinuitaetCard',   toggle: 'toggleKontinuitaetCard',   hash: 'kontinuitaet', onReclick: 'refresh', partial: 'kontinuitaet', requiresCloudModel: true, hiddenForBuchtyp: ['journalismus'] },
+  { key: 'erzaehlprofil',  flag: 'showErzaehlprofilCard',  toggle: 'toggleErzaehlprofilCard',  hash: 'erzaehlprofil', onReclick: 'refresh', partial: 'erzaehlprofil', requiresCloudModel: true, hiddenForBuchtyp: ['journalismus'] },
+  { key: 'tagebuchRueckblick', flag: 'showTagebuchRueckblickCard', toggle: 'toggleTagebuchRueckblickCard', hash: 'rueckblick', onReclick: 'refresh', requiresBook: true, requiresBuchtyp: 'tagebuch', partial: 'tagebuch-rueckblick' },
+  { key: 'bookSettings',   flag: 'showBookSettingsCard',   toggle: 'toggleBookSettingsCard',   hash: 'einstellungen', onReclick: 'close', partial: 'book-settings' },
+  { key: 'userSettings',   flag: 'showUserSettingsCard',   toggle: 'toggleUserSettingsCard',   topHash: 'profil', onReclick: 'close', usageLabel: 'profile.title', partial: 'user-settings' },
+  { key: 'myStats',        flag: 'showMyStatsCard',        toggle: 'toggleMyStatsCard',        topHash: 'meine-statistik', onReclick: 'close', usageLabel: 'mystats.title', partial: 'my-stats' },
+  { key: 'myBooks',        flag: 'showMyBooksCard',        toggle: 'toggleMyBooksCard',        topHash: 'meine-buecher', onReclick: 'refresh', usageLabel: 'mybooks.title', partial: 'my-books' },
+  { key: 'autorenprofil',  flag: 'showAutorenprofilCard',  toggle: 'toggleAutorenprofilCard',  topHash: 'autorenprofil', onReclick: 'refresh', usageLabel: 'autorenprofil.title', partial: 'autorenprofil' },
   { key: 'adminUsers',     flag: 'showAdminUsersCard',     toggle: 'toggleAdminUsersCard',     onReclick: 'close', partial: 'admin-users',
     admin: { slug: 'users', label: 'admin.home.usersLabel', title: 'admin.users.title', desc: 'tile.adminUsers.desc' } },
   { key: 'adminSettings',  flag: 'showAdminSettingsCard',  toggle: 'toggleAdminSettingsCard',  onReclick: 'close', partial: 'admin-settings',
@@ -420,21 +422,21 @@ export const EXCLUSIVE_CARDS = [
     admin: { slug: 'devices', label: 'admin.home.devicesLabel', title: 'admin.devices.title', desc: 'tile.adminDevices.desc' } },
   { key: 'adminBackup',    flag: 'showAdminBackupCard',    toggle: 'toggleAdminBackupCard',    onReclick: 'refresh', partial: 'admin-backup',
     admin: { slug: 'backup', label: 'admin.home.backupLabel', title: 'admin.backup.title', desc: 'tile.adminBackup.desc' } },
-  { key: 'finetuneExport', flag: 'showFinetuneExportCard', toggle: 'toggleFinetuneExportCard', onReclick: 'close', partial: 'finetune-export' },
-  { key: 'snapshots',      flag: 'showSnapshotsCard',      toggle: 'toggleSnapshotsCard',      onReclick: 'refresh', requiresBook: true, partial: 'snapshots' },
-  { key: 'export',         flag: 'showExportCard',         toggle: 'toggleExportCard',         onReclick: 'close', partial: 'export' },
-  { key: 'pdfExport',      flag: 'showPdfExportCard',      toggle: 'togglePdfExportCard',      onReclick: 'close', partial: 'pdf-export', hiddenForBuchtyp: ['journalismus'] },
-  { key: 'epubExport',     flag: 'showEpubExportCard',     toggle: 'toggleEpubExportCard',     onReclick: 'close', partial: 'epub-export', hiddenForBuchtyp: ['journalismus'] },
-  { key: 'docxExport',     flag: 'showDocxExportCard',     toggle: 'toggleDocxExportCard',     onReclick: 'close', partial: 'docx-export' },
-  { key: 'folderImport',   flag: 'showFolderImportCard',   toggle: 'toggleFolderImportCard',   onReclick: 'close', partial: 'folder-import' },
-  { key: 'bookOrganizer',  flag: 'showBookOrganizerCard',  toggle: 'toggleBookOrganizerCard',  onReclick: 'close', requiresBook: true, partial: 'buchorganizer' },
-  { key: 'bookEditor',     flag: 'showBookEditorCard',     toggle: 'toggleBookEditorCard',     onReclick: 'close', requiresBook: true, partial: 'book-editor' },
+  { key: 'finetuneExport', flag: 'showFinetuneExportCard', toggle: 'toggleFinetuneExportCard', hash: 'finetune', onReclick: 'close', partial: 'finetune-export' },
+  { key: 'snapshots',      flag: 'showSnapshotsCard',      toggle: 'toggleSnapshotsCard',      hash: 'fassungen', onReclick: 'refresh', requiresBook: true, partial: 'snapshots' },
+  { key: 'export',         flag: 'showExportCard',         toggle: 'toggleExportCard',         hash: 'export', onReclick: 'close', partial: 'export' },
+  { key: 'pdfExport',      flag: 'showPdfExportCard',      toggle: 'togglePdfExportCard',      hash: 'pdf', onReclick: 'close', partial: 'pdf-export', hiddenForBuchtyp: ['journalismus'] },
+  { key: 'epubExport',     flag: 'showEpubExportCard',     toggle: 'toggleEpubExportCard',     hash: 'epub', onReclick: 'close', partial: 'epub-export', hiddenForBuchtyp: ['journalismus'] },
+  { key: 'docxExport',     flag: 'showDocxExportCard',     toggle: 'toggleDocxExportCard',     hash: 'docx', onReclick: 'close', partial: 'docx-export' },
+  { key: 'folderImport',   flag: 'showFolderImportCard',   toggle: 'toggleFolderImportCard',   topHash: 'import', onReclick: 'close', partial: 'folder-import' },
+  { key: 'bookOrganizer',  flag: 'showBookOrganizerCard',  toggle: 'toggleBookOrganizerCard',  hash: 'organize', onReclick: 'close', requiresBook: true, partial: 'buchorganizer' },
+  { key: 'bookEditor',     flag: 'showBookEditorCard',     toggle: 'toggleBookEditorCard',     hash: 'bucheditor', onReclick: 'close', requiresBook: true, partial: 'book-editor' },
   { key: 'search',         flag: 'showSearchCard',         toggle: 'toggleSearchCard',         onReclick: 'refresh', partial: 'search' },
-  { key: 'shareLinks',     flag: 'showShareLinksCard',     toggle: 'toggleShareLinksCard',     onReclick: 'refresh', requiresBook: true, partial: 'share-links' },
-  { key: 'submissions',    flag: 'showSubmissionsCard',    toggle: 'toggleSubmissionsCard',    onReclick: 'refresh', requiresBook: true, partial: 'submissions' },
-  { key: 'druckreife',     flag: 'showDruckreifeCard',     toggle: 'toggleDruckreifeCard',     onReclick: 'refresh', requiresBook: true, partial: 'druckreife' },
-  { key: 'help',           flag: 'showHelpCard',           toggle: 'toggleHelpCard',           onReclick: 'close', partial: 'help' },
-  { key: 'onboarding',     flag: 'showOnboardingCard',     toggle: 'toggleOnboardingCard',     onReclick: 'refresh', partial: 'onboarding' },
+  { key: 'shareLinks',     flag: 'showShareLinksCard',     toggle: 'toggleShareLinksCard',     hash: 'share', onReclick: 'refresh', requiresBook: true, partial: 'share-links' },
+  { key: 'submissions',    flag: 'showSubmissionsCard',    toggle: 'toggleSubmissionsCard',    hash: 'einreichungen', onReclick: 'refresh', requiresBook: true, partial: 'submissions' },
+  { key: 'druckreife',     flag: 'showDruckreifeCard',     toggle: 'toggleDruckreifeCard',     hash: 'druckreife', onReclick: 'refresh', requiresBook: true, partial: 'druckreife' },
+  { key: 'help',           flag: 'showHelpCard',           toggle: 'toggleHelpCard',           topHash: 'hilfe', onReclick: 'close', partial: 'help' },
+  { key: 'onboarding',     flag: 'showOnboardingCard',     toggle: 'toggleOnboardingCard',     topHash: 'erste-schritte', onReclick: 'refresh', partial: 'onboarding' },
 ];
 
 // Admin-Karten: `admin` traegt Hash-Segment (`#admin/<slug>`) und die i18n-
@@ -446,8 +448,7 @@ export const ADMIN_CARDS = EXCLUSIVE_CARDS.filter(c => c.admin);
 
 // Hauptkarten ohne Palette-Eintrag in FEATURES (Avatar-Menu, Seitenbaum, Admin):
 // die Nutzungsmessung zaehlt auch sie (`card.open`/`card.close`), sie landen
-// aber nicht in der Recency-Liste der Palette. Server-Allowlist:
-// CARD_ONLY_KEYS in routes/usage.js (gegated in registry-sync.test.mjs).
+// aber nicht in der Recency-Liste der Palette.
 const _featureFlags = new Set(FEATURES.map(f => f.flag).filter(Boolean));
 export const CARD_ONLY_USAGE = EXCLUSIVE_CARDS
   .filter(c => !_featureFlags.has(c.flag))
@@ -526,7 +527,7 @@ export function featureCtx() {
     cloudModelEffective: (window.Alpine.store('config')?.effectiveProviderClass || 'cloud') === 'cloud',
     config: configFlags(),
     // Leiste neben dem Notebook-Editor (action.page*); die Ablage gibt es mit Buch überall.
-    pageAside: Object.fromEntries([...ASIDE_SLOTS, 'ablage'].map(s => [s, s === 'ablage' ? !!nav.selectedBookId && !root.focusActive : !!root.canOpenPageAside?.(s)])),
+    pageAside: Object.fromEntries([...ASIDE_SLOTS, CHAPTER_IDEEN.slot, 'ablage'].map(s => [s, s === 'ablage' ? !!nav.selectedBookId && !root.focusActive : !!root.canOpenPageAside?.(s)]).concat(Object.entries(root.asideOperations?.() || { zoom: false, swap: false, column: false }))),
   };
 }
 export function configSatisfied(feature, config) {

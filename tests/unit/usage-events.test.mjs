@@ -311,6 +311,16 @@ test('jeder trackUsageEvent-Aufruf im Frontend nennt ein Client-Event', () => {
   assert.deepEqual(dead, []);
 });
 
+// Ein fehlender oder vertippter Startweg fiele still weg (sanitizeMeta).
+test('jeder runCheck-Aufruf nennt seinen Startweg aus dem Katalog', () => {
+  const files = ['public/index.html', 'public/js/app/app-onboarding.js', 'public/js/book/tree-context-menu.js',
+    ...readdirSync(join(ROOT, 'public/partials')).filter(f => f.endsWith('.html')).map(f => `public/partials/${f}`)];
+  const args = files.flatMap(f => [...readFileSync(join(ROOT, f), 'utf8').matchAll(/\brunCheck(?:\?\.)?\(([^)]*)\)/g)].map(m => m[1]));
+  assert.ok(args.length >= 6, `zu wenige Aufrufer gefunden (${args.length})`);
+  const via = USAGE_EVENTS['lektorat.start']?.meta.via.values || [];
+  assert.deepEqual(args.filter(a => !via.includes(a.replace(/^'|'$/g, ''))), []);
+});
+
 test('jeder trackChatProposal-Aufruf nennt eine Chat-Art aus dem Katalog', () => {
   const kinds = USAGE_EVENTS['chat.proposal'].meta.chat.values;
   // Direkt aufgerufen oder über die Fabrik der Board-Chats (proposal-status.js#makeProposalApplyMethods, `chat: '…'`).
@@ -501,7 +511,7 @@ test('Werkzeuge am Abschnitt: jedes Werkzeug ist in de und en beschriftet', () =
 // die übrigen Griffe als Zeilen der Werkzeug-Tabelle.
 test('Fensteraufteilung: Paar als Werkzeug, Aktionen als Zeilen', async () => {
   const { featuresUsageMethods } = await import('../../public/js/features-usage.js');
-  const panelsOf = (root) => featuresUsageMethods._rootPanels.call({ showEditorCard: true, editorAsideOpen: true, asideSlot: 'chat', asideSecond: null, ablageDock: () => null, ...root });
+  const panelsOf = (root) => featuresUsageMethods._rootPanels.call({ showEditorCard: true, editorAsideOpen: true, asideSlot: 'chat', asideSecond: null, ablageDock: () => null, asideShown(s) { return !!s && s !== this.asideBehindAblage; }, ...root });
   assert.deepEqual(panelsOf({}), ['chat']);
   assert.deepEqual(panelsOf({ asideSecond: 'ideen' }), ['chat', 'ideen', 'pair:chat.ideen']);
   assert.deepEqual(panelsOf({ asideSlot: 'ideen', asideSecond: 'chat' }).at(-1), 'pair:chat.ideen', 'oben/unten zählt nicht');
@@ -553,9 +563,10 @@ test('Leisten: selbst geöffnet, per Kürzel, von allein; Paar mit Namen; Nullze
   noteGesture('sidebar'); // Abschnitt im Baum gewählt: die Leiste ging von allein mit auf
   open('reference');
   open('pair:peek.reference');
+  open('ideen-chapter', 'shortcut');
   globalThis.fetch = hadFetch;
   const opened = sent.filter(e => e.event === 'panel.open');
-  assert.deepEqual(opened.map(e => e.meta.via), ['shortcut', 'click', 'palette', 'auto', 'auto', undefined]);
+  assert.deepEqual(opened.map(e => e.meta.via), ['shortcut', 'click', 'palette', 'auto', 'auto', undefined, 'shortcut']);
 
   appUsers.createUser({ email: 'via@ex.com' });
   for (const e of sent) recordUsageEvent({ userEmail: 'via@ex.com', event: e.event, meta: e.meta });

@@ -1,6 +1,7 @@
 // Umfangsangaben (`.size-text`) stehen auf der Schrift-Grundlinie des Namens
 // ihrer Zeile — Seitenbaum, Buchorganizer, Kapitel-Übersicht. Boxen-Mitte oder
 // Oberkante reicht nicht: Name und Umfang haben verschiedene Schriftgrössen.
+// Im Seitenbaum gilt das für einzeilige Namen, bei umbrochenen die Mitte.
 // (Notebook-Kopf: notebook-subline-baseline.spec.js.)
 
 const { test, expect } = require('./_helpers/warm-app');
@@ -68,6 +69,34 @@ test('Umfangsangaben stehen auf der Grundlinie des Namens', async ({ page }) => 
   });
   check('Baum, Abschnitte', await measure(page, '.page-tree .page-item', '.page-status-dot + span', '.size-text, .count-badge'), 0.6);
   check('Baum, Kapitel', await measure(page, '.tree-chapter-header', '.tree-chapter-name > span', '.size-text'), 0.6);
+
+  // Bricht der Name um, stehen Umfang und Zähler mittig zu allen Zeilen.
+  const wrapped = await page.evaluate(async () => {
+    const nav = window.Alpine.store('nav');
+    const chapter = nav.tree.find((x) => x.type === 'chapter' && !x.solo && x.pages.length > 1);
+    const names = [chapter, chapter.pages[1]];
+    const before = names.map((x) => x.name);
+    names.forEach((x) => { x.name = 'Ein langer Titel, der im Seitenbaum sicher umbricht'; });
+    await window.Alpine.nextTick();
+    const mid = (r) => r.top + r.height / 2;
+    const rows = [
+      [`.tree-chapter-header[data-tree-key="c${chapter.id}"]`, '.tree-chapter-name', '.tree-chapter-meta'],
+      [`.page-item[data-page-id="${chapter.pages[1].id}"]`, '.page-name', '.tok-stats'],
+    ].map(([row, name, meta]) => {
+      const el = document.querySelector(row);
+      const n = el.querySelector(name);
+      const nr = n.getBoundingClientRect();
+      return { row, lines: nr.height / (1.3 * parseFloat(getComputedStyle(n).fontSize)),
+        diff: mid(el.querySelector(meta).getBoundingClientRect()) - mid(nr) };
+    });
+    names.forEach((x, i) => { x.name = before[i]; });
+    await window.Alpine.nextTick();
+    return rows;
+  });
+  for (const r of wrapped) {
+    expect(r.lines, `${r.row}: Name bricht um`).toBeGreaterThan(1.5);
+    expect.soft(Math.abs(r.diff), `${r.row}: mittig zum umbrochenen Namen`).toBeLessThan(2);
+  }
 
   await page.evaluate(() => window.__app.toggleBookOrganizerCard());
   await expect(page.locator('.card--organizer .size-text').first()).toBeVisible();

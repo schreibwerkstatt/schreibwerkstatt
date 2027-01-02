@@ -42,7 +42,7 @@
 }
 
 .device-tokens-row.is-revoked {
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
 }
 
 .device-tokens-row-main {

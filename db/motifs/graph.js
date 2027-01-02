@@ -13,6 +13,7 @@ const { listThemes, listMotifs } = require('./catalog');
 const { listRelations } = require('./relations');
 const { bridgeRows } = require('./links');
 const { occCounts, occChapters } = require('./occurrences');
+const { parseJsonCol } = require('../../lib/json-col');
 
 // ── Graph-Layout (manuelle Knoten-Positionen, View-Präferenz pro Buch + User) ──
 // Ein JSON-Blob node_id → {x,y}. node_id ist ein Render-Token ("m12"/"t3"/…), kein
@@ -27,9 +28,8 @@ const _stmtUpsertLayout = db.prepare(`
 
 function getLayout(bookId, userEmail) {
   const row = _stmtGetLayout.get(parseInt(bookId), userEmail);
-  if (!row?.positions_json) return {};
-  try { const v = JSON.parse(row.positions_json); return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; }
-  catch { return {}; }
+  const v = parseJsonCol(row?.positions_json);
+  return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 }
 function saveLayout(bookId, userEmail, positions) {
   _stmtUpsertLayout.run(parseInt(bookId), userEmail, JSON.stringify(positions || {}));

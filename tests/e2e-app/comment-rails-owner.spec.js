@@ -83,6 +83,28 @@ test('Enter auf «Übernehmen» löst den Knopf aus, nicht nur die Auswahl', asy
   await expect.poll(() => pageHtml(page, id)).toContain('bellt leise');
 });
 
+test('⌘/Strg+Shift+L blendet die Kommentare in beiden Editoren aus und ein', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const id = await addPage(page, '<p>Der Hund bellt laut.</p>');
+  await seedComments(page, id, [{ quote: 'laut', suggestion: 'leise' }]);
+  await openInNotebook(page, id);
+  await page.locator(RAIL).locator('.btn-compact', { hasText: ACCEPT }).first().focus();
+  await page.keyboard.press('Control+Shift+L');
+  await expect(page.locator(RAIL)).toBeHidden();
+  await expect(page.locator('#main-content'), 'Fokus fällt nicht ins Leere').toBeFocused();
+  await page.keyboard.press('Control+Shift+L');
+  await expect(page.locator(RAIL)).toBeVisible();
+
+  await openInBookEditor(page);
+  const bookRail = page.locator('.book-editor-comments');
+  await expect(bookRail).toBeVisible();
+  await page.keyboard.press('Control+Shift+L');
+  await expect(bookRail).toBeHidden();
+  await page.keyboard.press('Control+Shift+L');
+  await expect(bookRail).toBeVisible();
+});
+
 test('während des Übernehmens ist Bearbeiten gesperrt, danach zeigt der Editor den neuen Text', async ({ page }) => {
   await bootApp(page);
   await selectSeededBook(page);

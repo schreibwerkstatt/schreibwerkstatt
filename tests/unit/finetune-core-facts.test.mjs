@@ -1,4 +1,4 @@
-// Unit: Finetune-Export, Kernwissen der Figuren (docs/finetuning.md#kernwissen):
+// Unit: Finetune-Export, Kernwissen der Figuren (docs/finetuning/kernwissen.md#kernwissen):
 // Kurzporträt aus Bausteinen ohne «erlebt:» und ohne Weltgeschehen,
 // Rollenfiguren ohne Beziehungsaufgaben, Deklination, Kernfakten der
 // Hauptfiguren in vielen Varianten, Beruf und eigene Lebensereignisse,

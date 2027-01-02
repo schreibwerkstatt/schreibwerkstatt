@@ -11,6 +11,7 @@
 
 import { findingKind, findingBadgeClass } from '../book/page-view.js';
 import { lektoratEvidenceMethods, lektoratEvidenceState } from '../editor/lektorat-evidence.js';
+import { scrollMotion } from '../utils/glide.js';
 
 // Split-Modus Media Query — dieselbe Schwelle wie page-view.js.
 const splitMQ = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1100px)') : null;
@@ -118,7 +119,7 @@ export function registerLektoratFindingsCard() {
       if (!splitMQ?.matches || !app?.checkDone) return;
       const mark = document.querySelector(`.lektorat-split-preview .lektorat-mark[data-error-idx="${idx}"]`);
       if (mark) {
-        mark.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        mark.scrollIntoView({ behavior: scrollMotion(), block: 'nearest' });
         flashEl(mark);
       }
     },

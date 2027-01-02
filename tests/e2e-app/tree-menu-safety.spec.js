@@ -129,3 +129,21 @@ test('Der Nachzug des Baums lässt ein offenes Kontextmenü stehen, ausser sein 
     await remove(page, [a, b]);
   }
 });
+
+// «Lektorieren» startet sofort einen KI-Lauf: direkt unter «Bearbeiten» kostete
+// ein verrutschter Klick einen Lauf.
+test('«Lektorieren» liegt im Menü nicht neben «Bearbeiten»', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const { a, b } = await pair(page);
+  try {
+    await page.locator(`.page-item[data-page-id="${a}"]`).click({ button: 'right' });
+    const items = page.locator('.pagetree-context-menu [role="menuitem"]:visible');
+    await expect(items.filter({ hasText: /^\s*Lektorieren\s*$/ })).toHaveCount(1);
+    const names = (await items.allTextContents()).map(s => s.trim());
+    expect(names).toContain('Bearbeiten');
+    expect(Math.abs(names.indexOf('Lektorieren') - names.indexOf('Bearbeiten'))).toBeGreaterThan(2);
+  } finally {
+    await remove(page, [a, b]);
+  }
+});

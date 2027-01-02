@@ -318,7 +318,7 @@ export function registerPaletteCard() {
         this.paletteQuery,
         ctx.selectedBookId, ctx.bookRole, ctx.buchtyp, ctx.cloudModelEffective,
         ...REQUIRED_CONFIG_FLAGS.map(k => ctx.config[k]),
-        ctx.hasBooks, ctx.pageAside.chat, ctx.pageAside.ideen,
+        ctx.hasBooks, ...Object.values(ctx.pageAside),
         nav.pages, (nav.pages || []).length,
         nav.tree, (nav.tree || []).length, root._chapterLabelMap,
         nav.werkstattDrafts,

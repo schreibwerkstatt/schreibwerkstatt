@@ -3,6 +3,7 @@
 // von `npm run test:ci`, scripts/app-spec-sets.js). Prüft ausdrücklich, dass das Bündel GELADEN wurde — ein
 // veraltetes Bündel ignoriert der Server still, und der Smoke liefe dann grün
 // gegen die Einzeldateien.
+// @eigener-start: geprüft wird der Start selbst (Bündel, Service Worker, offline)
 const { test, expect } = require('@playwright/test');
 const JSZip = require('jszip');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');

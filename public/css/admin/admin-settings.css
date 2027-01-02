@@ -200,7 +200,7 @@
   margin-top: var(--space-md);
   padding: var(--space-md);
   border-radius: var(--radius-md);
-  border-left: 3px solid var(--color-border);
+  border-left: var(--border-accent) solid var(--color-border);
   background: var(--color-tag-bg);
   font-size: var(--font-size-sm);
 }
@@ -238,7 +238,7 @@
 }
 
 .admin-api-tokens-table tr.is-revoked {
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
 }
 
 .admin-api-token-reveal {
@@ -367,7 +367,7 @@
   flex-wrap: wrap;
   gap: var(--space-xs) var(--space-md);
   padding: var(--space-2xs) var(--space-sm);
-  border-left: 3px solid transparent;
+  border-left: var(--border-accent) solid transparent;
 }
 .admin-tier-row:hover { background: var(--color-tag-bg); }
 .admin-tier-row.is-changed { border-left-color: var(--color-accent); }

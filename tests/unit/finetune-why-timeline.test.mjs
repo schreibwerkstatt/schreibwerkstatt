@@ -1,5 +1,5 @@
 // Unit: Finetune-Export Warum-Familie und Zeitstrahl rückwärts
-// (docs/finetuning.md#warum-familie, #zeitstrahl-rückwärts): Warum-Fragen zu
+// (docs/finetuning/kernwissen.md#warum-familie, #zeitstrahl-rückwärts): Warum-Fragen zu
 // DIESEM Ereignis (Bedeutung, Lage, frühere Vorgeschichte, höchstens ein
 // passender Profil-Teilsatz), nichts erfunden; Warum in einer Szene; Innenleben
 // je Facette (Psyche); Jahr → Ereignisse, Figur + Jahr, gemeinsame Ereignisse,

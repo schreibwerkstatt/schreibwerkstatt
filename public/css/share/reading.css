@@ -220,7 +220,7 @@ html[data-reader-font="sans"] body.share-page {
   font-weight: var(--share-fw-semibold);
   cursor: pointer;
 }
-.share-feedback__submit:disabled { opacity: 0.5; cursor: default; }
+.share-feedback__submit:disabled { opacity: 0.4; cursor: default; }
 .share-feedback__status {
   font-family: var(--share-font-ui);
   font-size: 13px;

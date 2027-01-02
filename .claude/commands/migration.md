@@ -38,12 +38,11 @@ Das aktualisiert [db/squashed-schema.js](../../db/squashed-schema.js) (inkl. `SQ
 
 ## 4. docs/erd.md aktualisieren (Pflicht, selber Commit)
 
-- Stand-Zeile bumpen: **Schema-Version + Tabellen-Anzahl**.
-- Neue Tabelle → Mermaid-Block + FK-Kanten in Section 1 (Übersicht) + passendes thematisches Sub-Diagramm.
-- Neue FK-Kante auf bestehende Tabelle → Kante in Section 1 nachziehen.
-- Geänderte Spalten/Typen → Block-Definition anpassen.
+- Neue Tabelle → FK-Kanten in die Übersicht + Tabelle in den passenden Abschnitt.
+- Neue FK-Kante auf bestehende Tabelle → Kante in die Übersicht.
+- Neue Spalte → Anmerkung nur, wenn Name und Typ nicht genügen.
 
-Ohne das wird `erd-drift.test` rot (prüft Stand-Zeile + Set-Gleichheit der Blocks gegen `sqlite_master`).
+Ohne das wird `erd-drift.test` rot (jede Tabelle genannt, keine gelöschte).
 
 ## 5. Verifizieren
 
@@ -51,4 +50,4 @@ Ohne das wird `erd-drift.test` rot (prüft Stand-Zeile + Set-Gleichheit der Bloc
 
 ## Abschluss
 
-Knapp melden: neue Version N (Dateiname), angelegte Tabelle(n)/Spalte(n)/FK(s), ON-DELETE-Wahl, ob squash:regen (ggf. mit FORCE_LEGACY) lief, erd.md-Stand, Testergebnis. Bei Fehlschlag eines Schritts **stoppen** und Stand berichten. **Nicht** committen (überlasse das dem User bzw. `/release`).
+Knapp melden: neue Version N (Dateiname), angelegte Tabelle(n)/Spalte(n)/FK(s), ON-DELETE-Wahl, ob squash:regen (ggf. mit FORCE_LEGACY) lief, erd.md nachgeführt, Testergebnis. Bei Fehlschlag eines Schritts **stoppen** und Stand berichten. **Nicht** committen (überlasse das dem User bzw. `/release`).

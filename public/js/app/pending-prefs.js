@@ -36,10 +36,11 @@ export function pendingPrefs(email) {
 
 /** Nach jedem gespeicherten Benutzer-Wert, den `/config` trägt: der Service
  *  Worker beantwortet den nächsten Start aus seiner Kopie, und die kennt die
- *  Änderung sonst erst beim übernächsten. Ohne Service Worker nichts zu tun. */
+ *  Änderung sonst erst beim übernächsten. Ohne Service Worker nichts zu tun.
+ *  Aufgelöst, sobald die neue Antwort da ist; wirft nie. */
 export function refreshConfigCopy() {
-  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.controller) return;
-  fetch('/config?__fresh=1').catch(() => { /* offline: der nächste Start gleicht ab */ });
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.controller) return Promise.resolve();
+  return fetch('/config?__fresh=1').catch(() => { /* offline: der nächste Start gleicht ab */ });
 }
 
 async function send(email, patch) {
@@ -53,7 +54,8 @@ async function send(email, patch) {
     ok = r.ok;
   } catch { ok = false; }
   if (!ok) return false;
-  refreshConfigCopy();
+  // Bis dahin ausstehend: wer vorher neu lädt, startete sonst mit dem alten Wert der Kopie.
+  await refreshConfigCopy();
   // Nur räumen, was in der Zwischenzeit nicht erneut geändert wurde.
   const cur = read(email);
   for (const [k, v] of Object.entries(patch)) {

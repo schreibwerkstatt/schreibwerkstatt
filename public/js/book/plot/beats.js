@@ -1,53 +1,65 @@
 // Plot-Werkstatt: Beat-CRUD (flach + grid-zellen-granular), Verwerfen-Flag,
 // Intensität/Figuren-Draft und Drag-&-Drop-Reordering über beide Pfade.
 
-import { fetchJson } from '../../utils.js';
+import { sendJson } from '../../utils.js';
 import { mergeBeatRow } from './constants.js';
 import { rebaseDraft, changedFields, pickFields } from '../../utils/draft-base.js';
 
 export const beatsMethods = {
   // ── Beat anlegen (flach + Grid-Zelle teilen den Kern) ───────────────────────
-  // Flach: akt-only (thread_id null), Selektor `[data-add-beat-act]`, Add-Modus
-  // über `addingActId`. Grid: zell-granular (thread_id gesetzt), Selektor
-  // `[data-add-beat-cell]`, Add-Modus über `addingCell`. Die öffentlichen Methoden
-  // (von den Partials referenziert) bleiben dünn und delegieren an die Kerne.
+  // Ein Weg für flaches Board und Raster: `addingCell` ist der Schlüssel der
+  // offenen Zelle (`${actId}:${threadId|null}`), im flachen Board immer ohne Strang.
+  // Formular: plot-beat-add.html.
+  _cellKey(actId, threadId = null) { return `${actId}:${threadId ?? 'null'}`; },
 
-  // Das Eingabefeld einer Add-Zone refokussieren (nach dem Stapeln eines Beats).
-  _focusAddInput(scopeSelector) {
-    this._plotRoot()?.querySelector(`${scopeSelector} .plot-add-beat-input`)?.focus();
+  _focusAddInput(key) {
+    this._plotRoot?.()?.querySelector(`[data-add-beat-cell="${key}"] .plot-add-beat-input`)?.focus();
   },
 
-  // Gemeinsamer Speicherpfad. cancel/refocus/close kapseln den einzigen
-  // Unterschied (addingActId vs addingCell). threadId === null im flachen Pfad.
-  async _createBeatInline({ actId, threadId, keepAdding, cancel, refocus, close }) {
+  startAddBeat(actId, threadId = null) {
+    this.addingCell = this._cellKey(actId, threadId);
+    this.newBeatTitel = '';
+    this.$nextTick(() => this._focusAddInput(this.addingCell));
+  },
+  cancelAddBeat() { this.addingCell = null; this.newBeatTitel = ''; },
+
+  // keepAdding=true (Enter / „Hinzufügen"): Feld leeren + refokussieren zum
+  // schnellen Stapeln. keepAdding=false (Blur): speichern + Add-Modus schliessen.
+  // Gesperrt (Doppel-Enter, Undo im Flug) bleibt der Titel im Feld stehen.
+  saveNewBeat(actId, threadId = null, { keepAdding = true } = {}) {
     const titel = (this.newBeatTitel || '').trim();
-    if (!titel) { cancel(); return; }
-    // Doppel-Enter / Undo im Flug: kein zweiter POST, kein verschluckter Record
-    // (der Titel bleibt im Feld stehen).
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const beat = await fetchJson('/plot/beats', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: m.bookId, act_id: actId, thread_id: threadId ?? null, titel }),
-      });
-      if (!m.ok()) return;
-      this.beats = [...this.beats, beat];
-      this._memos = {};
-      this._recordCreate('beat', beat?.id);
-      this.newBeatTitel = '';
-      this.errorMessage = '';
-      if (keepAdding) this.$nextTick(refocus); else close();
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    if (!titel) { this.cancelAddBeat(); return; }
+    const key = this._cellKey(actId, threadId);
+    return this._runMutation({
+      request: (bookId) => sendJson('/plot/beats', 'POST',
+        { book_id: bookId, act_id: actId, thread_id: threadId ?? null, titel }),
+      apply: (beat) => {
+        this.beats = [...this.beats, beat];
+        this._memos = {};
+        this._recordCreate('beat', beat?.id);
+        this.lastNewBeatId = beat?.id ?? null;
+        // Inzwischen eine andere Zelle offen: deren Text bleibt.
+        if (this.addingCell !== key) return;
+        this.newBeatTitel = '';
+        if (keepAdding) this.$nextTick(() => this._focusAddInput(key));
+        else this.addingCell = null;
+      },
+    });
+  },
+
+  // Zuletzt angelegter Beat, solange ihn Filter oder Ausblend-Schalter verbergen —
+  // sonst wirkte das Anlegen wirkungslos (Hinweis mit «Im Board zeigen» in plot.html).
+  hiddenNewBeat() {
+    const beat = this.lastNewBeatId != null && (this.beats || []).find(b => b.id === this.lastNewBeatId);
+    return beat && this._beatHiddenInView(beat) ? beat : null;
   },
 
   // Auto-Save beim Verlassen des Eingabefelds (analog Akt-Umbenennen). NICHT
-  // speichern, wenn der Fokus auf die Add-Buttons (Hinzufügen/Abbrechen) oder ins
-  // LanguageTool-Badge/-Popover wandert — die behandeln den Klick selbst bzw. der
-  // User korrigiert gerade Rechtschreibung. Leeres Feld → Add-Modus nur schliessen.
+  // speichern, wenn der Fokus ins LanguageTool-Badge/-Popover wandert (der User
+  // korrigiert gerade). Die Knöpfe des Formulars nehmen dem Feld den Fokus nie
+  // (mousedown.prevent im Template): Safari fokussiert Knöpfe beim Klick nicht, ein
+  // Blur ohne `relatedTarget` legte sonst den Beat an, den «Abbrechen» verwerfen
+  // soll. Leeres Feld → Add-Modus nur schliessen.
   //
   // Der Spellcheck-Dispatcher wickelt das Feld beim Fokus in ein
   // <span class="lt-field-wrap"> — der DOM-Move feuert ein synchrones blur,
@@ -55,72 +67,17 @@ export const beatsMethods = {
   // canceln (leeres Feld beim ersten Klick), blendete das x-if das Input direkt
   // wieder aus und der User kann gar nichts eingeben. Darum eine Frame deferren und
   // nur reagieren, wenn der Fokus das Feld wirklich verlassen hat (analog onActBlur).
-  _deferAddBeatBlur(ev, isActive, cancel, save) {
-    if (this.busy || !isActive()) return;
-    const to = ev?.relatedTarget;
-    if (to?.closest?.('.plot-add-beat-actions, .lt-badge, .lt-popover')) return;
+  onAddBeatBlur(actId, threadId, ev) {
+    const key = this._cellKey(actId, threadId);
+    const left = () => !this.busy && this.addingCell === key;
+    if (!left()) return;
+    if (ev?.relatedTarget?.closest?.('.plot-add-beat-actions, .lt-badge, .lt-popover')) return;
     if (document.querySelector('.lt-popover')) return;
     const input = ev?.target || null;
     requestAnimationFrame(() => {
-      if (this.busy || !isActive()) return;
-      if (input && document.activeElement === input) return;
-      if (!(this.newBeatTitel || '').trim()) { cancel(); return; }
-      save();
+      if (!left() || (input && document.activeElement === input)) return;
+      this.saveNewBeat(actId, threadId, { keepAdding: false });
     });
-  },
-
-  // ── Flaches Board (akt-only) ────────────────────────────────────────────────
-  startAddBeat(actId) {
-    this.addingActId = actId;
-    this.newBeatTitel = '';
-    this.$nextTick(() => this._focusAddInput(`[data-add-beat-act="${actId}"]`));
-  },
-  cancelAddBeat() { this.addingActId = null; this.newBeatTitel = ''; },
-
-  // keepAdding=true (Enter / „Hinzufügen"): Feld leeren + refokussieren zum
-  // schnellen Stapeln. keepAdding=false (Blur): speichern + Add-Modus schliessen.
-  saveNewBeat(actId, { keepAdding = true } = {}) {
-    return this._createBeatInline({
-      actId, threadId: null, keepAdding,
-      cancel: () => this.cancelAddBeat(),
-      refocus: () => this._focusAddInput(`[data-add-beat-act="${actId}"]`),
-      close: () => { this.addingActId = null; },
-    });
-  },
-
-  onAddBeatBlur(actId, ev) {
-    this._deferAddBeatBlur(ev,
-      () => this.addingActId === actId,
-      () => this.cancelAddBeat(),
-      () => this.saveNewBeat(actId, { keepAdding: false }));
-  },
-
-  // ── Grid-Zelle (Akt × Strang) ───────────────────────────────────────────────
-  // addingCell ist der Zell-Schlüssel `${actId}:${threadId|null}`.
-  _cellKey(actId, threadId) { return `${actId}:${threadId == null ? 'null' : threadId}`; },
-
-  startAddBeatCell(actId, threadId) {
-    this.addingCell = this._cellKey(actId, threadId);
-    this.newBeatTitel = '';
-    this.$nextTick(() => this._focusAddInput(`[data-add-beat-cell="${this.addingCell}"]`));
-  },
-  cancelAddBeatCell() { this.addingCell = null; this.newBeatTitel = ''; },
-
-  saveNewBeatCell(actId, threadId, { keepAdding = true } = {}) {
-    return this._createBeatInline({
-      actId, threadId: threadId ?? null, keepAdding,
-      cancel: () => this.cancelAddBeatCell(),
-      refocus: () => this._focusAddInput(`[data-add-beat-cell="${this._cellKey(actId, threadId)}"]`),
-      close: () => { this.addingCell = null; },
-    });
-  },
-
-  onAddBeatCellBlur(actId, threadId, ev) {
-    const key = this._cellKey(actId, threadId);
-    this._deferAddBeatBlur(ev,
-      () => this.addingCell === key,
-      () => this.cancelAddBeatCell(),
-      () => this.saveNewBeatCell(actId, threadId, { keepAdding: false }));
   },
 
   // Ein offener ANDERER Beat wird zuerst committet (wie Klick ausserhalb), erst
@@ -152,6 +109,7 @@ export const beatsMethods = {
     if (window.Alpine) window.Alpine.store('nav').plotBeatId = beat.id;
     this.beatDraft = this._beatForm(beat);
     this._beatDraftBase = this._beatForm(beat);
+    this._focusBeatEdit(beat.id);
     return true;
   },
   _beatForm(beat) {
@@ -171,9 +129,37 @@ export const beatsMethods = {
     this.beatDraft = rebaseDraft(this.beatDraft, this._beatDraftBase, fresh);
     this._beatDraftBase = this._beatForm(beat);
   },
-  cancelEditBeat() {
+  cancelEditBeat() { this._closeBeatEdit(this._beatEditHasFocus()); },
+
+  _closeBeatEdit(hadFocus) {
+    const id = this.editingBeatId;
     this.editingBeatId = null;
-    if (window.Alpine && !this._beatSwitching) window.Alpine.store('nav').plotBeatId = null;
+    if (this._beatSwitching) return;
+    if (window.Alpine) window.Alpine.store('nav').plotBeatId = null;
+    if (id != null && hadFocus) this._focusBeatTitle(id);
+  },
+
+  // ── Fokus des Beat-Edits ──────────────────────────────────────────────────
+  // Der Titel-Knopf weicht beim Öffnen dem Panel: ohne Fokus im Titelfeld griffen
+  // Esc und Cmd/Ctrl+S nicht. `preventScroll`, weil ein Sprung von aussen selbst
+  // scrollt. Touch: kein Fokus, sonst verdeckt die Bildschirmtastatur die Karte.
+  _focusBeatEdit(beatId) {
+    if (window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches) return;
+    this.$nextTick(() => {
+      if (this.editingBeatId !== beatId) return;
+      this._visibleBeatEl?.(beatId)?.querySelector('.plot-beat-edit-titel')?.focus({ preventScroll: true });
+    });
+  },
+  _beatEditHasFocus() {
+    return typeof document !== 'undefined' && !!document.activeElement?.closest?.('.plot-beat-edit');
+  },
+  // Zurück auf die Karte — nur, wenn der Fokus mit dem Panel verschwunden ist und
+  // nicht schon anderswo sitzt (Klick in ein anderes Feld).
+  _focusBeatTitle(beatId) {
+    this.$nextTick(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      this._visibleBeatEl?.(beatId)?.querySelector('.plot-beat-title')?.focus({ preventScroll: true });
+    });
   },
 
   // Zahl der gesetzten Einordnungs-Felder im Entwurf (Kapitel, Zeit, Figuren,
@@ -185,9 +171,10 @@ export const beatsMethods = {
       + (d.location_ids || []).length + (d.motif_ids || []).length;
   },
 
-  // Klick ausserhalb des Edit-Panels und Cmd/Ctrl+S (`$editKeys` im Template):
-  // Änderungen committen (wie Save) und dann schliessen. Leerer Titel → nichts Sinnvolles zu speichern, einfach verwerfen
-  // (saveEditBeat würde sonst mit Fehler offen bleiben).
+  // Klick ausserhalb des Edit-Panels (auch: Wechsel auf einen anderen Beat):
+  // Änderungen speichern und schliessen. Leerer Titel → verwerfen. Enter und
+  // Cmd/Ctrl+S rufen dagegen `saveEditBeat`: wer ausdrücklich speichert, sieht den
+  // Fehler und behält seine übrigen Eingaben.
   // true = gespeichert/verworfen (Panel zu), false = Speichern gescheitert.
   async commitEditBeat(beat) {
     if (!(this.beatDraft.titel || '').trim()) { this.cancelEditBeat(); return true; }
@@ -323,35 +310,22 @@ export const beatsMethods = {
     // Ausgangsstand VOR dem PATCH festhalten (Undo-Ziel).
     const cur = (this.beats || []).find(b => b.id === beat.id) || beat;
     const before = pickFields(this._beatFieldSnapshot(cur), Object.keys(after));
-    const close = () => {
-      if (this.editingBeatId !== beat.id) return;
-      this.editingBeatId = null;
-      if (window.Alpine && !this._beatSwitching) window.Alpine.store('nav').plotBeatId = null;
-    };
+    const hadFocus = this._beatEditHasFocus();
+    const close = () => { if (this.editingBeatId === beat.id) this._closeBeatEdit(hadFocus); };
     // Dirty-Check: nichts geändert → kein PATCH, kein Undo-Record, nur schliessen.
     if (!Object.keys(after).length) { close(); this.errorMessage = ''; return true; }
     // Undo/Redo oder eine andere Mutation im Flug: Panel offen lassen (false),
     // der Entwurf geht nicht verloren.
-    const m = this._beginMutation();
-    if (!m) return false;
-    try {
-      const updated = await fetchJson(`/plot/beats/${beat.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(after),
-      });
-      if (!m.ok()) return false;
-      this._replaceBeat(updated);
-      this._recordBeatFields(beat.id, before, after);
-      close();
-      this.errorMessage = '';
-      // Kapitel-Zuweisung kann sich geändert haben → Editor-Indikator syncen.
-      window.__app.refreshPlotBeatCounts?.();
-      return true;
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-      return false;
-    } finally { m.end(); }
+    return this._runMutation({
+      request: () => sendJson(`/plot/beats/${beat.id}`, 'PATCH', after),
+      apply: (row) => {
+        this._replaceBeat(row);
+        this._recordBeatFields(beat.id, before, after);
+        close();
+        // Kapitel-Zuweisung kann sich geändert haben → Editor-Indikator syncen.
+        window.__app.refreshPlotBeatCounts?.();
+      },
+    });
   },
 
   // Verwerfen-Flag umschalten (eigene Achse, unabhängig vom Status). Sofort
@@ -359,7 +333,6 @@ export const beatsMethods = {
   // busy-Guard: läuft gerade ein Undo/Redo oder eine andere Mutation, würde der
   // Record sonst zwischen Pop und Gegen-Push landen (und den Redo-Stack leeren).
   async toggleBeatVerworfen(beat) {
-    const app = window.__app;
     if (!beat || this.busy || this._inHistoryFlight) return;
     const was = beat.verworfen ? 1 : 0;
     // Verwerfen schliesst das Edit-Panel (siehe unten) — offene Änderungen am
@@ -367,25 +340,26 @@ export const beatsMethods = {
     if (!was && this.editingBeatId === beat.id) {
       if (await this.commitEditBeat(beat) === false) return;
     }
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const updated = await fetchJson(`/plot/beats/${beat.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ verworfen: was ? 0 : 1 }),
-      });
-      if (!m.ok()) return;
-      this._replaceBeat(updated);
-      this._recordBeatFields(beat.id, { verworfen: was }, { verworfen: was ? 0 : 1 });
-      // Verwerfen ändert, ob der Beat in den Page-Count zählt → Indikator syncen.
-      app.refreshPlotBeatCounts?.();
+    return this._patchBeatFields(beat, { verworfen: was }, { verworfen: was ? 0 : 1 }, (row) => {
       // Ein verworfener Beat verlässt das Board (pro Akt eingeklappt) — mit ihm
       // verschwindet die Karte samt Edit-Panel. Der Edit-Zustand muss mitgehen,
       // sonst bleibt eine offene Verfassung ohne Karte zurück.
-      if (updated?.verworfen && this.editingBeatId === beat.id) this.cancelEditBeat();
-    } catch (e) { if (m.ok()) this.errorMessage = this._plotErrorText(e); }
-    finally { m.end(); }
+      if (row?.verworfen && this.editingBeatId === beat.id) this.cancelEditBeat();
+    });
+  },
+
+  // Einzelne Beat-Felder sofort schreiben (Verwerfen, Status): Board, Undo-Record
+  // und Kapitel-Indikator ziehen nach. true = gespeichert.
+  _patchBeatFields(beat, before, after, apply) {
+    return this._runMutation({
+      request: () => sendJson(`/plot/beats/${beat.id}`, 'PATCH', after),
+      apply: (row) => {
+        this._replaceBeat(row);
+        this._recordBeatFields(beat.id, before, after);
+        window.__app.refreshPlotBeatCounts?.();
+        apply?.(row);
+      },
+    });
   },
 
   async deleteBeat(beat) {
@@ -396,24 +370,19 @@ export const beatsMethods = {
       confirmLabel: app.t('common.delete'),
       danger: true,
     })) return;
-    // Nach dem Dialog neu prüfen: inzwischen kann eine andere Mutation laufen.
-    const m = this._beginMutation();
-    if (!m) return;
     // Snapshot VOR dem Request: danach sind Kanten und Ideen-Links serverseitig weg.
     const snapshot = this._beatDeleteSnapshot(beat);
-    try {
-      await fetchJson(`/plot/beats/${beat.id}`, { method: 'DELETE' });
-      if (!m.ok()) return;
-      // Rückgängig machbar: Undo legt aus dem Snapshot neu an und schreibt die
-      // neue ID in alle Records um (book/plot/beat-restore.js).
-      this._recordDeleteBeat(beat, snapshot);
-      this._pruneBeatsLocal([beat.id]);
-      // Die Karte ist weg — ein offener Edit-Zustand darauf darf nicht zurückbleiben.
-      if (this.editingBeatId === beat.id) this.cancelEditBeat();
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
-    } finally { m.end(); }
+    return this._runMutation({
+      errorKey: 'plot.error.delete',
+      request: () => sendJson(`/plot/beats/${beat.id}`, 'DELETE'),
+      apply: () => {
+        // Rückgängig machbar: Undo legt aus dem Snapshot neu an und schreibt die
+        // neue ID in alle Records um (book/plot/beat-restore.js).
+        this._recordDeleteBeat(beat, snapshot);
+        // Schliesst auch einen offenen Edit auf dieser Karte.
+        this._pruneBeatsLocal([beat.id]);
+      },
+    });
   },
 
   // Server-Antwort eines Beat-PATCH über den bisherigen Board-Beat legen: die
@@ -535,11 +504,7 @@ export const beatsMethods = {
       beatIds: this.beatsForCell(actId, threadId ?? null).map(b => b.id),
     }));
     try {
-      await fetchJson('/plot/beats/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: scope.bookId, order }),
-      });
+      await sendJson('/plot/beats/order', 'PUT', { book_id: scope.bookId, order });
       if (!scope.ok()) return false;
       // Die Reihenfolge ist die Achse der Chronologie-Prüfung.
       this.loadTimeChecks();

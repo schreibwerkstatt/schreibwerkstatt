@@ -1,6 +1,6 @@
 // Drift-Guard für die beiden Feature-Aktions-Meatballs:
-//   - Seiten-Meatball   → public/partials/editor-page-actions.html (Notebook-Editor,
-//                         aus editor-notebook.html ausgelagert)
+//   - Seiten-Meatball   → public/partials/editor-page-actions-more.html (Notebook-
+//                         Editor, Lese- und Bearbeiten-Ansicht)
 //   - Kapitel-Meatball  → public/partials/kapitelreview.html (Kapitelbewertung)
 //
 // Beide bieten dieselbe geteilte Aktionsfolge an (Ideen, Recherche, Plot,
@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseHTML } from 'linkedom';
 
-const PAGE_PARTIAL = fileURLToPath(new URL('../../public/partials/editor-page-actions.html', import.meta.url));
+const PAGE_PARTIAL = fileURLToPath(new URL('../../public/partials/editor-page-actions-more.html', import.meta.url));
 const CHAPTER_PARTIAL = fileURLToPath(new URL('../../public/partials/kapitelreview.html', import.meta.url));
 
 // Icon-Token von Aktionen, die NUR im Kapitel-Meatball vorkommen dürfen.
@@ -34,7 +34,7 @@ const CHAPTER_ONLY = new Set([
 // Icon-Token von Aktionen, die NUR im Seiten-Meatball vorkommen dürfen.
 const PAGE_ONLY = new Set([
   'columns', // Abschnitt daneben: Leiste des Notebook-Editors
-  'undo',    // Zum vorherigen Abschnitt
+  'arrow-left',    // Zum vorherigen Abschnitt
 ]);
 
 // Sprite-Icon-ID eines Menü-Eintrags. Statisches href="…#id" → id;

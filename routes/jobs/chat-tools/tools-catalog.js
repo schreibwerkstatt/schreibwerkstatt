@@ -27,6 +27,7 @@ const {
   listScenesWithPlaces, listSceneFiguresForScenes,
   listSceneLocationsForScenes, listFiguresWithMentions,
 } = require('../../../db/book-chat/catalog');
+const { nameKey } = require('../../../public/js/shared/fold-sharp-s.js');
 
 // ── list_ideen ────────────────────────────────────────────────────────────────
 
@@ -348,9 +349,9 @@ function tool_list_figures(input, ctx) {
   const all = listFiguresWithMentions(ctx.bookId, userEmail);
   // name: Teilstring über Name + Kurzname — «ist der Name vergeben?» ohne durch
   // eine gekürzte Liste zu blättern (Prod: Antwort aus 73 von 146 Figuren).
-  const nameQ = typeof input?.name === 'string' && input.name.trim() ? input.name.trim().toLocaleLowerCase('de') : null;
+  const nameQ = typeof input?.name === 'string' ? nameKey(input.name) : '';
   const rows = nameQ
-    ? all.filter(r => [r.name, r.kurzname].some(n => typeof n === 'string' && n.toLocaleLowerCase('de').includes(nameQ)))
+    ? all.filter(r => [r.name, r.kurzname].some(n => nameKey(n).includes(nameQ)))
     : all;
 
   const PRES_ORDER = { 'haupt': 0, 'protagonist': 0, 'haupt-': 0, 'wichtig': 1, 'neben': 2, 'rand': 3, 'statist': 4 };

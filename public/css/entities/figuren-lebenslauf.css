@@ -161,7 +161,7 @@
   gap: var(--space-xs);
   margin: var(--space-xs) 0;
   padding-left: var(--space-sm);
-  border-left: 2px solid var(--card-accent, var(--color-border));
+  border-left: var(--border-thick) solid var(--card-accent, var(--color-border));
   font-size: var(--font-size-sm);
   overflow-wrap: anywhere;
 }

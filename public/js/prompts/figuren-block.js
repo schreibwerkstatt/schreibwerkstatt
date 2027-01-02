@@ -33,6 +33,11 @@ import { toolMentions } from './chat-tools/index.js';
  * Reihenfolge ist die von `getFiguren` (figures.sort_order, Hauptfiguren zuerst) —
  * beim Kappen fällt damit das Nebenpersonal weg, nicht die Hauptfigur.
  *
+ * INNENLEBEN (`innenleben`: Motivation, Konflikt, Vorgeschichte, Bogen, Zitate): ohne
+ * Werkzeuge steht es im Block, sonst rät das Modell auf «warum tut X das?» aus der
+ * Beschreibung. Bei Platznot fällt es vor allem anderen weg. Mit Detail-Werkzeugen
+ * steht nur der Weg zu `get_figure_profile` da: der Block geht in jede Iteration.
+ *
  * @param {Array}  figuren  Ergebnis von getFiguren (kann leer/null sein)
  * @param {Object} opts     { maxChars, detailTools, compact, dropLists }
  *   compact   — Volldossiers eine Figur pro Zeile statt eingerückt (gleicher Inhalt,
@@ -46,6 +51,12 @@ import { toolMentions } from './chat-tools/index.js';
 export const FIGUREN_BLOCK_DEFAULT_MAX_CHARS = 40000;
 const FIGUREN_DETAIL_KEYS = ['lebensereignisse', 'beziehungen', 'schauplätze', 'szenen'];
 const FIGUREN_HEAD = '=== FIGUREN DES BUCHS ===';
+// Lese-Regel zum Innenleben, direkt an den Daten.
+const INNENLEBEN_REGEL = '(`innenleben` ist eine Deutung der Figurenanalyse über das GANZE Buch, kein Buchtext; nur `zitate` sind wörtlich. Geht es um Motive, Gefühle oder Glaubwürdigkeit einer Figur, sag, was im Text steht und was Deutung ist, deine eigene eingeschlossen. Widerspricht der Text dem `innenleben`, gilt der Text. Schweigt beides, sag das, statt ein Motiv zu erfinden.)';
+const INNENLEBEN_FEHLT = '(Innenleben der Figuren — Motivation, Konflikt, Vorgeschichte, Bogen — ist aus Platzgründen nicht enthalten. Schliesse aus dem Fehlen nichts.)';
+
+const _hatInnenleben = (list) => list.some(f => f.innenleben);
+const _ohneInnenleben = (list) => list.map(({ innenleben: _weg, ...rest }) => rest);
 
 function _figurStamm(f, keys = FIGUREN_DETAIL_KEYS) {
   const out = {};
@@ -107,6 +118,19 @@ function _tieredBlock(list, rows, { lead, maxChars, m, wrap }) {
 export function buildFigurenBlock(figuren, opts = {}) {
   const list = Array.isArray(figuren) ? figuren.filter(Boolean) : [];
   if (!list.length) return null;
+  if (!_hatInnenleben(list)) return _buildBlock(list, opts);
+  const m = toolMentions(opts.toolNames);
+  const head = Array.isArray(opts.head) && opts.head.length ? opts.head : [FIGUREN_HEAD];
+  if (opts.detailTools === true && m.has('get_figure_profile')) {
+    return _buildBlock(_ohneInnenleben(list), { ...opts, head: [...head,
+      '(Innenleben — Motivation, Konflikt, Vorgeschichte, Bogen, Verhalten unter Druck — steht hier nicht. Bei Fragen nach Motiven, Gefühlen, Psychologie oder Glaubwürdigkeit einer Figur zuerst `get_figure_profile`, nicht aus der Beschreibung raten.)'] });
+  }
+  const mit = _buildBlock(list, { ...opts, head: [...head, INNENLEBEN_REGEL, ...(opts.innenlebenHinweis ? [opts.innenlebenHinweis] : [])] });
+  return mit.mode !== 'gekappt' ? mit
+    : _buildBlock(_ohneInnenleben(list), { ...opts, head: [...head, INNENLEBEN_FEHLT] });
+}
+
+function _buildBlock(list, opts) {
   const maxChars = Number(opts.maxChars) > 0 ? Number(opts.maxChars) : FIGUREN_BLOCK_DEFAULT_MAX_CHARS;
   const m = toolMentions(opts.toolNames);
   const withTools = opts.detailTools === true && m.has('get_figure_profile');

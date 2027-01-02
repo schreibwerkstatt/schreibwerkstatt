@@ -21,7 +21,6 @@
 // User löst aus. Danach gilt der Befund lokal als „angewendet" (nicht
 // persistiert: der nächste Lauf prüft ohnehin neu).
 
-import { fetchJson } from '../../utils.js';
 import { BEAT_REL_TYPES } from './constants.js';
 
 export const KONFLIKT_TYPES = ['status', 'chronologie', 'kausalitaet', 'setup_payoff', 'strang', 'figur', 'weltgesetz', 'spannung', 'logik', 'struktur'];
@@ -181,28 +180,8 @@ export const konfliktActionMethods = {
     }
   },
 
-  // Status-PATCH wie promoteBeat: Undo-Record `beat-fields`, Fundstellen lokal
-  // übernehmen (die PATCH-Antwort trägt kein occ_count/occ_top).
-  async _konfliktSetStatus(beat, wert) {
-    const app = window.__app;
-    const before = { status: beat.status };
-    const m = this._beginMutation();
-    if (!m) return false;
-    try {
-      const updated = await fetchJson(`/plot/beats/${beat.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: wert }),
-      });
-      if (!m.ok()) return false;
-      this._replaceBeat({ ...updated, occ_count: beat.occ_count, occ_top: beat.occ_top });
-      this._recordBeatFields(beat.id, before, { status: wert });
-      app.refreshPlotBeatCounts?.();
-      this.errorMessage = '';
-      return true;
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-      return false;
-    } finally { m.end(); }
+  // Status-PATCH mit Undo-Record (beats.js#_patchBeatFields).
+  _konfliktSetStatus(beat, wert) {
+    return this._patchBeatFields(beat, { status: beat.status }, { status: wert });
   },
 };

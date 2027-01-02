@@ -24,7 +24,8 @@ function dictionaryWordsOnPage(dict, text) {
   const found = new Map();
   for (const w of dict.words) {
     const suffix = dict.nouns.has(w) ? genitiveSuffixSource(w) : '';
-    const re = wordRegex(w, { suffix, global: true, ignoreCase: true });
+    // Genaue Schreibung: «Strasse» im Wörterbuch erlaubt nicht «Straße».
+    const re = wordRegex(w, { suffix, global: true, ignoreCase: true, exactSpelling: true });
     for (const m of text.matchAll(re)) {
       const key = m[0].toLowerCase();
       if (!found.has(key)) found.set(key, m[0]);

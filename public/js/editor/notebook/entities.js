@@ -11,6 +11,8 @@
 
 import { isWholeName, isNamePart, figureNameParts, figureForenamePhrase } from '../../shared/figure-name-parts.js';
 import { isDescribedFigure, isRealRufname } from '../../shared/figure-described.js';
+import { foldSharpS } from '../../shared/fold-sharp-s.js';
+import { nameFinder } from '../../shared/text-search/words.js';
 import { domTextIndex, locateOffsets } from '../../shared/dom-text.js';
 import { figurAnzeigeName } from '../../book/figur-name.js';
 import { highlightRegistry, registerHighlight } from '../shared/highlights.js';
@@ -28,7 +30,7 @@ export function isWordChar(ch) {
 /** Steht `name` als ganzes Wort in `text`? Dieselbe Wortgrenzen-Regel wie die
  *  Highlights (buildRanges), damit der Referenz-Slot eine Figur nur dort
  *  „im Abschnitt" nennt, wo der Editor sie auch markiert — „Anna" nicht in
- *  „Annahme". Case-insensitiv. */
+ *  „Annahme". Case-insensitiv, ß und ss gelten als gleich (nameFinder). */
 export function containsWholeWord(text, name) {
   return containsWholeWordLower(text ? String(text).toLowerCase() : '', name);
 }
@@ -39,13 +41,11 @@ export function containsWholeWord(text, name) {
 export function containsWholeWordLower(lowText, name) {
   const lowName = String(name || '').trim().toLowerCase();
   if (!lowText || !lowName) return false;
-  let from = 0;
-  for (;;) {
-    const idx = lowText.indexOf(lowName, from);
-    if (idx < 0) return false;
-    if (!isWordChar(lowText[idx - 1]) && !isWordChar(lowText[idx + lowName.length])) return true;
-    from = idx + 1;
+  const find = nameFinder(lowName);
+  for (let hit = find(lowText, 0); hit; hit = find(lowText, hit.idx + 1)) {
+    if (!isWordChar(lowText[hit.idx - 1]) && !isWordChar(lowText[hit.idx + hit.len])) return true;
   }
+  return false;
 }
 
 /** Kleinschreibung, die die Laenge erhaelt: Treffer-Offsets im gefalteten
@@ -68,7 +68,7 @@ export function foldCase(s) {
  *  'figure' | 'location'. Ausgabe: Array von { start, end, kind, id, name }
  *  sortiert nach start, ohne Overlap. Kollisionsregel: Figur > Ort am
  *  selben Offset (gleicher Name als Figur und Ort → Figur gewinnt).
- *  Match: case-insensitiv, ganze Woerter, Unicode-aware. */
+ *  Match: case-insensitiv, ß = ss, ganze Woerter, Unicode-aware. */
 export function buildRanges(text, entities) {
   if (!text || !Array.isArray(entities) || entities.length === 0) return [];
   const lowText = foldCase(text);
@@ -76,17 +76,12 @@ export function buildRanges(text, entities) {
   for (const e of entities) {
     const name = (e?.name || '').trim();
     if (!name) continue;
-    const lowName = foldCase(name);
-    let from = 0;
-    while (from <= lowText.length - lowName.length) {
-      const idx = lowText.indexOf(lowName, from);
-      if (idx < 0) break;
-      const before = idx > 0 ? text[idx - 1] : '';
-      const after  = text[idx + name.length] || '';
-      if (!isWordChar(before) && !isWordChar(after)) {
-        hits.push({ start: idx, end: idx + name.length, kind: e.kind, id: e.id, name });
+    const find = nameFinder(foldCase(name));
+    for (let hit = find(lowText, 0); hit; hit = find(lowText, hit.idx + hit.len)) {
+      const end = hit.idx + hit.len;
+      if (!isWordChar(text[hit.idx - 1]) && !isWordChar(text[end])) {
+        hits.push({ start: hit.idx, end, kind: e.kind, id: e.id, name });
       }
-      from = idx + Math.max(1, name.length);
     }
   }
   // Sortiere nach start, dann nach kind-Prio (figure < location → figure
@@ -253,7 +248,7 @@ export function applyHighlights(rootEl, entities, { visibleOnly = false } = {}) 
 function isRangeIntact(h) {
   const r = h?.range;
   if (!r || r.collapsed || !r.startContainer?.isConnected) return false;
-  if (r.toString().toLowerCase() !== String(h.name || '').toLowerCase()) return false;
+  if (foldSharpS(r.toString().toLowerCase()) !== foldSharpS(String(h.name || '').toLowerCase())) return false;
   const sc = r.startContainer, ec = r.endContainer;
   if (sc.nodeType === 3 && isWordChar(sc.nodeValue[r.startOffset - 1])) return false;
   if (ec.nodeType === 3 && isWordChar(ec.nodeValue[r.endOffset])) return false;
@@ -304,7 +299,7 @@ export function buildFigureAliases(figure) {
   const push = (s, whole = false) => {
     const v = (s || '').trim();
     if (!(whole ? isWholeName(v) : isNamePart(v))) return;
-    const key = v.toLowerCase();
+    const key = foldSharpS(v.toLowerCase());
     if (seen.has(key)) return;
     seen.add(key);
     out.push(v);

@@ -61,7 +61,7 @@
   background: var(--color-bg);
 }
 .update-all-btn:disabled {
-  opacity: var(--opacity-muted);
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
   box-shadow: none;
 }

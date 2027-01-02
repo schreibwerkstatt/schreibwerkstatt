@@ -4,7 +4,7 @@
    entscheidet app/window-layout.js#treeMode. */
 
 /* Seitenbaum als Schublade (`.layout--sidebar-drawer`, gesetzt über
-   `sidebarIsDrawer()` in app-chrome.js): einspaltig (< 960px) immer, auf dem
+   `layoutClass()` in app/sidebar.js): einspaltig (< 960px) immer, auf dem
    Desktop solange der Bucheditor offen ist — er bringt seine eigene Gliederung
    mit, und zwei Inhaltsverzeichnisse nebeneinander liessen dem Manuskript nur
    die halbe Breite. Die Leiste liegt dann ausserhalb des Flusses links neben
@@ -17,7 +17,7 @@
   grid-template-columns: 1fr;
   gap: 0;
 }
-.layout--sidebar-drawer > .layout-sidebar:not([data-leaving]) {
+.layout--sidebar-drawer > .layout-sidebar {
   position: fixed;
   inset-block: 0;
   inset-inline-start: 0;
@@ -38,13 +38,10 @@
   box-shadow: var(--shadow-lg);
   transition: transform var(--duration-emphasized) var(--ease-out);
 }
-/* Eben ausgeblendet (app/layout-move.js): noch Spalte statt Schublade. Die Lage draussen
-   gilt schon, sonst führe die Schublade nach der Ausblende sichtbar hinaus. */
-.layout--sidebar-drawer > .layout-sidebar[data-leaving] { transform: translateX(-100%); }
 /* Die Schublade ist selbst die Fläche: die Baum-Karte darin verliert Rahmen,
    Akzentband und Rundung und füllt die Höhe. */
-.layout--sidebar-drawer > .layout-sidebar:not([data-leaving]) > #partial-sidebar { min-height: 100%; }
-.layout--sidebar-drawer > .layout-sidebar:not([data-leaving]) > #partial-sidebar > .card {
+.layout--sidebar-drawer > .layout-sidebar > #partial-sidebar { min-height: 100%; }
+.layout--sidebar-drawer > .layout-sidebar > #partial-sidebar > .card {
   min-height: 100%;
   margin-bottom: 0;
   border: none;
@@ -58,6 +55,31 @@
   z-index: var(--z-overlay);
   background: var(--color-overlay);
 }
+
+/* Am Desktop weggenommen, ohne dass die Schublade je aufging: weiter Spalte, aber ohne
+   Platz und neben dem Fenster. `content-visibility` nimmt den Inhalt aus Anzeige,
+   Tab-Folge und Screenreader, ohne die Stile aller Zeilen neu zu rechnen wie ein
+   geerbtes `visibility`. Darum bleibt das am Inhalt immer `visible`, und die Sperre
+   sitzt dort und nicht an der Spalte selbst: sonst käme die Rechnung beim Öffnen nach.
+   Die Ausblende (`data-parking`, app/layout-move.js) läuft noch am alten Platz; nicht
+   `data-leaving`, dessen Regel für alle Kinder (aside-split.css) träfe auch die Zeilen. */
+.layout.layout--sidebar-parked {
+  grid-template-columns: 0 1fr;
+  gap: 0;
+}
+.layout--sidebar-parked > .layout-sidebar {
+  width: var(--sidebar-col);
+  transform: translateX(calc(-100% - 2 * var(--space-xl)));
+}
+.layout--sidebar-parked > .layout-sidebar > #partial-sidebar { visibility: visible; }
+.layout--sidebar-parked > .layout-sidebar:not([data-parking]) { visibility: hidden; }
+.layout--sidebar-parked > .layout-sidebar:not([data-parking]) > #partial-sidebar { content-visibility: hidden; }
+@supports not (content-visibility: hidden) {
+  .layout--sidebar-parked > .layout-sidebar:not([data-parking]) > #partial-sidebar { visibility: hidden; }
+}
+
+/* Die Karte rückt schon unter den Baum, während er ausblendet. */
+.layout-sidebar[data-parking="over"] { z-index: 1; }
 
 /* Ausgeblendeter Seitenbaum: der Seitenrand links neben dem Hauptbereich ist über
    die ganze Höhe der Knopf zum Einblenden, so breit wie der Innenabstand des
@@ -75,8 +97,9 @@
   background: transparent;
   color: var(--color-muted);
   cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition: background var(--transition-fast), color var(--transition-fast), opacity var(--transition-emphasized);
 }
+@starting-style { .sidebar-edge { opacity: 0; } }
 /* Eigene Fläche: ein <button> zentriert seinen Inhalt in der Höhe. */
 .sidebar-edge-track {
   position: absolute;
@@ -168,7 +191,7 @@
     margin-bottom: 0;
     overflow-y: auto;
     /* Scrollbar initial unsichtbar (Thumb transparent), erscheint erst während
-       des Scrollens (`.is-scrolling`, von app-chrome.js gesetzt, mit Idle-Fade).
+       des Scrollens (`.is-scrolling`, von app/sidebar.js gesetzt, mit Idle-Fade).
        `scrollbar-gutter: stable` reserviert den Scrollbar-Platz dauerhaft → die
        nutzbare Breite bleibt gleich, egal ob der Tree überläuft. Ohne das rückt
        beim Buchwechsel zwischen überlaufendem und nicht-überlaufendem Tree die

@@ -1,0 +1,59 @@
+<!-- @include editor-page-actions-more — das `⋯`-Menü im Kopf des
+     Notebook-Editors (Root-Scope), dasselbe in Lese- und Bearbeiten-Ansicht.
+     Recherche, Plot, Teilen und Export gibt es nur in der Leseansicht, Kommentare
+     zählen nur dort mit. Beim Bearbeiten hält `mousedown` Caret und Auswahl im
+     Text. Aktionsfolge wie im Kapitel-Menü: meatball-menu-parity.test.mjs. -->
+<span class="action-overflow" x-data="menu()">
+  <span class="icon-btn-badge-wrap">
+    <button type="button" class="icon-btn icon-btn--ghost" x-bind="trigger" @mousedown="editMode && $event.preventDefault()"
+            :class="{ 'is-active': open }"
+            aria-haspopup="menu"
+            :data-tip="t('editor.btn.moreActions')" :aria-label="t('editor.btn.moreActions')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
+    </button>
+    <!-- ≤600px zählt der ⋯-Knopf offene Kommentare und Kontinuitäts-Befunde mit: ihre Knöpfe stecken dort im Menü. -->
+    <span class="icon-btn-badge page-actions__narrow" x-show="currentPageIdeenOpenCount + pageCommentCount + $store.kontinuitaet.openCount(currentPage?.id) > 0" x-text="currentPageIdeenOpenCount + pageCommentCount + $store.kontinuitaet.openCount(currentPage?.id)"></span>
+    <span class="icon-btn-badge page-actions__wide" :class="{ 'icon-btn-badge--ok': currentPageIdeenHintCount > 0 }" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"
+          :data-tip="currentPageIdeenHintCount > 0 ? t('ideen.openCountTitle', { n: currentPageIdeenOpenCount }) + ', ' + tn('ideen.check.hintCount', currentPageIdeenHintCount) : t('ideen.openCountTitle', { n: currentPageIdeenOpenCount })"></span>
+  </span>
+  <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
+    <!-- @include editor-page-actions-narrow -->
+    <button data-hotkey="pageIdeen" :aria-checked="asideShown('ideen')" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': asideShown('ideen') }" role="menuitemcheckbox" @mousedown.prevent @click="toggleIdeenCard()"
+            :data-tip="withHotkey(t('ideen.title'), 'pageIdeen')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
+      <span x-text="t('ideen.title')"></span>
+      <span class="count-badge" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"></span>
+      <span class="badge badge-ok" x-show="currentPageIdeenHintCount > 0" x-text="tn('ideen.check.hintCount', currentPageIdeenHintCount)"></span>
+    </button>
+    <button data-hotkey="pagePeek" :aria-checked="asideShown('peek')" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': asideShown('peek') }" role="menuitemcheckbox" x-show="showSectionPeekCard || canOpenPageAside('peek')" @mousedown.prevent @click="toggleSectionPeekCard()"
+            :data-tip="withHotkey(t('sectionPeek.openTitle'), 'pagePeek')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#columns"/></svg>
+      <span x-text="t('sectionPeek.title')"></span>
+    </button>
+    <button data-hotkey="sectionBack" type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="previousSection()" @click="goPreviousSection()"
+            :data-tip="withHotkey(previousSection()?.name || '', 'sectionBack')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-left"/></svg>
+      <span x-text="t('sectionPeek.back')"></span>
+    </button>
+    <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="!editMode && currentPageRechercheCount > 0" @click="openRechercheForPage(currentPage?.id)">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
+      <span x-text="t('recherche.title')"></span>
+      <span class="count-badge" x-text="currentPageRechercheCount"></span>
+    </button>
+    <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="!editMode && currentPagePlotBeatCount > 0" @click="openPlotBoard()">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#list-tree"/></svg>
+      <span x-text="t('plot.title')"></span>
+      <span class="count-badge" x-text="currentPagePlotBeatCount" :data-tip="t('plot.pageBeatsCountTitle', { n: currentPagePlotBeatCount })"></span>
+    </button>
+    <div class="context-menu-sep" role="separator" x-show="!editMode && canEdit() && currentPage"></div>
+    <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="!editMode && canEdit() && currentPage" :disabled="currentPageEmpty" @click="openShareLinksForPage(currentPage.id)">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#share-2"/></svg>
+      <span x-text="t('share.btn.sharePage')"></span>
+      <span class="count-badge" x-show="currentPageShareLinkCount > 0" x-text="currentPageShareLinkCount" :data-tip="t('share.pageLinkCountTitle', { n: currentPageShareLinkCount })"></span>
+    </button>
+    <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="!editMode && currentPage" @click="openExportFor('page', currentPage.id)">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg>
+      <span x-text="t('pagetreeCtx.export')"></span>
+    </button>
+  </div>
+</span>

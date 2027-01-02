@@ -1,9 +1,9 @@
 // Breite der Leiste eines `.aside-split` per Griff (layout/aside-split.css).
 //
-//   <div class="aside-split" x-aside-resize :class="{ 'aside-split--beside': … }">
+//   <div class="aside-split" x-aside-resize :class="asideSplitClass('…')">
 //
 // Optionaler Wert = Kürzel-ID für den Hinweis nach dem Ziehen (shortcut-hint.js):
-// `x-aside-resize="'asideZoom'"`, nur wo «Leiste kurz gross» gilt (Notebook-Editor,
+// `x-aside-resize="'asideZoom'"`, nur wo «Leiste kurz gross» gilt (Notebook-Editor, Kapitelbewertung,
 // Chat neben Plot-Werkstatt, Ideen-Board und Recherche).
 //
 // Die Direktive hängt den Griff an das Split-Element; die CSS setzt ihn an die
@@ -23,7 +23,7 @@ import { shown } from './app/pane-focus.js';
 
 const STACK_MIN = 20;
 const STACK_MAX = 75;
-// Feste Stufen (⌘/Strg+F6, Menü am Titel): Anteil der oberen Leiste an der Höhe
+// Feste Stufen (⌘/Strg+F6, Menü im Kopf): Anteil der oberen Leiste an der Höhe
 // ohne den Griff, in der Reihenfolge des Kürzels.
 const STACK_LEVELS = { top: 2 / 3, equal: 1 / 2, bottom: 1 / 3 };
 
@@ -66,6 +66,9 @@ export function registerAsideResize() {
   });
 }
 
+// Steht der Chat oben, gilt der gespeicherte Anteil der unteren (aside-split.css).
+const chatOnTop = () => window.__app?.asideTop === 'chat';
+
 // Was gerade zu sehen ist; null = es stehen keine zwei übereinander.
 function stackNow() {
   const handle = [...document.querySelectorAll('.aside-stack-handle')].find(shown);
@@ -75,7 +78,7 @@ function stackNow() {
   if (free <= 0) return null;
   return {
     handle, top: (handle.getBoundingClientRect().top - top) / free, rest: 100 * free / height,
-    chatOnTop: !!handle.parentElement.querySelector('.card--chat.aside-split-aside--top'),
+    chatOnTop: chatOnTop(),
   };
 }
 
@@ -123,7 +126,6 @@ function registerStackResize() {
     effect(() => splitLabel(v => { handle.dataset.hotkeyLabel = v; }));
     const box = () => handle.parentElement.getBoundingClientRect();
     const live = liveColumn(() => handle.parentElement.querySelectorAll('.aside-split-aside--top'));
-    const chatOnTop = () => !!handle.parentElement.querySelector('.card--chat.aside-split-aside--top');
     let share = 0;
     let rest = null; // Chat oben: was neben dem Griff für beide bleibt, in Prozent
     bindColumnResize(handle, {
@@ -144,6 +146,7 @@ function registerStackResize() {
         live.clear();
         trackLayout('stack-resize');
       },
+      cancel: () => live.clear(),
       reset: () => setLayoutPref('asideStackTop', null),
     });
   });

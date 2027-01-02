@@ -58,6 +58,21 @@ test('gescheiterter PATCH bleibt ausstehend, Erfolg räumt ihn', async () => {
   assert.deepEqual(pendingPrefs('a@x'), {});
 });
 
+test('Angekommen, aber die Kopie für den nächsten Start ist noch alt: der Wert bleibt ausstehend', async (t) => {
+  mem.clear();
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { serviceWorker: { controller: {} } }, configurable: true });
+  t.after(() => Object.defineProperty(globalThis, 'navigator', had));
+  let fresh;
+  globalThis.fetch = (url) => (url.startsWith('/config') ? new Promise(res => { fresh = res; }) : Promise.resolve({ ok: true }));
+  const sent = persistPref('a@x', 'layout', { asideWidth: 500 });
+  await new Promise(r => setTimeout(r));
+  assert.deepEqual(pendingPrefs('a@x'), { layout: { asideWidth: 500 } }, 'Neuladen hier behält die Breite');
+  fresh({ ok: true });
+  assert.equal(await sent, true);
+  assert.deepEqual(pendingPrefs('a@x'), {});
+});
+
 test('Boot: ausstehender Wert gewinnt gegen den Server und wird erneut geschickt', () => {
   const src = read('public/js/app/app-init.js');
   assert.match(src, /pending\.locale \|\| cfg\.userSettings\?\.locale/);

@@ -1,12 +1,10 @@
 import { EVT } from '../events.js';
-import { singleLineName } from '../utils/text-clip.js';
 import { contentRepo } from '../repo/content.js';
 import { localIsoDate } from '../utils.js';
 import { MAX_CHAPTER_DEPTH } from '../book-organizer/constants.js';
 import { tFetchError } from '../i18n.js';
-import { isChapterItem, findChapterItem } from './tree/chapter-items.js';
+import { findChapterItem } from './tree/chapter-items.js';
 import { isTempId } from '../repo/structure-queue.js';
-import { readDraft, moveDraftToBackup } from '../editor/draft-storage.js';
 import { claimNav } from '../app/nav-intent.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { openPageComments } from '../cards/share-link-comments.js';
@@ -100,7 +98,7 @@ export const treeContextMenuMethods = {
   },
 
   // Sucht das Kapitel-Item im Tree (tree/chapter-items.js#findChapterItem).
-  // `nav.tree` ist FLACH + depth-annotiert (Invariante in tree/load.js) — ein
+  // `nav.tree` ist FLACH + depth-annotiert (Invariante in tree/mutate.js) — ein
   // Durchlauf trifft alle Ebenen. Solo-Abschnitte sind keine Kapitel.
   _findTreeChapter(id) {
     return findChapterItem(this.$store.nav.tree, id);
@@ -204,7 +202,7 @@ export const treeContextMenuMethods = {
     if (!page) return;
     await this.selectPage(page);
     if (this.currentPage?.id !== page.id) return; // siehe pagetreeCtxEdit
-    this.runCheck?.();
+    this.runCheck?.('tree-menu');
   },
 
   // Alle Abschnitte des Kapitels (inkl. Unterkapitel) als Serien-Lektorat.
@@ -274,56 +272,12 @@ export const treeContextMenuMethods = {
     await this.renamePageById(Number(target.id), ch.name);
   },
 
-  // Kapitel umbenennen: Server, dann In-Place-Mirror auf nav.tree, die
-  // `chapterName`-Aliase der Seiten und die namens-keyenden Sortier-Indexe.
-  // Gegenstueck zu app-view/page.js#renamePageById. Hat das Kapitel genau einen
-  // Abschnitt, der bisher gleich hiess, wird er mitbenannt (_renameTwinTitle) —
-  // sonst liefen die Namen auseinander, und Export/Bucheditor zeigten ab dann
-  // zwei Ueberschriften.
-  async renameChapterById(chapterId, newName) {
-    const name = singleLineName(newName).trim();
-    if (chapterId == null || !name) return false;
-    const oldName = this._findTreeChapter(chapterId)?.name;
-    try {
-      await contentRepo.updateChapter(chapterId, { name }, { bookId: this.$store.nav.selectedBookId });
-    } catch (e) {
-      this.setStatus?.(this.t('bookOrganizer.saveFailed', { detail: tFetchError(e) }));
-      return false;
-    }
-    const item = this._mirrorChapterRename(chapterId, name); // tree/structure.js
-    window.dispatchEvent(new CustomEvent(EVT.TREE_RENAMED, { detail: { kind: 'chapter', id: chapterId } }));
-    const twin = item && item.pages?.length === 1 && !item.hasChildren ? item.pages[0] : null;
-    if (twin && this.sameStructureTitle(twin.name, oldName) && !this.sameStructureTitle(twin.name, name)) {
-      await this.renamePageById(twin.id, name);
-    }
-    return true;
-  },
-
   pagetreeCtxShare() {
     const target = this.actionMenuTarget;
     if (!target) return;
     const chapterId = this._pagetreeCtxChapterId(target);
     if (chapterId == null) this.openShareLinksForPage(target.id);
     else this.openShareLinksForChapter(chapterId);
-  },
-
-  // Kapitel aus Export/Bewertung/Komplettanalyse aus- bzw. wieder einschliessen.
-  // Lektorat + Fassungen bleiben unberuehrt. In-Place-Mirror auf nav.tree (flach,
-  // inkl. Sub-Kapitel) fuer sofortiges Greying. Geteilt zwischen Seitenbaum-Kontext-
-  // menue und Kapitelbewertungs-Meatball.
-  async setChapterExcluded(chapterId, next) {
-    if (chapterId == null) return;
-    try {
-      await contentRepo.updateChapter(chapterId, { excluded: !!next }, { bookId: this.$store.nav.selectedBookId });
-      for (const it of (this.$store.nav.tree || [])) {
-        if (isChapterItem(it) && String(it.id) === String(chapterId)) it.excluded = !!next;
-      }
-      // Suchtreffer sind Kopien der Items (app.js#filteredTree) — ohne Reset
-      // zeigte eine laufende Suche den alten Ausschluss weiter.
-      this._bumpTreeRev();
-    } catch (e) {
-      this.setStatus?.(this.t('bookOrganizer.saveFailed', { detail: tFetchError(e) }));
-    }
   },
 
   pagetreeCtxToggleExclude() {
@@ -370,89 +324,10 @@ export const treeContextMenuMethods = {
     return b;
   },
 
-  // Folgeabschnitt in diesen aufgehen lassen (Modell: lib/content-store/backends/
-  // localdb-merge-anchors.js).
-  // Laeuft auf A oder B gerade eine Bearbeitung, erst beenden lassen — sonst
-  // schriebe der naechste Autosave den alten Text von A zurueck bzw. liefe auf
-  // einen geloeschten Abschnitt. Ebenso ein ungesendeter Entwurf von B (offline,
-  // Konflikt): der Server kennt ihn nicht, er fehlte im Ergebnis. Den von A
-  // gleicht das naechste Oeffnen mit dem Server-Stand ab.
   async pagetreeCtxMergeNext() {
     const target = this.actionMenuTarget;
     if (!target || target.kind !== 'page' || !this.canEdit()) return;
-    const a = this._findTreePage(target.id);
-    const b = this._pagetreeCtxNextPage(target);
-    if (!a || !b) return;
-    const open = this.currentPage && [a.id, b.id].includes(this.currentPage.id);
-    const query = { ids: [a.id, b.id], held: false };
-    window.dispatchEvent(new CustomEvent(EVT.PAGES_UNSAVED_QUERY, { detail: query }));
-    if ((open && (this.editMode || this.editDirty || this.focusActive)) || query.held) {
-      this.setStatus(this.t('pagetreeCtx.mergeEditing'), false, 6000);
-      return;
-    }
-    if (readDraft(b.id)) {
-      this.setStatus(this.t('pagetreeCtx.mergeDraft', { name: b.name }), false, 8000);
-      return;
-    }
-    const bookId = this.$store.nav.selectedBookId;
-    const ok = await this.appConfirm({
-      message: this.t('pagetreeCtx.mergeConfirm', { a: a.name, b: b.name }),
-      confirmLabel: this.t('pagetreeCtx.mergeConfirmLabel'),
-      cancelLabel: this.t('common.cancel'),
-    });
-    if (!ok) return;
-    let out;
-    try {
-      out = await contentRepo.mergePageWithNext(a.id, {
-        next_page_id: b.id,
-        expected_updated_at: a.updated_at || null,
-        next_expected_updated_at: b.updated_at || null,
-      }, { bookId });
-    } catch (e) {
-      const code = e?.code || e?.body?.error_code;
-      const key = {
-        PAGE_CONFLICT: 'pagetreeCtx.mergeConflict',
-        MERGE_NOT_ADJACENT: 'pagetreeCtx.mergeNotAdjacent',
-        MERGE_BLOG_LINKED: 'pagetreeCtx.mergeBlogLinked',
-        PAGE_LOCKED: 'pagetreeCtx.mergeLocked',
-      }[code];
-      this.setStatus(key ? this.t(key) : this.t('pagetreeCtx.mergeFailed', { detail: tFetchError(e) }), false, 8000);
-      return;
-    }
-    // Entwurf, der waehrend der Rueckfrage entstand (anderer Tab): sichern.
-    try { moveDraftToBackup(b.id); } catch {}
-    if (!isSelectedBook(bookId)) return;
-    // page_stats schreibt nur das Frontend nach einem Save (tree/stats.js); B's
-    // Zeile fiel per CASCADE, A traegt noch seinen alten Umfang. Vorher A auf
-    // A + B setzen: das Zusammenfuehren ist fuer den Schreibsprint netto null.
-    if (out?.page) {
-      const prevA = this.tokEsts?.[a.id];
-      const prevB = this.tokEsts?.[b.id];
-      const next = { ...this.tokEsts };
-      delete next[b.id];
-      if (prevA && prevB) {
-        next[a.id] = {
-          tok: (prevA.tok || 0) + (prevB.tok || 0),
-          words: (prevA.words || 0) + (prevB.words || 0),
-          chars: (prevA.chars || 0) + (prevB.chars || 0),
-        };
-      } else {
-        delete next[a.id];
-      }
-      this.tokEsts = next;
-      this._syncPageStatsAfterSave?.(out.page, out.page.html || '');
-    }
-    if (this.currentPage?.id === b.id) this.resetPage();
-    // Bucheditor: Block von B entfernen, A nachziehen (book-editor/structure.js).
-    this._removePageFromTree(b.id);
-    window.dispatchEvent(new CustomEvent(EVT.PAGE_REMOTE_CHANGED, { detail: { pageId: a.id, kind: 'update' } }));
-    await this.loadPages?.({ fresh: true });
-    const merged = this._findTreePage(a.id);
-    if (open && merged) await this.selectPage(merged);
-    // Leser-Kommentare des zweiten Abschnitts gehören jetzt hierher.
-    window.dispatchEvent(new CustomEvent(EVT.SHARE_COMMENTS_CHANGED));
-    window.dispatchEvent(new CustomEvent(EVT.XREFS_CHANGED, { detail: { bookId: bookId ?? null } }));
-    this.setStatus(this.t('pagetreeCtx.mergeDone', { name: a.name }), false, 5000);
+    await this.mergePages(this._findTreePage(target.id), this._pagetreeCtxNextPage(target)); // tree/merge.js
   },
 
   // Kapitel loeschen: am Kapitelkopf nur ein LEERES (wie im Buchorganizer,

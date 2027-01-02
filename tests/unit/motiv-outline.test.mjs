@@ -133,3 +133,30 @@ test('clampPanelWidth deckelt auf die Grenzen', () => {
   assert.equal(clampPanelWidth(10000), PANEL_W_MAX);
   assert.equal(clampPanelWidth(400.4), 400);
 });
+
+test('Namensfeld nach dem Anlegen: Fokus wartet, bis der Reiter das Feld zeigt', async () => {
+  const { crudMethods } = await import('../../public/js/book/motiv/crud.js');
+  const frames = [];
+  const realRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+  try {
+    // `x-show` blendet den Reiter erst Frames nach dem Umschalten ein; vorher nimmt das Feld keinen Fokus an.
+    const calls = [];
+    const field = { offsetParent: null, focus() { calls.push(this.offsetParent ? 'focus' : 'verpufft'); }, select() { calls.push('select'); } };
+    const c = {
+      ...crudMethods, motivView: 'outline', motivDetailTab: 'occ', $nextTick: (fn) => fn(),
+      _motivRootEl: { querySelector: () => field, querySelectorAll: () => [field] },
+    };
+    for (const [open, want] of [[() => c._focusMotifName(), ['focus']], [() => c._focusMotifName({ select: true }), ['focus', 'select']],
+      [() => c._focusThemeNameInput(), ['focus', 'select']]]) {
+      calls.length = 0;
+      field.offsetParent = null;
+      open();
+      frames.splice(0).forEach((fn) => fn());
+      field.offsetParent = {};
+      frames.splice(0).forEach((fn) => fn());
+      assert.deepEqual(calls, want);
+    }
+    assert.equal(c.motivDetailTab, 'details');
+  } finally { globalThis.requestAnimationFrame = realRaf; }
+});

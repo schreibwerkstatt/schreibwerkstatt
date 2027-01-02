@@ -193,3 +193,71 @@ test('plot: Das rote Badge sucht die wahrscheinlichsten Stellen und springt dort
     await page.evaluate((id) => fetch(`/plot/acts/${id}`, { method: 'DELETE' }), ids.actId);
   }
 });
+
+test('plot: Beat-Edit hat den Fokus, gibt ihn zurück, und Cmd+Z verwirft keinen offenen Entwurf', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
+  const ids = await seedBeat(page, 'Fokus-Beat');
+  try {
+    const card = await openPlotCard(page, ids.beatId);
+    const title = card.locator('.plot-beat-title').first();
+    const field = card.locator('.plot-beat-edit-titel');
+    await title.click();
+    await expect(field).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(field).toHaveCount(0);
+    await expect(title).toBeFocused();
+
+    // Ein Schritt im Verlauf, dann ein Entwurf ohne Fokus im Panel.
+    await title.click();
+    await field.fill('Fokus-Beat 2');
+    await page.keyboard.press('Enter');
+    await expect(title).toHaveText('Fokus-Beat 2');
+    await expect(title).toBeFocused();
+    await title.click();
+    await card.locator('.plot-beat-edit-desc').fill('ungespeichert');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('ControlOrMeta+z');
+    // Den Text selbst nimmt der Browser zurück (natives Undo); das Board bleibt stehen.
+    await page.waitForTimeout(300);
+    await expect(field).toHaveValue('Fokus-Beat 2');
+    await field.press('Escape');
+    await expect(title).toHaveText('Fokus-Beat 2');
+  } finally {
+    await page.evaluate((id) => fetch(`/plot/acts/${id}`, { method: 'DELETE' }), ids.actId);
+  }
+});
+
+test('plot: Neuer Beat — Drücken auf «Abbrechen» nimmt dem Feld den Fokus nicht, ein Filter meldet Ausgeblendetes', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
+  const ids = await seedBeat(page, 'Filter-Beat');
+  try {
+    const card = await openPlotCard(page, ids.beatId);
+    const column = page.locator(`.card--plot .plot-beats[data-act-id="${ids.actId}"]:visible`).first().locator('xpath=..');
+    await column.locator('.plot-add-beat-btn').first().click();
+    const input = column.locator('.plot-add-beat-input');
+    await input.fill('Nicht anlegen');
+    // Safari gibt Knöpfen beim Klick keinen Fokus: ein Blur ohne relatedTarget legte den Beat an.
+    const cancel = column.locator('.plot-add-beat-actions [data-hotkey="cancel"]');
+    await cancel.hover();
+    await page.mouse.down();
+    await expect(input).toBeFocused();
+    await page.mouse.up();
+    await expect(input).toHaveCount(0);
+
+    await page.locator('.card--plot .filter-search-input').fill('Filter-Beat');
+    await expect(page.locator('.card--plot .filter-count')).toContainText('1 /');
+    await column.locator('.plot-add-beat-btn').first().click();
+    await input.fill('Versteckter');
+    await page.keyboard.press('Enter');
+    const hint = page.locator('.card--plot .plot-hidden-new');
+    await expect(hint).toContainText('Versteckter');
+    await hint.locator('button').click();
+    await expect(hint).toBeHidden();
+    await expect(column.locator('.plot-beat-title', { hasText: 'Versteckter' })).toBeVisible();
+    await expect(card).toBeVisible();
+  } finally {
+    await page.evaluate((id) => fetch(`/plot/acts/${id}`, { method: 'DELETE' }), ids.actId);
+  }
+});

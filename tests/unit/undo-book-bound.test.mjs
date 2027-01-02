@@ -18,6 +18,8 @@ const RECORD_RE = /this\.(?:_pushUndo|_record[A-Z]\w*|_afterIdeenRemoved)(?:\?\.
 const GUARD_RE = /still\(\)|isSelectedBook\(|isCurrent\(\)|\bm\.ok\(\)/;
 // Schreiben über einen Helfer, der nach einem Buchwechsel `null`/`false` liefert —
 // der Aufrufer zeichnet nur bei Erfolg auf.
+// Plot (plot/mutation.js): `apply` in `_runMutation({ … })` läuft nur, wenn das Buch noch stimmt.
+const GUARDED_APPLY = /return this\._runMutation\(/;
 const NULL_ON_SWITCH = /await this\.(?:_patchIdee|_persistOrder|_runMutation|_persistCells)\(/;
 
 /** Methoden eines Objekt-Literals auf Einrückung 2 → { name, body }. */
@@ -46,7 +48,7 @@ test('Aufzeichnen nach einem await prüft vorher das Buch', () => {
       seen++;
       const last = before.slice(before.lastIndexOf('await ')) + '\n' + lines[at];
       if (/if \(ok\b/.test(lines[at]) && NULL_ON_SWITCH.test(before)) continue;
-      if (NULL_ON_SWITCH.test(last) || GUARD_RE.test(last)) continue;
+      if (NULL_ON_SWITCH.test(last) || GUARD_RE.test(last) || GUARDED_APPLY.test(last)) continue;
       bad.push(`${rel(file)}#${name}`);
     }
   }

@@ -9,7 +9,7 @@
 // ohne stale-Szenen, Verteilung als Filter-Umschalter, Grid-Sortierung nach
 // Buchposition, Sammel-Loeschen der stale-Szenen.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, openFold, selectSeededBook, json } = require('./_helpers/app');
 
@@ -135,22 +135,25 @@ test('Szenen-Grid: Kapitel nach Buchposition, Wertung nach Rang', async ({ page 
   guard.assertClean('Szenen-Karte: Grid');
 });
 
-test('Szenen: stale-Szenen gesammelt loeschen', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
-  const { card, bookId } = await openWithScenes(page);
-  let deleted = false;
-  await page.route(`**/figures/scenes/${bookId}/stale`, (route) => {
-    deleted = route.request().method() === 'DELETE';
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, deleted: { scenes: 1 } }) });
+test.describe('frischer Start', () => {
+  test.use({ freshApp: true }); // die Karte muss unberührt sein
+  test('Szenen: stale-Szenen gesammelt loeschen', async ({ page }) => {
+    const guard = attachConsoleGuard(page);
+    const { card, bookId } = await openWithScenes(page);
+    let deleted = false;
+    await page.route(`**/figures/scenes/${bookId}/stale`, (route) => {
+      deleted = route.request().method() === 'DELETE';
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, deleted: { scenes: 1 } }) });
+    });
+
+    await card.locator('.stale-cleanup-row button').click();
+    await page.locator('#app-confirm-dialog .confirm-dialog-btn--danger').click();
+    await expect(card.locator('.stale-cleanup-row')).toBeHidden();
+    await expect(card.locator('.entity-list .entity-row')).toHaveCount(3);
+    expect(deleted).toBe(true);
+
+    guard.assertClean('Szenen-Karte: Sammel-Loeschen');
   });
-
-  await card.locator('.stale-cleanup-row button').click();
-  await page.locator('#app-confirm-dialog .confirm-dialog-btn--danger').click();
-  await expect(card.locator('.stale-cleanup-row')).toBeHidden();
-  await expect(card.locator('.entity-list .entity-row')).toHaveCount(3);
-  expect(deleted).toBe(true);
-
-  guard.assertClean('Szenen-Karte: Sammel-Loeschen');
 });
 
 test('Szenen-Detail: Lektorat-Wertung des Abschnitts + «Text geändert»', async ({ page }) => {
@@ -186,22 +189,25 @@ test('Szenen-Detail: Lektorat-Wertung des Abschnitts + «Text geändert»', asyn
   guard.assertClean('Szenen-Karte: Lektorat');
 });
 
-test('Szenen-Detail: «Im Lektorat-Verlauf öffnen» lädt genau diesen Verlaufseintrag', async ({ page }) => {
-  const guard = attachConsoleGuard(page);
-  await page.addInitScript(() => localStorage.setItem('szenen.lektoratOpen', '1'));
-  const { card, ch1 } = await openWithScenes(page);
-  const pageId = ch1.pageIds[0];
-  await page.route(`**/history/page/${pageId}`, json([
-    { id: 900, page_id: pageId, checked_at: '2026-11-06T09:00:00.000Z', error_count: 0 },
-    { id: 777, page_id: pageId, checked_at: '2026-11-05T09:00:00.000Z', error_count: 0 },
-  ]));
-  await page.route('**/history/check/777/details', json({ errors_json: [], szenen_json: [] }));
+test.describe('frischer Start', () => {
+  test.use({ freshApp: true }); // Skript vor dem Start
+  test('Szenen-Detail: «Im Lektorat-Verlauf öffnen» lädt genau diesen Verlaufseintrag', async ({ page }) => {
+    const guard = attachConsoleGuard(page);
+    await page.addInitScript(() => localStorage.setItem('szenen.lektoratOpen', '1'));
+    const { card, ch1 } = await openWithScenes(page);
+    const pageId = ch1.pageIds[0];
+    await page.route(`**/history/page/${pageId}`, json([
+      { id: 900, page_id: pageId, checked_at: '2026-11-06T09:00:00.000Z', error_count: 0 },
+      { id: 777, page_id: pageId, checked_at: '2026-11-05T09:00:00.000Z', error_count: 0 },
+    ]));
+    await page.route('**/history/check/777/details', json({ errors_json: [], szenen_json: [] }));
 
-  await card.locator('.entity-row', { hasText: 'Ankunft' }).click();
-  // Persistierter Zustand: Block steht gleich offen.
-  await card.locator('.szenen-lektorat:visible .szenen-lektorat-open').click();
-  await expect.poll(() => page.evaluate(() => window.__app.currentPage?.id)).toBe(pageId);
-  // Nicht der jüngste Eintrag (900), sondern der, aus dem die Wertung stammt.
-  await expect.poll(() => page.evaluate(() => window.__app.activeHistoryEntryId)).toBe(777);
-  guard.assertClean('Szenen-Karte: Sprung in den Lektorat-Verlauf');
+    await card.locator('.entity-row', { hasText: 'Ankunft' }).click();
+    // Persistierter Zustand: Block steht gleich offen.
+    await card.locator('.szenen-lektorat:visible .szenen-lektorat-open').click();
+    await expect.poll(() => page.evaluate(() => window.__app.currentPage?.id)).toBe(pageId);
+    // Nicht der jüngste Eintrag (900), sondern der, aus dem die Wertung stammt.
+    await expect.poll(() => page.evaluate(() => window.__app.activeHistoryEntryId)).toBe(777);
+    guard.assertClean('Szenen-Karte: Sprung in den Lektorat-Verlauf');
+  });
 });

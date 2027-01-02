@@ -8,6 +8,7 @@
 const { db } = require('./connection');
 require('./migrations');
 const { inClause } = require('../lib/validate');
+const { parseJsonArray } = require('../lib/json-col');
 
 function listScenesWithRefs(bookId, userEmail) {
   const rows = db.prepare(`
@@ -59,10 +60,7 @@ function latestLektoratSzenenByPage(userEmail, pageIds) {
     ) WHERE rn = 1
   `).all(userEmail, ...values);
   for (const r of rows) {
-    let szenen;
-    try { szenen = JSON.parse(r.szenen_json); } catch { continue; }
-    if (!Array.isArray(szenen)) continue;
-    szenen = szenen
+    const szenen = parseJsonArray(r.szenen_json)
       .filter(x => x && typeof x.titel === 'string')
       .map(x => ({ titel: x.titel, wertung: x.wertung || null, kommentar: x.kommentar || null }));
     if (szenen.length) out.set(r.page_id, { check_id: r.id, checked_at: r.checked_at, szenen });

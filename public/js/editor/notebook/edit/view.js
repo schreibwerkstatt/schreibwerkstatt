@@ -104,7 +104,11 @@ export const viewMethods = {
         return true;
       },
     });
-    if (!ok) return;
+    if (!ok) {
+      // Bucheinstellungen nicht geladen; nach einem Wechsel geht es niemanden an.
+      if (this._stillEditing(pageId, session)) app.setStatus(app.t('editor.toolbar.quotesFailed'), true, 6000);
+      return;
+    }
     if (count > 0) {
       app._markEditDirty?.();
       editEl.dispatchEvent(new Event('input', { bubbles: true }));

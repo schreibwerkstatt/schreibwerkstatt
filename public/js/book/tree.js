@@ -2,8 +2,10 @@
 // Komponente gespreadet (app.js); `this` bezieht sich dort auf die Komponente.
 //
 // Interne Aufteilung (Submodule):
-//   tree/load.js        — Buch-/Seiten-Laden, Combobox, Kapitel-Anlage.
-//                         Exportiert auch `insertChapterItem`.
+//   tree/load.js        — Seitenbaum eines Buchs laden, Kapitel-Anlage. Buchliste
+//                         und Buchwahl liegen in book/book-list.js.
+//   tree/mutate.js      — der einzige Ort, der nav.tree/nav.pages umbaut (Bauplan
+//                         der Eintraege, Einfuegen, Entfernen, Umbenennen).
 //   tree/token-estimates.js — Umfang-Schaetzwerte: Server-Backfill + Nachreichen
 //                         fuer sichtbare Zeilen.
 //   tree/build.js       — Tree-Aufbau aus der bookTree-Antwort (nav.pages/nav.tree +
@@ -19,7 +21,8 @@
 //   tree/keyboard.js    — Tastatur-/Fokus-Fuehrung (ARIA-Tree, ein Tab-Stopp,
 //                         Typeahead) + Aufdecken der geoeffneten Seite.
 //   tree/structure.js   — Abschnitt einhaengen, ersten Abschnitt anlegen,
-//                         Kapitel entfernen (ohne Reload).
+//                         Kapitel umbenennen, aus-/einschliessen, entfernen.
+//   tree/merge.js       — zwei benachbarte Abschnitte zusammenfuehren.
 //   tree/search.js      — Seitenbaum-Suche (Treffer-Kopien, akzent-tolerant).
 //   tree/summaries.js   — Inhaltsangaben je Abschnitt: Tooltip + Unterzeile (auch
 //                         Bucheditor-Gliederung, Buchorganizer).
@@ -35,6 +38,7 @@ import { treeEditStatusMethods } from './tree/edit-status.js';
 import { treeUiMethods } from './tree/ui.js';
 import { treeKeyboardMethods } from './tree/keyboard.js';
 import { treeStructureMethods } from './tree/structure.js';
+import { treeMergeMethods } from './tree/merge.js';
 import { treeSearchMethods } from './tree/search.js';
 import { treeSummariesMethods } from './tree/summaries.js';
 
@@ -51,6 +55,7 @@ export const treeMethods = {
   ...treeUiMethods,
   ...treeKeyboardMethods,
   ...treeStructureMethods,
+  ...treeMergeMethods,
   ...treeSearchMethods,
   ...treeSummariesMethods,
 };

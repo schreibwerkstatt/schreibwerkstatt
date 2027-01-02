@@ -7,6 +7,8 @@
 // Chat gemeint ist, entscheidet darum die Sichtbarkeit seines Eingabefelds.
 // (⌘/Strg+Shift+N reserviert der Browser, eine Seite bekommt es nie.)
 
+import { hotkeyBlocked, takeHotkey } from '../app/pane-focus.js';
+
 export function isNewChatHotkey(event) {
   return (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey
     && (event.key === 'o' || event.key === 'O');
@@ -20,11 +22,12 @@ export function isNewChatHotkey(event) {
  * @param {() => Promise} deps.start           neues Gespräch anlegen
  */
 export async function handleNewChatHotkey(event, { input, busy, start }) {
-  if (!isNewChatHotkey(event) || event.defaultPrevented) return;
+  if (!isNewChatHotkey(event) || hotkeyBlocked(event)) return;
   if (!input()?.getClientRects().length) return;
   // Auch ohne Wirkung unterdrücken: sonst öffnet der Browser seine Lesezeichen.
-  event.preventDefault();
-  if (event.repeat || busy()) return;
-  await start();
-  input()?.focus();
+  await takeHotkey(globalThis.window?.__app, event, async () => {
+    if (busy()) return;
+    await start();
+    input()?.focus();
+  });
 }

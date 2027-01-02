@@ -21,6 +21,7 @@
 import { fetchJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
+import { scrollMotion } from '../utils/glide.js';
 
 const MIN_CHARS = 2;
 // Chat-Art → Lade-Methode der Karte (makeChatMethods: `load${label}Session`).
@@ -107,7 +108,7 @@ export function registerChatHistorySearch() {
     // Sektion knapp hereinholen; sonst bewegt sich nichts.
     _revealHistHits() {
       const r = this._histEl?.querySelector('.chat-hist-hit')?.getBoundingClientRect();
-      if (r && r.bottom > window.innerHeight) this._histEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (r && r.bottom > window.innerHeight) this._histEl.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
     },
 
     setHistScope(scope) {

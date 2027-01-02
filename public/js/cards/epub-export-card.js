@@ -106,7 +106,8 @@ export function registerEpubExportCard() {
           else { this.exportSnapshots = []; }
         },
         onViewReset: () => {
-          this._resetExportRun();
+          // Startseite: ein laufender Export geht weiter, sonst käme sein Download nie.
+          if (!this.exporting) this._resetExportRun();
           this._clearSavedFlash();
           this.pub = _EMPTY_META();
           this.pubLoaded = false;

@@ -5,6 +5,7 @@
 const { db } = require('../connection');
 const { isoAddDays } = require('../../lib/local-date');
 const { qMarks } = require('../../lib/validate');
+const { medianOf } = require('../../lib/percentile');
 
 const _stmtAdminEmails = db.prepare(`SELECT email FROM app_users WHERE global_role = 'admin'`);
 
@@ -27,10 +28,8 @@ function _bump(map, key, init) {
 }
 
 function _median(arr) {
-  if (!arr.length) return null;
-  const s = arr.slice().sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+  const m = medianOf(arr);
+  return m == null ? null : Math.round(m); // ganze Sekunden
 }
 
 // ISO-Montag der Woche eines YYYY-MM-DD-Datums.

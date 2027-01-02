@@ -124,6 +124,12 @@
     flex: none;
   }
 
+  /* Ruhiges Atmen des Punkts, solange Diktat oder Vorlesen läuft. */
+  @keyframes dockDotBreathe {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: var(--opacity-muted, 0.5); }
+  }
+
   /* Auf dem Handy liegt der Dock über dem Text: beim Runterscrollen weicht er
      aus (js/dock-autohide.js). Nur Opacity — für Screenreader und Tastatur
      bleibt er erreichbar. `.dock--pinned`: Wiedergabe läuft, Pause und Stopp

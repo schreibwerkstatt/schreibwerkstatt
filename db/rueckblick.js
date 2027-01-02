@@ -128,8 +128,7 @@ function listRueckblicke(bookId, userEmail) {
 }
 
 function _parseResult(row) {
-  try { return JSON.parse(row.result_json || 'null'); }
-  catch { return null; }
+  return parseJsonCol(row.result_json);
 }
 
 // Ein History-Eintrag samt Ergebnis (oder null). Kaputtes result_json → null im

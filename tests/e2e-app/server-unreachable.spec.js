@@ -10,7 +10,7 @@
 // page.route simuliert. Auf localhost ist der Service Worker aus; fetch-guard
 // zählt dann auch GET-Antworten als Erfolg.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp } = require('./_helpers/app');
 
 test.describe.configure({ mode: 'serial' });

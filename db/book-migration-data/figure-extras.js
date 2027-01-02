@@ -10,6 +10,7 @@
 
 const { db } = require('../connection');
 const { qMarks } = require('../../lib/validate');
+const { parseJsonCol } = require('../../lib/json-col');
 
 function _now() { return new Date().toISOString(); }
 
@@ -24,9 +25,8 @@ const _monat = (v) => (Number.isInteger(v) && v >= 1 && v <= 12 ? v : null);
 
 function _restoreSchoolPaths(rows, figMap, pageOf) {
   const remapBelege = (json) => {
-    if (!json) return null;
-    let v;
-    try { v = JSON.parse(json); } catch { return null; }
+    const v = parseJsonCol(json);
+    if (v == null) return null;
     const fix = (o) => (o && typeof o === 'object' ? { ...o, page_id: o.page_id != null ? (pageOf(o.page_id) ?? null) : null } : o);
     return JSON.stringify(Array.isArray(v) ? v.map(fix) : fix(v));
   };

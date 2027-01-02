@@ -13,6 +13,7 @@ import { _sanitizeFigur } from './figuren.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { READ_VIEW_SEL, notebookReadView, markLeadingEmptyParas, withoutTodoLabels } from '../editor/notebook/read-view.js';
 import { placeLektoratTip, hideLektoratTip, activeLektoratMark, setActiveLektoratMark, lektoratTipContains } from './lektorat-tip.js';
+import { scrollMotion } from '../utils/glide.js';
 
 // Pauschale Diagrammhöhe, solange nichts zu messen ist (mermaid rendert
 // asynchron nach dem ersten Höhen-Update). Grob ein mittleres Flowchart —
@@ -533,7 +534,7 @@ export const pageViewMethods = {
       if (isNaN(idx)) return;
       const finding = document.querySelector(`.lektorat-split-findings [data-finding-idx="${idx}"]`);
       if (finding) {
-        finding.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        finding.scrollIntoView({ behavior: scrollMotion(), block: 'nearest' });
         flashEl(finding);
       }
     } else {

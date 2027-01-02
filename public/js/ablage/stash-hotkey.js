@@ -6,7 +6,7 @@
 // Fläche und aus Textfeldern der reine Text — ihr Markup (Knöpfe, Chips) gehört
 // nicht in ein Manuskript. Nicht im Focus-Editor (hat keine Ablage).
 
-import { dialogOpen } from '../app/pane-focus.js';
+import { behindDialog, dialogOpen, takeHotkey } from '../app/pane-focus.js';
 import { chatSelection } from '../chat/chat-idee-selection.js';
 import { notebookReadView, withoutTodoLabels } from '../editor/notebook/read-view.js';
 import { NORMAL_SELECTOR } from '../editor/shared/active-editor.js';
@@ -48,12 +48,12 @@ function _stashAction(app) {
   const active = document.activeElement;
   if (active?.closest?.(PANEL_SEL)) return null;
   const field = fieldSelection(active);
-  if (field) return () => stashPassage(plainToPassage(field));
+  if (field) return behindDialog(active) ? null : () => stashPassage(plainToPassage(field));
 
   const sel = document.getSelection();
   if (!sel?.rangeCount || sel.isCollapsed) return null;
   const el = _elementOf(sel.getRangeAt(0).startContainer);
-  if (!el || el.closest(PANEL_SEL)) return null;
+  if (!el || el.closest(PANEL_SEL) || behindDialog(el)) return null;
 
   const book = window.__bookEditorCard;
   if (app.showBookEditorCard && book?.canMoveToStash()) return () => book.copySelectionToStash();
@@ -77,8 +77,7 @@ export const stashHotkeyMethods = {
       event.preventDefault();
       if (!event.repeat) return stash();
     } else if (!this.isAdminOnly && !dialogOpen()) {
-      event.preventDefault();
-      if (!event.repeat) return this.toggleAblageAnywhere({ focus: true });
+      return takeHotkey(this, event, () => this.toggleAblageAnywhere({ focus: true }));
     }
   },
 };

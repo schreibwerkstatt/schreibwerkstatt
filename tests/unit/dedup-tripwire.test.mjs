@@ -1,4 +1,4 @@
-// Tripwire fuer drei strukturelle Duplikat-Hartregeln aus CLAUDE.md, die sonst
+// Tripwire fuer strukturelle Duplikat-Hartregeln aus CLAUDE.md, die sonst
 // nur als Prosa existieren und unter Kontextdruck driften:
 //   1. "Ein Attribut, eine Deklaration" — kein doppeltes HTML-Attribut am selben
 //      Tag (z.B. zweimal `:class`). Browser nimmt die letzte Version, die erste
@@ -8,13 +8,16 @@
 //      Properties, erste bleibt fuer den Rest aktiv — schwer durchschaubar.
 //   3. "Memo-Pattern: ein Helper pro Modul" — kein Mix aus `_memo`/`_memoN`/N-fach
 //      handrolled. Genau ein `_memo(key, deps[], fn)`-Helper pro Modul.
+//   4. IDs aus Requests nur ueber `toIntId` (lib/validate.js).
+//   5. Kleine Server-Helfer (Median, Fehler mit Code, Fundstellen-Schluessel,
+//      Embedding-Batches) haben einen Ort.
 // Prosa-Regel = Vorschlag, Test = Gesetz. Neuer Verstoss → CI rot.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CSS_DIR, JS_DIR, htmlFiles, lineOf, rel, walk } from './_helpers/scan.mjs';
+import { CSS_DIR, JS_DIR, REPO_ROOT, htmlFiles, lineOf, rel, walk } from './_helpers/scan.mjs';
 
 // ───────────────────────────────────────────────────────────
 // REGEL 1: Doppeltes HTML-Attribut am selben Tag
@@ -160,4 +163,59 @@ test('_memo nur in cards/card-memo.js definiert (Konsumenten spreaden memoMethod
     'Lokale _memo-Definition — stattdessen `...memoMethods` aus cards/card-memo.js spreaden:\n  ' +
       violations.join('\n  '),
   );
+});
+
+// ───────────────────────────────────────────────────────────
+// REGEL 4: IDs aus Requests nur ueber toIntId
+// ───────────────────────────────────────────────────────────
+// `parseInt('42abc')` ist 42: eine kaputte ID traefe still einen fremden Datensatz
+// statt einer 400. Ausgenommen sind Zahlen, die keine ID sind (limit, offset,
+// weight …), und der Cursor `since_id` (0 = von vorn).
+const REQ_ID_RE = /parseInt\(\s*req\.(?:params|query|body)\??\.(?!since_id\b)(?:\w*_)?(?:id|\w+Id)\b/g;
+
+test('IDs aus Requests nur ueber toIntId (kein parseInt)', () => {
+  const violations = walk(join(REPO_ROOT, 'routes'), '.js').flatMap((file) => {
+    const src = readFileSync(file, 'utf8');
+    return [...src.matchAll(REQ_ID_RE)].map((m) => `${rel(file)}:${lineOf(src, m.index)}`);
+  });
+  assert.deepEqual(violations, [], 'ID per parseInt gelesen — toIntId aus lib/validate.js verwenden:\n  ' + violations.join('\n  '));
+});
+
+// ───────────────────────────────────────────────────────────
+// REGEL 5: Kleine Server-Helfer haben einen Ort
+// ───────────────────────────────────────────────────────────
+const SERVER_HELPERS = [
+  { was: 'Median', re: /(?:function|const) _?median\w*\s*[(=]/, ort: 'lib/percentile.js', hint: 'medianOf',
+    // Rundet fuer die Anzeige, rechnet aber mit medianOf.
+    erlaubt: ['db/usage-events/_shared.js'] },
+  { was: 'Fehler mit Code', re: /function _?(?:err|codedError)\(code\b/, ort: 'lib/coded-error.js', hint: 'codedError', erlaubt: [] },
+  { was: 'Fundstellen-Schluessel', re: /function _?(?:occKey|toOcc)\(/, ort: 'lib/anchor-passages.js', hint: 'occKey/toOcc', erlaubt: [] },
+  { was: 'Embedding-Batches', re: /job\.error\.embedDimMismatch/, ort: 'routes/jobs/embed-batch.js', hint: 'embedAndPersist', erlaubt: [] },
+];
+
+test('kleine Server-Helfer nicht je Modul neu geschrieben', () => {
+  const files = ['lib', 'routes', 'db'].flatMap((d) => walk(join(REPO_ROOT, d), '.js')).filter((f) => !rel(f).startsWith('db/migrations'));
+  const violations = [];
+  for (const file of files) {
+    const src = readFileSync(file, 'utf8');
+    for (const h of SERVER_HELPERS) {
+      if (rel(file) !== h.ort && !h.erlaubt.includes(rel(file)) && h.re.test(src)) violations.push(`${rel(file)}: ${h.was} → ${h.hint} aus ${h.ort}`);
+    }
+  }
+  assert.deepEqual(violations, [], 'Eigene Kopie eines geteilten Helfers:\n  ' + violations.join('\n  '));
+});
+
+// ───────────────────────────────────────────────────────────
+// REGEL 6: Gleicher Name? Nur nameKey
+// ───────────────────────────────────────────────────────────
+// Eine eigene Fassung vergisst leicht zerlegte Umlaute oder ß/ss, und derselbe Name
+// gilt still als zwei. Ausgenommen ist der Figuren-Abgleich der Komplettanalyse, der
+// zusätzlich Anreden abschneidet.
+const NAME_KEY_RE = /(?:function _?(?:nameKey|normName)\(|const _?(?:nameKey|normName) = (?:\(\w*\)|\w+) =>)/;
+const NAME_KEY_ERLAUBT = ['public/js/shared/fold-sharp-s.js', 'lib/name-normalize.js', 'lib/entity-match.js'];
+
+test('Namensvergleich nur ueber nameKey', () => {
+  const violations = ['lib', 'routes', 'db', 'public/js'].flatMap((d) => walk(join(REPO_ROOT, d), '.js')).map(rel)
+    .filter((f) => !NAME_KEY_ERLAUBT.includes(f) && NAME_KEY_RE.test(readFileSync(join(REPO_ROOT, f), 'utf8')));
+  assert.deepEqual(violations, [], 'Eigener Namensvergleich — nameKey aus public/js/shared/fold-sharp-s.js verwenden:\n  ' + violations.join('\n  '));
 });

@@ -11,8 +11,8 @@
   grid-template-columns: minmax(0, 1fr) minmax(calc(3.5 * var(--font-size-xs)), auto);
   column-gap: var(--space-sm);
   row-gap: var(--space-2xs);
-  /* Name und Umfang haben verschiedene Schriftgrössen: gemeinsame Grundlinie. */
-  align-items: baseline;
+  /* Umfang und Zähler mittig zum Namen, auch wenn er umbricht. */
+  align-items: center;
   cursor: pointer;
   font-size: var(--font-size-sm);
   color: var(--color-muted);
@@ -37,7 +37,7 @@
   background: var(--color-accent-soft);
   color: var(--color-text);
 }
-.page-item.page-item--empty { opacity: var(--opacity-disabled); }
+.page-item.page-item--empty { opacity: var(--opacity-dimmed); }
 .page-item.page-item--empty.selected { opacity: 1; }
 .page-item.page-item--kb-active {
   border-color: var(--color-accent);
@@ -115,8 +115,6 @@
    halbe Differenz aus Zeilenhöhe (1lh) und Box-Höhe — skaliert mit der
    Schriftgrösse der Zeile (Ein-Abschnitt-Kapitel ist grösser als 13px). */
 .page-name .page-status-dot { margin-top: calc((1lh - var(--dot-size)) / 2); }
-/* Der Name gibt die Grundlinie der Zeile vor, nicht der Punkt davor. */
-.page-name > .page-status-dot + span { align-self: baseline; }
 .page-name > span:not(.page-status-dot) {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -218,6 +216,16 @@
   flex-shrink: 0;
 }
 .page-item > .tok-stats { align-items: baseline; justify-self: end; }
+/* Seitenbaum, Abschnitts- und Kapitelzeile: mittig ausgerichtet sässe die
+   kleinere Schrift über der Grundlinie des einzeiligen Namens. Ausgleich = halbe
+   Differenz aus Ober- und Unterlänge von Inter (0.364) je Schriftgrössen-Differenz;
+   1em ist hier die Schriftgrösse des Namens. Die 0.3px verteilen die
+   Pixelrundung: mit Zähler-Plakette sitzt die Zeile sonst 0.6px zu hoch. */
+.page-item > .tok-stats,
+.tree-chapter-header > .tree-chapter-meta {
+  position: relative;
+  top: calc((1em - var(--font-size-xs)) * 0.364 + 0.3px);
+}
 
 /* Summen-Badges neben der Button-Gruppe (Buchebene) */
 .tok-totals {

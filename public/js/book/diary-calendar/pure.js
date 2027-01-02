@@ -57,12 +57,6 @@ export function _computeSortedEntries(pages) {
     .map(e => e.page);
 }
 
-// Pure: `YYYY-MM-DD` um `days` Tage verschoben (UTC-Arithmetik, DST-frei).
-export function _shiftIso(iso, days) {
-  const d = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + days));
-  return d.toISOString().slice(0, 10);
-}
-
 // Pure: Datum um `delta` Monate verschoben, Tag aufs Monatsende gekappt (31.1. → 28.2.).
 export function _shiftIsoMonth(iso, delta) {
   const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 + delta;

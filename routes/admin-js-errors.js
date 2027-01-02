@@ -12,6 +12,7 @@ const appUsers = require('../db/app-users');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
 const { clientIp } = require('../lib/client-ip.js');
+const { toIntId } = require('../lib/validate');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -38,7 +39,7 @@ router.delete('/:id', (req, res) => {
     appUsers.recordAuditEvent(sessionEmail(req), 'admin.js_errors.delete', {
       ip: clientIp(req),
       userAgent: req.headers['user-agent'] || null,
-      meta: { id: parseInt(req.params.id, 10) },
+      meta: { id: toIntId(req.params.id) },
     });
   } catch (e) {
     logger.warn(`[admin-js-errors] audit log failed: ${e.message}`);

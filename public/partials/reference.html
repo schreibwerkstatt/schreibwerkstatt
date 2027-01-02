@@ -3,14 +3,11 @@
      Sichtbarkeit am Root (asideSlot === 'reference', abgeleitet showReferenceCard);
      fachlicher State in der Sub. Teilt die Leiste neben dem Editor mit Seiten-
      Chat + Ideen (layout/aside-split.css). Nie schreibend. -->
-<div class="card card--reference aside-split-aside" id="reference-card" :class="{ 'aside-split-aside--top': $app.asideTop === 'reference' }" x-data="referenceCard" x-show="$app.referenceCardVisible" x-cloak @keydown.escape="$app.returnFromAside($event)">
+<div class="card card--reference aside-split-aside" id="reference-card" :class="{ 'aside-split-aside--top': $app.asideTop === 'reference' }" x-data="referenceCard" x-show="$app.asideShown('reference')" x-cloak @keydown.escape="$app.returnFromAside($event)">
   <div class="card-header">
     <div class="card-header-titlebar">
       <span class="card-eyebrow" x-text="referenceScope === 'page' && referenceHasContext() ? ($app.currentPage?.name || '') : $app.t('reference.wholeBook')"></span>
-      <div class="aside-title-row" x-data="{ asideHere: 'reference' }">
-        <span class="card-title" x-text="$app.t('reference.title')"></span>
-        <!-- @include aside-picker -->
-      </div>
+      <span class="card-title" x-text="$app.t('reference.title')"></span>
     </div>
     <div class="card-actions">
       <button type="button" class="icon-btn icon-btn--ghost"
@@ -21,6 +18,7 @@
         <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (referenceScope === 'book' ? 'book-open' : 'scroll')"/></svg>
       </button>
     </div>
+    <div class="display-contents" x-data="{ asideHere: 'reference' }"><!-- @include aside-picker --></div>
     <button type="button" class="btn-card-close" data-hotkey="pageReference" @click="$app.closeAside('reference')" :data-tip="$app.withHotkey($app.t('common.close'), 'pageReference')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 

@@ -15,10 +15,14 @@
 //   7. Übernahme im Edit-Modus (Abschnitts-Chat/Lektorat): Caret bleibt im
 //      Block, Fokus kehrt in den Text zurück, unveränderte Blöcke bleiben
 //      dieselben Knoten (edit/input.js#_mountAcceptedHtml, edit/patch-html.js).
+//   8. Zweiter Tab auf einem gerade bearbeiteten Abschnitt: öffnet mit dem
+//      Server-Stand statt mit dem laufenden Entwurf des ersten (live-edit.js).
+//   9. `⋯`-Menü im Kopf: Teilen/Export nur beim Lesen, Ideen in beiden Ansichten.
 //   5. Abschnitt nur mit Abbildung: Autosave und ✓ speichern, die Leseansicht
 //      zeigt das Bild statt des Leer-Zustands (shared/empty-content.js).
 
 const { test, expect } = require('./_helpers/warm-app');
+const { bootApp, selectSeededBook } = require('./_helpers/app');
 const { EDIT_SEL, enterNotebookEdit: enterEdit, discardEdit, readHtml } = require('./_helpers/notebook');
 
 const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -215,5 +219,49 @@ test.describe('Notebook — Kantenfälle', () => {
     expect(await page.evaluate(() => window.__app._applyTextReplacement('EinsX', 'Einundzwanzig'))).toEqual({ ok: true });
     await page.keyboard.type('!');
     expect(await readHtml(page)).toBe('<p>Alphabet und mehr beta.</p><p>Gamma delta.</p><p>Einundzwanzig zwei drei.!</p><p>Schluss.</p>');
+  });
+
+  test('zweiter Tab übernimmt den laufenden Entwurf des ersten nicht', async ({ page }) => {
+    await enterNotebookEdit(page);
+    const id = freshPageId;
+    // Der Save des ersten Tabs kommt nicht durch: sein Entwurf bleibt liegen.
+    await page.route(`**/content/pages/${id}`, (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue()));
+    await page.locator(EDIT_SEL).click();
+    await page.keyboard.type('Nur im ersten Tab');
+    await page.evaluate(() => window.__app._flushDraftSaveNow());
+
+    const second = await page.context().newPage();
+    try {
+      await bootApp(second);
+      await selectSeededBook(second);
+      await second.evaluate((pid) => window.__app.selectPage(window.Alpine.store('nav').pages.find((p) => p.id === pid)), id);
+      await second.waitForFunction((pid) => window.__app.currentPage?.id === pid && window.__app.originalHtml !== null, id, { timeout: 15000 });
+      await expect.poll(() => second.evaluate(async (pid) => (await import('/js/editor/live-edit.js')).isLiveConfirmedElsewhere(pid), id)).toBe(true);
+      await second.waitForTimeout(600); // Wartezeit des Banners auf die Antwort des ersten Tabs
+      expect(await second.evaluate(() => window.__app.pendingDraft)).toBe(null);
+      await second.evaluate(() => window.__app.startEdit());
+      await second.waitForSelector(EDIT_SEL, { timeout: 15000 });
+      expect(await second.locator(EDIT_SEL).textContent()).not.toContain('Nur im ersten Tab');
+      expect(await second.evaluate(() => window.__app.editDirty)).toBe(false);
+    } finally { await second.close(); }
+    expect(await page.locator(EDIT_SEL).textContent()).toContain('Nur im ersten Tab');
+    await page.unroute(`**/content/pages/${id}`);
+  });
+
+  test('⋯-Menü: ein Menü für Lesen und Bearbeiten, Teilen und Export nur beim Lesen', async ({ page }) => {
+    await enterNotebookEdit(page);
+    const menu = page.locator('#editor-card .card-actions .action-overflow:visible');
+    const item = (icon) => menu.locator('.context-menu-item:visible').filter({ has: page.locator(`use[href="/icons.svg#${icon}"]`) });
+    await page.locator(EDIT_SEL).click();
+    await menu.locator('button[aria-haspopup="menu"]').click();
+    await expect(item('lightbulb')).toBeVisible();
+    await expect(item('download')).toHaveCount(0);
+    expect(await page.evaluate((sel) => document.activeElement === document.querySelector(sel) || !!document.activeElement.closest('.action-overflow'), EDIT_SEL)).toBe(true);
+    await page.keyboard.press('Escape');
+    await discardEdit(page);
+    await menu.locator('button[aria-haspopup="menu"]').click();
+    await expect(item('lightbulb')).toBeVisible();
+    await expect(item('download')).toBeVisible();
+    await expect(item('share-2')).toBeVisible();
   });
 });

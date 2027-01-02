@@ -1,5 +1,5 @@
 'use strict';
-// Blog-Daten je Abschnitt (db/blog-meta.js, docs/blog-sync.md#blog-daten):
+// Blog-Daten je Abschnitt (db/blog-meta.js, docs/blog-sync/inhalt.md#blog-daten):
 //   GET /blog-meta/pages/:page_id       — Felder + Bilder des Abschnitts
 //                                         (Auswahl des Beitragsbilds); viewer
 //   PUT /blog-meta/pages/:page_id       — Teil-Update der Felder; editor

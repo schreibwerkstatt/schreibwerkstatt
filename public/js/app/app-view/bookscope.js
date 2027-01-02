@@ -88,8 +88,7 @@ export const bookscopeMethods = {
     // Chapter-Ideen-Scope verwerfen beim Buchwechsel.
     if (this.ideenScope === 'chapter') {
       this.showIdeenCard = false;
-      this.ideenChapterId = null;
-      this.ideenScope = 'page';
+      this._setIdeenScope();
     }
     this._tokenEstGen++;
     if (typeof this._teardownStatsObserver === 'function') this._teardownStatsObserver();
@@ -149,7 +148,7 @@ export const bookscopeMethods = {
   // „Ich habe dieses Buch gerade vor mir." Schreibt den Server-Zeitstempel
   // (`PUT /me/books/:id/opened` → `book_shelf.last_opened_at`) und den lokalen
   // Rückfall-Merker. Aus dem grössten dieser Zeitstempel wählt der nächste Boot
-  // sein Startbuch (`pickStartBook` in book/tree/load.js).
+  // sein Startbuch (`pickStartBook` in book/book-list.js).
   //
   // Aufrufer sind die Momente, in denen „offen gehabt" wahr wird:
   //   • Buchwechsel (Combobox, Job-Sprung) — immer, `force`
@@ -187,7 +186,7 @@ export const bookscopeMethods = {
   // Welches Buch hatte der User zuletzt vor sich (`book_shelf.last_opened_at`,
   // groesster Zeitstempel gewinnt). Antwort auf die Frage, mit welchem Buch die
   // App beim Aufruf der Stamm-URL startet — `pickStartBook` in
-  // book/tree/load.js verarbeitet sie weiter.
+  // book/book-list.js verarbeitet sie weiter.
   //
   // Eigener, ungecachter Endpunkt: `/content/books` liefert der Service Worker
   // als Stale-While-Revalidate, und aus der alten Kopie gelesen waere der
@@ -340,10 +339,9 @@ export const bookscopeMethods = {
     // Alle Hauptkarten schliessen (Single-Source aus feature-registry).
     for (const c of EXCLUSIVE_CARDS) this[c.flag] = false;
     this.bookReviewHistory = [];
-    if (this._batchPollTimer) { clearInterval(this._batchPollTimer); this._batchPollTimer = null; }
-    this.batchLoading = false;
-    this.batchProgress = 0;
-    this.batchStatus = '';
+    // Buch-Lektorat: ein laufender Lauf behält Anzeige und Poller (Buchwechsel räumt
+    // _resetBookScopedState), nur eine Restmeldung verschwindet.
+    if (!this.batchLoading) Object.assign(this, { batchProgress: 0, batchStatus: '' });
     this.$store.catalogUi.figurenStatus = '';
     this.$store.catalogUi.figurenProgress = 0;
     this.$store.catalogUi.selectedFigurId = null;

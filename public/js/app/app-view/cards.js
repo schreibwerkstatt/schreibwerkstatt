@@ -3,6 +3,8 @@ import { EVT, EXCLUSIVE_CARDS, _toggleCardGeneric, _withCardTransition, endViewS
 import { openCardWith, CARD_REQUEST } from '../../cards/card-request.js';
 import { claimNav, openOrClaim } from '../nav-intent.js';
 import { isViewSwitchActive } from '../view-switch.js';
+import { changeAsides } from '../aside-change.js';
+import { CHAPTER_IDEEN } from '../aside-modules.js';
 
 export const cardsMethods = {
 
@@ -23,7 +25,7 @@ export const cardsMethods = {
       if (keep !== c.key) this[c.flag] = false;
     }
     // Die Ablage gehört zur verlassenen Karte; `keepAblage`: Abschnitt → Abschnitt.
-    if (!same && !keepAblage) this.ablagePanelOpen = false;
+    if (!same && !keepAblage) changeAsides(this, { type: 'ablage', open: false });
     if (resetPage) this.resetPage({ keepView });
   },
 
@@ -140,7 +142,7 @@ export const cardsMethods = {
       // sie ein Sprung in den Editor auf einer Seite, die man hier nie geoeffnet
       // hat — auf einem neuen Geraet ist die Uebersicht die richtige Landung.
       // (Das BUCH ist die andere Frage und kommt sehr wohl vom Server, siehe
-      // book/tree/load.js#pickStartBook.)
+      // book/book-list.js#pickStartBook.)
       if (restoreLastPage) {
         const lastId = getLastPageId(this.$store.session.currentUser?.email, bookId);
         if (lastId && Array.isArray(this.$store.nav.pages) && this.$store.nav.pages.length) {
@@ -200,10 +202,8 @@ export const cardsMethods = {
   async toggleChapterIdeenCard(chapterId) {
     const cid = parseInt(chapterId, 10);
     if (!cid) return;
-    if (this.showIdeenCard && this.ideenScope === 'chapter' && this.ideenChapterId === cid) {
-      return this.closeAside();
-    }
-    await this._openAside('ideen', () => { this.ideenScope = 'chapter'; this.ideenChapterId = cid; });
+    if (this.asideShown(CHAPTER_IDEEN.slot) && this.ideenChapterId === cid) return this.closeAside(CHAPTER_IDEEN.slot);
+    await this._openAside(CHAPTER_IDEEN.slot, { chapterId: cid });
   },
 
   // Sprung von einem Seiten-Indikator (Seitenbaum/Editor) in die Recherche-Karte,
@@ -246,9 +246,7 @@ export const cardsMethods = {
       await this.selectPage(page);
       if (this.currentPage?.id !== pid) return; // Wechsel abgelehnt (offene Eingaben)
     }
-    if (!(this.ideenCardVisible && this.ideenScope === 'page')) {
-      await this.toggleIdeenCard();
-    }
+    if (!this.asideShown('ideen')) await this.toggleIdeenCard();
   },
 
   // Gegenstueck am Kapitel-Indikator im Pagetree: Kapitel-Ideen sitzen neben
@@ -262,13 +260,13 @@ export const cardsMethods = {
     if (!this.showKapitelReviewCard) await this.toggleKapitelReviewCard();
     else { claimNav(this); this._closeOtherMainCards('kapitelReview'); }
     if (!this.showKapitelReviewCard) return; // Wechsel abgelehnt (offene Eingaben)
-    if (!(this.showIdeenCard && this.ideenScope === 'chapter' && this.ideenChapterId === cid)) {
+    if (!(this.asideShown(CHAPTER_IDEEN.slot) && this.ideenChapterId === cid)) {
       await this.toggleChapterIdeenCard(cid);
     }
   },
 
   // Seiten-Chat: lebt neben dem Editor, schließt NICHT den Editor; die
-  // Lektorat-Befunde bleiben daneben stehen (editor/lektorat-tuck.js). Teilt die Leiste mit Ideen und Referenz (`_setAside`).
+  // Lektorat-Befunde bleiben daneben stehen (editor/lektorat-tuck.js). Teilt die Leiste mit Ideen und Referenz.
   async toggleChatCard() { return this.toggleAside('chat'); },
 
   // Frage in ein neues Gespräch des Abschnitts-Chats legen (Eingabefeld, nicht
@@ -316,7 +314,7 @@ export const cardsMethods = {
   async openSectionPeek(pageId) {
     if (!this.canOpenPageAside('peek')) return;
     await openCardWith(CARD_REQUEST.SECTION_PEEK, String(pageId),
-      this.peekCardVisible ? null : () => this.toggleSectionPeekCard());
+      this.asideShown('peek') ? null : () => this.toggleSectionPeekCard());
     this.focusPageAside('peek');
   },
 

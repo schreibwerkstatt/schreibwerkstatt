@@ -7,7 +7,7 @@ füllt (`METRICS_VERSION`) — beim Voll-Sync und beim Nachrechnen veralteter Ab
 
 | Teil | Ort |
 |---|---|
-| Sprachprofile (Füllwörter, Adverbien, Passiv, Silben + Flesch, Pronomen) | [public/js/shared/style-lang.js](../public/js/shared/style-lang.js) (Fassade [lib/style-lang.js](../lib/style-lang.js); auch Quelle der Stilmarkierungen im Notebook-Editor, [notebook-editor.md](notebook-editor.md#stilmarkierungen)) |
+| Sprachprofile (Füllwörter, Adverbien, Passiv, Silben + Flesch, Pronomen) | [public/js/shared/style-lang.js](../public/js/shared/style-lang.js) (Fassade [lib/style-lang.js](../lib/style-lang.js); auch Quelle der Stilmarkierungen im Notebook-Editor, [notebook-editor.md](notebook-editor/schreibhilfen.md#stilmarkierungen)) |
 | Textformen + Buch-Kontext des Stil-Index, Nachrechnen veralteter Abschnitte | [lib/page-style-index.js](../lib/page-style-index.js) |
 | Lesepfad (Namens-JOIN, ohne `style_samples`), Kapitelliste | [db/style-stats.js](../db/style-stats.js) |
 | Oberkapitel als Summe des Teilbaums (geteilt mit der Fehler-Heatmap) | [lib/chapter-rollup.js](../lib/chapter-rollup.js) |
@@ -138,7 +138,7 @@ werden für Listen-Vergleiche (Stoppwörter, Füllwörter, Satzanfänge) auf `'`
 LIX- und Flesch-**Formel** samt Zählregeln (Satzwörter aus der Satzzerlegung, Silben und lange
 Wörter aus dem Wort-Scan) stehen einmal in [public/js/shared/readability.js](../public/js/shared/readability.js)#`textReadability`:
 `computeStyleStats` rechnet damit den Abschnittswert, der Notebook-Editor die Lesbarkeit je Absatz
-([notebook-editor.md](notebook-editor.md#lesbarkeit-je-absatz)). Ein Abschnitt aus einem Absatz zeigt
+([notebook-editor.md](notebook-editor/schreibhilfen.md#lesbarkeit-je-absatz)). Ein Abschnitt aus einem Absatz zeigt
 im Editor genau den Wert aus `page_stats` (gegated: [readability-paragraph.test.mjs](../tests/unit/readability-paragraph.test.mjs)).
 Änderung an der Formel ⇒ `METRICS_VERSION` erhöhen.
 

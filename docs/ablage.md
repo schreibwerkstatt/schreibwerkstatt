@@ -6,7 +6,7 @@ Zwischenablage je Buch für Passagen, die für später aufgehoben werden — aus
 
 | Editor | Ablegen | Liste | Einfügen |
 |---|---|---|---|
-| **Notebook-Editor** | Lese- und Bearbeiten-Ansicht: Markierung in die Ablage ziehen oder kopieren und dort einfügen (Kopie, siehe [unten](#kopieren-und-ziehen)); Lesen: «In Ablage kopieren» in der [Lese-Bubble](notebook-editor.md#lese-bubble); Bearbeiten: Bubble-Menü «In Ablage kopieren», «In Ablage verschieben» und [«In anderen Abschnitt»](#direkt-in-einen-abschnitt) ([editor-toolbar.html](../public/partials/editor-toolbar.html)) | ⌘/Strg+Shift+8, Palette `action.pageAblage`, Knopf im App-Kopf | Bearbeiten: an der Cursor-Position oder am Griff an die Ablegestelle gezogen, alle Bausteine |
+| **Notebook-Editor** | Lese- und Bearbeiten-Ansicht: Markierung in die Ablage ziehen oder kopieren und dort einfügen (Kopie, siehe [unten](#kopieren-und-ziehen)); Lesen: «In Ablage kopieren» in der [Lese-Bubble](notebook-editor/toolbar.md#lese-bubble); Bearbeiten: Bubble-Menü «In Ablage kopieren», «In Ablage verschieben» und [«In anderen Abschnitt»](#direkt-in-einen-abschnitt) ([editor-toolbar.html](../public/partials/editor-toolbar.html)) | ⌘/Strg+Shift+8, Palette `action.pageAblage`, Knopf im App-Kopf | Bearbeiten: an der Cursor-Position oder am Griff an die Ablegestelle gezogen, alle Bausteine |
 | **Bucheditor** | Knöpfe «kopieren» und «verschieben» in der Kopfleiste, aktiv bei Markierung im aktiven Abschnitt ([book-editor-ablage-actions.html](../public/partials/book-editor-ablage-actions.html)) | oben rechts, auch neben der Kommentar-Leiste; Knopf in der Kopfleiste, ⌘/Strg+Shift+8 | am Caret des aktiven Abschnitts, nur Fliesstext (siehe unten) |
 | **Focus-Editor** | — | — (im Fokusmodus ausgeblendet) | — |
 | **Jede andere Karte** (Chats, Recherche …) | Text aufs Panel ziehen oder dort mit ⌘/Strg+V einfügen; ⌘/Strg+Shift+8 | Knopf im App-Kopf, ⌘/Strg+Shift+8 | ins zuletzt benutzte Eingabefeld, als Klartext |
@@ -17,7 +17,7 @@ Es gibt ein Panel ([ablage-panel.html](../public/partials/ablage-panel.html)) mi
 
 Jeder Eintrag zeigt oben die Herkunft (Abschnitt als Entitäts-Referenz; nichts, wenn `page_id` `NULL` ist — Abschnitt gelöscht, in ein anderes Buch verschoben, beim Ablegen nicht zu diesem Buch gehörig aus einem anderen Buch, einem Buch-Chat oder von ausserhalb der App, siehe «Server und Daten»), den Vermerk «eingefügt», sobald die Passage einmal aus der Ablage eingefügt wurde (Tooltip: wann zuletzt), wer abgelegt hat (nur in geteilten Büchern), Datum (Uhrzeit im Tooltip) und Umfang (Zeichen, Bilder, Tabellen, Diagramme; nur was vorkommt), daneben die Knöpfe; darunter bis zu drei Vorschaubilder («+n» für den Rest) mit ihren Legenden, den Anriss als Klartext (`x-text`, kein `x-html`) ohne die Legenden und die Notiz. Bilder mit fremder Adresse zählen nur, geladen werden sie nicht (`stashParts`). Kopf mit Anzahl, Suche und Hinweis stehen fest, nur die Liste scrollt.
 
-- **Ganzer Text:** der Anriss steht auf vier Zeilen gekappt; «Ganzen Text anzeigen» oder ein Klick darauf klappt ihn auf ([DESIGN.md](../DESIGN.md#gekappter-lesetext)). Was der Server gekürzt hat (`STASH_PREVIEW_CHARS`), holt erst das Aufklappen (`ablageToggleText`).
+- **Ganzer Text:** der Anriss steht auf vier Zeilen gekappt; «Ganzen Text anzeigen» oder ein Klick darauf klappt ihn auf ([DESIGN.md](design/listen-tabellen.md#gekappter-lesetext)). Was der Server gekürzt hat (`STASH_PREVIEW_CHARS`), holt erst das Aufklappen (`ablageToggleText`).
 - **Nichts einzufügen:** lässt sich gerade keine Passage einfügen (Leseansicht, kein Eingabefeld, kein aktiver Abschnitt), steht der Grund einmal über der Liste (`ablageBlockedKey`) und «Einfügen» entfällt an den Einträgen. Passt nur eine einzelne Passage nicht, ist deren Knopf gesperrt, der Grund steht im Tooltip.
 
 - **Anzahl:** der Knopf im App-Kopf zeigt als Plakette, wie viele Passagen in der Ablage liegen, auch schon eingefügte (`$store.badges.ablage`); leer steht dort nichts. Geladen mit den übrigen Plaketten beim Baum, danach bei jeder Änderung hier oder anderswo (`refreshAblageCount`).
@@ -35,9 +35,9 @@ Der Knopf neben Hilfe und Profil, ⌘/Strg+Shift+8 ohne Markierung und die Palet
 - **Allein in der Spalte neben dem Notebook-Editor**, wenn dort keine Leiste offen ist und das Fenster mindestens 1080 × 720 px hat (`ABLAGE_COLUMN_MQ`). Unter 1280 px wird der Seitenbaum solange zur Schublade (`solo`) und kommt beim Schliessen zurück; die gemerkte Wahl «Baum ausgeblendet» bleibt unberührt. Der Text rückt zusammen statt verdeckt zu werden; Breitengriff und «Leiste kurz gross» gelten auch hier (`editorColumnOpen`). Befundliste und Leser-Kommentare treten zurück, wenn es neben ihr zu eng wird; holt man sie, schliesst die Ablage.
 - **Oben rechts** (`.ablage-hang`) in jedem anderen Fall: auf allen anderen Karten ohne offene Leiste, Fenster zu klein, Bucheditor und alle Karten ohne halbierbare Leiste. Sie hängt am rechten Rand auf der Höhe der Kopf-Popovers (Komplettanalyse-Status, Heute-Ring) und verdeckt, was dort liegt, auch Knöpfe im Kartenkopf; beim Scrollen bleibt sie stehen. Im Vollbild hängt sie unter dem Kartenkopf, damit der Knopf zum Beenden frei bleibt. Bis 600 px ist sie ein Blatt von unten.
 
-Öffnet oder schliesst sich die Leiste, zieht die Ablage von selbst um. Zu geht sie mit ×, Esc (im gefüllten Suchfeld leert es zuerst die Suche), Knopf, Kürzel und beim Kartenwechsel, nicht beim Klick daneben, beim Einfügen oder beim Abschnittswechsel; nach dem Neuladen ist sie zu. Im Vollbild eines Boards und des Bucheditors steht sie mit darin (`data-ablage-hang`); aus dem Vollbild einer Grafik führt das Öffnen heraus.
+Öffnet oder schliesst sich die Leiste, zieht die Ablage von selbst um. Der Fokus geht beim Schliessen nur nach Tastatur zurück (`keyboardInAside`), wie bei jeder Leiste. Zu geht sie mit ×, Esc (im gefüllten Suchfeld leert es zuerst die Suche), Knopf, Kürzel und beim Kartenwechsel, nicht beim Klick daneben, beim Einfügen oder beim Abschnittswechsel; nach dem Neuladen ist sie zu. Im Vollbild eines Boards und des Bucheditors steht sie mit darin (`data-ablage-hang`); aus dem Vollbild einer Grafik führt das Öffnen heraus.
 
-Das Element gibt es einmal, `_ablagePlace` hängt es an den Platz `data-ablage-dock`. **Why:** eine abgelöste Leiste müsste man danach wieder holen. Eine eigene Spalte bekommt sie nur neben dem Notebook-Editor: dort wird mit ihr im Text weitergearbeitet, den sie oben rechts verdeckte. Welche Ansicht wie viele Spalten hat: [DESIGN.md](../DESIGN.md#spalten-je-ansicht).
+Das Element gibt es einmal, `_ablagePlace` hängt es an den Platz `data-ablage-dock`. **Why:** eine abgelöste Leiste müsste man danach wieder holen. Eine eigene Spalte bekommt sie nur neben dem Notebook-Editor: dort wird mit ihr im Text weitergearbeitet, den sie oben rechts verdeckte. Welche Ansicht wie viele Spalten hat: [DESIGN.md](design/bereiche.md#spalten-je-ansicht).
 
 **«Einfügen»** geht neben dem Notebook- und dem Bucheditor immer in den Text; für den Abschnitts-Chat die Passage kopieren. Auf jeder anderen Karte geht es ins zuletzt benutzte mehrzeilige Eingabefeld (Chat, Notiz, Fundstück), an die Schreibmarke ([ablage/ablage-field.js](../public/js/ablage/ablage-field.js)). Dorthin kommt Klartext, eine Zeile je Absatz; eine Passage ohne Text (nur Abbildung) ist gesperrt. Der Vermerk «eingefügt» bleibt dort weg und «Einfügen und aus Ablage löschen» ist gesperrt: im Feld steht erst ein Entwurf.
 
@@ -78,7 +78,7 @@ Nur im Notebook-Editor (der Bucheditor zeigt den ganzen Stream, dort genügt Aus
 
 ## Per Tastatur ablegen
 
-⌘/Strg+Shift+8 kopiert den markierten Text in die Ablage, ohne sie zu öffnen, aus jeder Karte mit offenem Buch und Schreibrecht ([ablage/stash-hotkey.js](../public/js/ablage/stash-hotkey.js)). Ohne Markierung oder ohne Schreibrecht öffnet und schliesst es die Ablage ([wo sie steht](#wo-sie-steht)). Nicht im Focus-Editor.
+⌘/Strg+Shift+8 kopiert den markierten Text in die Ablage, ohne sie zu öffnen, aus jeder Karte mit offenem Buch und Schreibrecht ([ablage/stash-hotkey.js](../public/js/ablage/stash-hotkey.js)). Ohne Markierung oder ohne Schreibrecht öffnet es die Ablage, springt in die offene und schliesst sie von dort ([wo sie steht](#wo-sie-steht)). Hinter einem Dialog tut es nichts, ausser die Markierung liegt im Dialog. Nicht im Focus-Editor.
 
 | Markiert in | Was abgelegt wird |
 |---|---|
@@ -99,7 +99,7 @@ Alle drei Wege kopieren und brauchen Schreibrecht. Ist im angezeigten Text etwas
 
 | Ort | Weg |
 |---|---|
-| Alle fünf Chats ([chats.md](chats.md#in-die-ablage)) | Knopf unter der Antwort; Menü an der Markierung |
+| Alle fünf Chats ([chats.md](chats/buch-chat.md#in-die-ablage)) | Knopf unter der Antwort; Menü an der Markierung |
 | Abschnitts-Revision ([revisionen.md](revisionen.md)) | Knopf im Viewer |
 | Fassung ([fassungen.md](fassungen.md)) | Knopf je Abschnitt im Reader |
 

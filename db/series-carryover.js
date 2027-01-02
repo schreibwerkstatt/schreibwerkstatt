@@ -19,6 +19,7 @@ const { NOW_ISO_SQL } = require('./now');
 const { factKey } = require('./world-facts');
 const { LOC_MANUAL_FIELDS, serializeManualFields } = require('./location-fields');
 const { FIG_MANUAL_FIELDS, serializeManualFields: serializeFigureFields } = require('./figures/fields');
+const { nameKey } = require('../public/js/shared/fold-sharp-s.js');
 
 const FIG_COPY_COLS = [
   'name', 'kurzname', 'typ', 'geburtstag', 'geschlecht', 'beruf', 'beschreibung',
@@ -29,8 +30,6 @@ const LOC_COPY_COLS = [
   'name', 'typ', 'beschreibung', 'stimmung', 'sort_order', 'lat', 'lng', 'land', 'geo_query', 'geo_land', 'geo_fallback',
 ];
 
-const _norm = s => String(s || '').trim().toLocaleLowerCase('de');
-
 function _targetState(targetBookId, email) {
   const figs = db.prepare('SELECT name, origin_figure_id FROM figures WHERE book_id = ? AND user_email IS ?')
     .all(targetBookId, email);
@@ -40,9 +39,9 @@ function _targetState(targetBookId, email) {
     .all(targetBookId, email);
   return {
     figOrigin: new Set(figs.map(r => r.origin_figure_id).filter(v => v != null)),
-    figName: new Set(figs.map(r => _norm(r.name))),
+    figName: new Set(figs.map(r => nameKey(r.name))),
     locOrigin: new Set(locs.map(r => r.origin_location_id).filter(v => v != null)),
-    locName: new Set(locs.map(r => _norm(r.name))),
+    locName: new Set(locs.map(r => nameKey(r.name))),
     factKeys: new Set(facts.map(r => factKey(r.subjekt, r.fakt))),
   };
 }
@@ -56,12 +55,12 @@ function listCarryoverCandidates(sourceBookId, targetBookId, userEmail) {
     SELECT id, name, typ, manually_edited FROM figures
      WHERE book_id = ? AND user_email IS ? AND stale = 0 ORDER BY sort_order, name`).all(sourceBookId, email)
     .map(r => ({ id: r.id, name: r.name, typ: r.typ || null, gepflegt: !!r.manually_edited,
-      vorhanden: t.figOrigin.has(r.id) || t.figName.has(_norm(r.name)) }));
+      vorhanden: t.figOrigin.has(r.id) || t.figName.has(nameKey(r.name)) }));
   const orte = db.prepare(`
     SELECT id, name, typ, manually_edited, manually_created FROM locations
      WHERE book_id = ? AND user_email IS ? AND stale = 0 ORDER BY sort_order, name`).all(sourceBookId, email)
     .map(r => ({ id: r.id, name: r.name, typ: r.typ || null, gepflegt: !!(r.manually_edited || r.manually_created),
-      vorhanden: t.locOrigin.has(r.id) || t.locName.has(_norm(r.name)) }));
+      vorhanden: t.locOrigin.has(r.id) || t.locName.has(nameKey(r.name)) }));
   const fakten = db.prepare(`
     SELECT id, kategorie, subjekt, fakt, manually_edited FROM world_facts
      WHERE book_id = ? AND user_email IS ? ORDER BY sort_order, id`).all(sourceBookId, email)
@@ -110,7 +109,7 @@ function copyFromPrequel(sourceBookId, targetBookId, userEmail, sel = {}) {
       VALUES (?, ?, ?, ?, ?, ${NOW_ISO_SQL})`);
     const figMap = new Map();
     for (const r of srcFigs) {
-      if (t.figOrigin.has(r.id) || t.figName.has(_norm(r.name))) continue;
+      if (t.figOrigin.has(r.id) || t.figName.has(nameKey(r.name))) continue;
       const row = Object.fromEntries(FIG_COPY_COLS.map(c => [c, r[c] ?? null]));
       const id = insFig.run({ ...row, book_id: targetBookId, user_email: email, fig_id: `carry_${r.id}`, origin: r.id,
         manual_fields: serializeFigureFields(new Set(FIG_MANUAL_FIELDS)) })
@@ -122,7 +121,7 @@ function copyFromPrequel(sourceBookId, targetBookId, userEmail, sel = {}) {
       const sp = selSchool.get(r.id);
       if (sp) insSchool.run(id, sp.weg, sp.einschulung_jahr, sp.repetitionen_json, sp.source);
       figMap.set(r.id, id);
-      t.figName.add(_norm(r.name));
+      t.figName.add(nameKey(r.name));
       out.figuren++;
       out.figureIds.push(id);
     }
@@ -156,14 +155,14 @@ function copyFromPrequel(sourceBookId, targetBookId, userEmail, sel = {}) {
     const parkLoc = db.prepare("UPDATE locations SET loc_id = 'man_' || id WHERE id = ?");
     const locMap = new Map();
     for (const r of srcLocs) {
-      if (t.locOrigin.has(r.id) || t.locName.has(_norm(r.name))) continue;
+      if (t.locOrigin.has(r.id) || t.locName.has(nameKey(r.name))) continue;
       const row = Object.fromEntries(LOC_COPY_COLS.map(c => [c, r[c] ?? null]));
       const id = insLoc.run({ ...row, book_id: targetBookId, user_email: email, loc_id: `carry_${r.id}`, origin: r.id,
         manual_fields: serializeManualFields(new Set(LOC_MANUAL_FIELDS)) })
         .lastInsertRowid;
       parkLoc.run(id);
       locMap.set(r.id, id);
-      t.locName.add(_norm(r.name));
+      t.locName.add(nameKey(r.name));
       out.orte++;
       out.locationIds.push(id);
     }

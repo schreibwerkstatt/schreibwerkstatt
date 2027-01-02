@@ -41,6 +41,19 @@ test('Fokus im Eingabefeld → schliessen', async () => {
   assert.deepEqual(calls, ['toggle']);
 });
 
+// Läuft das Gespräch in einem anderen Tab, ist das Feld gesperrt und nimmt keinen Fokus.
+test('Gesperrtes Eingabefeld: in die Leiste springen, von dort schliessen', async () => {
+  const { calls, deps } = panel({ open: true, active: { closest: () => null } });
+  const button = { getClientRects: () => [1], focus() { calls.push('leiste'); document.activeElement = button; } };
+  const aside = { contains: (el) => el === button, querySelectorAll: (sel) => (sel.startsWith('button') ? [button] : []) };
+  Object.assign(deps.input(), { disabled: true, closest: () => aside });
+  globalThis.getComputedStyle = () => ({ visibility: 'visible' });
+  await handleOpenChatHotkey(ev(), deps);
+  await handleOpenChatHotkey(ev(), deps);
+  delete globalThis.getComputedStyle;
+  assert.deepEqual(calls, ['leiste', 'toggle']);
+});
+
 test('Esc gilt nur im Eingabefeld des offenen Chats', () => {
   const { deps } = panel({ open: true, active: 'field' });
   for (const o of [{ target: {} }, { target: deps.input(), isComposing: true }, { target: deps.input(), defaultPrevented: true }]) {

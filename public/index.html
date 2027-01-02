@@ -437,11 +437,11 @@
   <script defer src="js/plausible-init.js?surface=app"></script>
 </head>
 <body x-data="lektorat"
-      @keydown.ctrl.enter.window="if (showEditorCard && !checkLoading && !focusActive) runCheck()"
+      @keydown.ctrl.enter.window="if (showEditorCard && !checkLoading && !focusActive) runCheck('shortcut')"
       @keydown.ctrl.s.prevent.window="handleSaveHotkey($event)"
       @keydown.meta.s.prevent.window="handleSaveHotkey($event)"
       @keydown.capture.window="handleBossKey($event)"
-      @keydown.window="handleShortcutsHotkey($event); handleFocusHotkey($event); handleNavHotkey($event); handleStashHotkey($event); handleAsideHotkey($event); handlePaneHotkey($event); handleBookChatHotkey($event); handleSectionNavHotkey($event); handleFindingsHotkey($event); handleTreeKeydown($event); handleSynonymHotkey($event)"
+      @keydown.window="handleShortcutsHotkey($event); handleFocusHotkey($event); handleNavHotkey($event); handleStashHotkey($event); handleAsideHotkey($event); handlePaneHotkey($event); handleBookChatHotkey($event); handleSectionNavHotkey($event); handleFindingsHotkey($event); handleCommentsHotkey($event); handleTreeKeydown($event); handleSynonymHotkey($event)"
       @app:update-available.window="$store.shell.updateAvailable = true">
 
 <!-- Blog-Sync-Card (WordPress): headless State-Anker, via $blog-Magic erreichbar. -->
@@ -500,7 +500,7 @@
 <!-- App-Kopf: oben Titel + Aktionen, darunter die Buchwahl-Leiste (Buchwahl +
      Palette-Trigger) über die volle Breite. Steht der Seitenbaum als Spalte,
      ist die Buchwahl so breit wie er und die Befehlszeile beginnt bündig über
-     dem Hauptbereich (`--grid`). Wo der Seitenbaum aus Platzgründen
+     dem Hauptbereich (`--grid`); blendet der User ihn aus, bleibt der Kopf stehen. Wo der Seitenbaum aus Platzgründen
      Schublade ist (unter 960px, Bucheditor), öffnet sie der Baum-Knopf; einen
      selbst ausgeblendeten holt `.sidebar-edge` zurück (layout/sidebar.css). -->
 <!-- Platz der Ablage oben rechts, ohne Höhe an der Oberkante des Kopfs: sie hängt wie
@@ -508,7 +508,7 @@
      (editor/ablage.css, ablage/ablage-panel.js). -->
 <div class="ablage-hang" id="partial-ablage-panel" data-ablage-dock="top"></div>
 <header class="site-header-row"
-        :class="{ 'site-header-row--grid': sidebarState() === 'column' }">
+        :class="{ 'site-header-row--grid': ['column', 'hidden'].includes(sidebarState()) }">
   <button type="button" class="icon-btn icon-btn--ghost sidebar-drawer-toggle"
           x-show="sidebarState() === 'drawer'" x-cloak
           @click="toggleSidebarDrawer()"
@@ -714,7 +714,7 @@
 
 <!-- Ohne ein einziges Buch hat der Seitenbaum nichts zu zeigen (nur
      ausgegraute Werkzeuge) — der Seitenbaum fällt dann weg wie beim Admin-Konto. -->
-<div class="layout" :class="{ 'layout--no-sidebar': !hasSidebar, 'layout--sidebar-drawer': sidebarIsDrawer() }" x-effect="syncTopEdge()">
+<div class="layout" :class="layoutClass()" x-effect="syncTopEdge()">
 <div class="sidebar-drawer-backdrop" x-show="$store.shell.sidebarDrawerOpen" x-cloak x-transition.opacity.duration.300ms @click="closeSidebarDrawer()" aria-hidden="true"></div>
 <div class="layout-sidebar" id="layout-sidebar" x-show="hasSidebar" x-cloak
      x-trap.inert.noscroll="$store.shell.sidebarDrawerOpen"
@@ -735,11 +735,10 @@
 <div id="partial-buchreview"></div>
 <!-- Splits mit Leiste (layout/aside-split.css): Kapitelreview | Kapitel-Ideen
      und Editor | Chat/Ideen/Referenz/Kontinuität/Abschnitt; die Ablage nimmt die freie
-     Hälfte, neben dem Editor auch die ganze Spalte. Ob die Leiste steht, sagen die Root-
-     Getter kapitelAsideOpen / editorColumnOpen (app-root-getters.js). -->
-<div class="aside-split main-aside-split" x-aside-resize :class="{ 'aside-split--beside': layoutNow().beside === 'kapitel' }">
+     Hälfte, neben dem Editor auch die ganze Spalte. Klassen: app/window-layout.js. -->
+<div class="aside-split main-aside-split" x-aside-resize="'asideZoom'" :class="asideSplitClass('kapitel')">
   <div id="partial-kapitelreview" class="display-contents"></div>
-  <div :class="layoutNow().stacked === 'kapitel' ? 'aside-split-stack' : 'display-contents'">
+  <div :class="asideStackClass('kapitel')">
     <div id="kapitel-ideen-slot" class="display-contents"></div>
     <div class="display-contents" data-ablage-dock="kapitel"></div>
     <div class="aside-stack-handle" x-aside-stack-resize></div>
@@ -767,9 +766,9 @@
 <div id="partial-wortschatz"></div>
 <div id="partial-struktur"></div>
 <div id="partial-titelwerkstatt"></div>
-<div class="aside-split main-aside-split" x-aside-resize="'asideZoom'" :class="{ 'aside-split--beside': layoutNow().beside === 'notebook', 'aside-split--solo': layoutNow().solo, 'aside-split--zoom': asideZoom }">
+<div class="aside-split main-aside-split" x-aside-resize="'asideZoom'" :class="asideSplitClass('notebook')">
   <div id="partial-editor-notebook" class="display-contents"></div>
-  <div :class="layoutNow().stacked === 'notebook' ? 'aside-split-stack' : 'display-contents'">
+  <div :class="asideStackClass('notebook')">
     <div id="partial-chat" class="display-contents"></div>
     <div id="partial-ideen" class="display-contents"></div>
     <div id="partial-reference" class="display-contents"></div>

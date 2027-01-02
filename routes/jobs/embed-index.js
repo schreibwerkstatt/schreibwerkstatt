@@ -44,8 +44,8 @@ const appSettings = require('../../lib/app-settings');
 const { bus: bookBus } = require('../../lib/book-events');
 const { sessionEmail, requireBook } = require('../../lib/acl');
 const logger = require('../../logger');
-const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 const { createPacer, mapPaced } = require('../../lib/yield-loop');
+const { embedAndPersist } = require('./embed-batch');
 
 const embedIndexRouter = express.Router();
 
@@ -129,9 +129,6 @@ async function runEmbedIndexJob(jobId, bookId, userEmail) {
     // (Statistik, Kosten-Ledger, Fertig-Log) — createJob kennt nur den Enqueue-Stand.
     setJobModel(jobId, EMBED_PROVIDER, model);
     const signal = () => jobAbortSignal(jobId);
-    const throwIfAborted = () => {
-      throwIfSignalAborted(signal());
-    };
 
     // Startzeitpunkt für das Räumen des Recycling-Puffers am Ende: was erst
     // während dieses Laufs gelöscht wird, gehört dem Folgelauf.
@@ -184,15 +181,6 @@ async function runEmbedIndexJob(jobId, bookId, userEmail) {
     logger.info(`Index ${bookId}: ${totalChunks} Chunks, davon ${pending.length} neu (${totalChunks - pending.length} aus Cache, ${rehomed} davon von anderer/gelöschter Entität), ${unchanged} Einträge unverändert.`);
     updateJob(jobId, { statusText: 'job.phase.embedding', statusParams: { done: 0, total: pending.length }, progress: 15 });
 
-    // Offene Chunk-Zahl pro Entität → eine Entität wird persistiert, sobald ihr
-    // letzter pending-Chunk embeddet ist. So überlebt ein Backend-Tod mitten im
-    // Lauf: bereits fertige Entitäten sind in der DB, der Delta-Cache übernimmt
-    // sie beim nächsten Lauf (nur der Rest wird neu embeddet).
-    const pendingByEntity = new Map();
-    for (const p of pending) {
-      const k = `${p.kind}:${p.id}`;
-      pendingByEntity.set(k, (pendingByEntity.get(k) || 0) + 1);
-    }
     let vanished = 0;
     const persistEntity = (key) => {
       const rows = rowsByEntity.get(key);
@@ -206,33 +194,13 @@ async function runEmbedIndexJob(jobId, bookId, userEmail) {
       semanticChunks.replaceEntity(kind, Number(idStr), bookId, model, dim, rows);
     };
 
-    // Neue Chunks in Batches embetten (embedBatch chunkt intern auf MAX_BATCH).
-    const BATCH = 64;
-    for (let i = 0; i < pending.length; i += BATCH) {
-      throwIfAborted();
-      const slice = pending.slice(i, i + BATCH);
-      const vecs = await embed.embedBatch(slice.map(p => p.embedInput), { signal: signal() });
-      // embed.dim muss zum Modell passen: ein falsch eingestellter Wert liesse
-      // jeden Vektor am Delta-Cache scheitern (jede Nacht ein Voll-Embedding)
-      // und an der Abfrage als -Infinity ranken.
-      const bad = vecs.find(v => !v || v.length !== dim);
-      if (bad) throw i18nError('job.error.embedDimMismatch', { expected: dim, actual: bad?.length ?? 0 });
-      const touched = new Set();
-      slice.forEach((p, j) => {
-        const k = `${p.kind}:${p.id}`;
-        rowsByEntity.get(k).push({ chunk_ix: p.ix, content_hash: p.hash, vector: vecs[j], text: p.text });
-        pendingByEntity.set(k, pendingByEntity.get(k) - 1);
-        touched.add(k);
-      });
-      for (const k of touched) {
-        if (pendingByEntity.get(k) === 0) { persistEntity(k); pendingByEntity.delete(k); }
-      }
-      const done = Math.min(i + BATCH, pending.length);
-      updateJob(jobId, {
+    await embedAndPersist({
+      pending, rowsByKey: rowsByEntity, keyOf: p => `${p.kind}:${p.id}`, dim, signal, persist: persistEntity,
+      onBatch: done => updateJob(jobId, {
         statusText: 'job.phase.embedding', statusParams: { done, total: pending.length },
-        progress: 15 + Math.round((done / Math.max(pending.length, 1)) * 75),
-      });
-    }
+        progress: 15 + Math.round((done / pending.length) * 75),
+      }),
+    });
 
     // Verbleibende Entitäten (nur aus Cache-Chunks, kein pending) atomar schreiben,
     // dann Orphans räumen.

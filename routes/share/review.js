@@ -30,6 +30,7 @@ const rateLimit = require('../../lib/share-ratelimit');
 const H = require('../../lib/share-helpers');
 const { requireSession, ownLink, guardComment } = require('./api');
 const { publicLink, actionAllowed, readerTokenOf, withinLimit, ipHashOf } = require('../../lib/share-public');
+const { toIntId } = require('../../lib/validate');
 
 const { commentBody, jsonBody, serializeCommentForOwner } = H;
 
@@ -76,7 +77,7 @@ function register(router) {
     // Entweder einen Namen der Liste waehlen (reviewer_id) oder sich mit freiem
     // Namen eintragen (name) — der Link wird oft ohne Namensliste geteilt.
     const byName = req.body?.reviewer_id == null && typeof req.body?.name === 'string';
-    const reviewerId = parseInt(req.body?.reviewer_id, 10);
+    const reviewerId = toIntId(req.body?.reviewer_id);
     if (byName) {
       const name = req.body.name.trim();
       if (!name) return res.status(400).json({ error_code: 'NAME_REQUIRED' });
@@ -163,6 +164,7 @@ function register(router) {
     if (!names) return res.status(400).json({ error_code: 'NAMES_REQUIRED' });
     try {
       shareReview.replaceReviewers(link.token, names, { knownIds: req.body.known_reviewer_ids });
+      emitBookMeta(link.book_id, 'comments');
       res.json(shareReview.reviewState(link.token));
     } catch (e) {
       logger.error('[share/api/reviewers PUT] ' + e.message);
@@ -178,7 +180,7 @@ function register(router) {
   });
 
   router.patch('/api/comments/:id/suggestion', requireSession, jsonBody, (req, res) => {
-    const id = parseInt(req.params.id, 10);
+    const id = toIntId(req.params.id);
     if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
     const state = String(req.body?.state || '');
     if (!shareReview.SUGGESTION_STATES.includes(state)) return res.status(400).json({ error_code: 'INVALID_STATE' });

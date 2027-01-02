@@ -1,4 +1,4 @@
-// Gate fuer die Wahl des Startbuchs (`pickStartBook` in book/tree/load.js) —
+// Gate fuer die Wahl des Startbuchs (`pickStartBook` in book/book-list.js) —
 // die Antwort auf „welches Buch zeigt die App beim Aufruf der Stamm-URL".
 //
 // WARUM ALS UNIT-TEST: Der Fehler, gegen den diese Funktion steht, ist im
@@ -17,7 +17,7 @@
 // Antwort auch dann gilt, wenn die Liste inzwischen anders aussieht.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickStartBook } from '../../public/js/book/tree/load.js';
+import { pickStartBook } from '../../public/js/book/book-list.js';
 
 const B = (id, extra = {}) => ({ id, name: `Buch ${id}`, ...extra });
 

@@ -10,43 +10,29 @@
 import { aggregateLiveBookStats, charsToNormseiten } from '../utils.js';
 import { ADMIN_CARDS } from '../cards/feature-registry.js';
 import { layoutOf } from './window-layout.js';
+import { ASIDE_MODULES, CHAPTER_IDEEN } from './aside-modules.js';
+import { changeAsides } from './aside-change.js';
 
-// Sichtbarkeit einer Leistenkarte als Sicht auf `asideSlot`/`asideSecond` (app-state.js).
-// Lesend wie ein gewoehnliches Flag (Templates, `setupCardLifecycle({ showFlag })`,
-// Hash-Router); schreibend belegt `true` die Leiste, `false` raeumt sie nur,
-// wenn sie gerade diese Karte zeigt — ein verspaetetes `showChatCard = false`
-// schliesst also nie die Referenz, die inzwischen dort steht.
+// `showXCard` einer Leistenkarte als Sicht auf `asideSlot`/`asideSecond` (app-state.js).
+// Lesend wie ein gewoehnliches Flag (Templates, `setupCardLifecycle({ showFlag })`);
+// schreibend belegt `true` die Leiste allein, `false` raeumt sie nur, wenn sie gerade
+// diese Karte zeigt — ein verspaetetes `showChatCard = false` schliesst also nie die
+// Referenz, die inzwischen dort steht. Die Ideen-Karte steht auch fuer die Kapitel-Ideen.
 function asideFlag(slot) {
+  const mine = (s) => s === slot || (slot === 'ideen' && s === CHAPTER_IDEEN.slot);
   return {
     enumerable: true,
     configurable: true,
-    get() { return this.asideSlot === slot || this.asideSecond === slot; },
+    get() { return mine(this.asideSlot) || mine(this.asideSecond); },
     set(v) {
-      if (v) { this.asideSlot = slot; this.asideSecond = null; return; }
-      if (this.asideSlot === slot) this.asideSlot = this.asideSecond || null;
-      else if (this.asideSecond !== slot) return;
-      this.asideSecond = null;
+      if (v) { changeAsides(this, { type: 'place', halves: [slot] }); return; }
+      const shown = [this.asideSlot, this.asideSecond].find(mine);
+      if (shown) changeAsides(this, { type: 'close', slot: shown });
     },
   };
 }
 
-export const asideFlagDescriptors = {
-  showChatCard: asideFlag('chat'),
-  showIdeenCard: asideFlag('ideen'),
-  showReferenceCard: asideFlag('reference'),
-  // `showKontinuitaetCard` ist die Hauptkarte.
-  showKontinuitaetAsideCard: asideFlag('kontinuitaet'),
-  showSectionPeekCard: asideFlag('peek'),
-};
-
-// Steht die Leiste wirklich da, oder nimmt gerade die Ablage ihren Platz ein?
-function asideVisible(flag, slot) {
-  return {
-    enumerable: true,
-    configurable: true,
-    get() { return this[flag] && this.asideBehindAblage !== slot; },
-  };
-}
+export const asideFlagDescriptors = Object.fromEntries(ASIDE_MODULES.map(m => [m.flag, asideFlag(m.slot)]));
 
 const fromLayout = (pick) => ({
   enumerable: true,
@@ -80,10 +66,6 @@ export const rootGetterDescriptors = {
   asideBehindAblage: fromLayout(l => l.behind),
   // Was in der geteilten Spalte oben steht ('ablage' oder der Name der Leiste):
   asideTop: fromLayout(l => l.top),
-  ideenCardVisible: asideVisible('showIdeenCard', 'ideen'),
-  peekCardVisible: asideVisible('showSectionPeekCard', 'peek'),
-  referenceCardVisible: asideVisible('showReferenceCard', 'reference'),
-  kontinuitaetAsideVisible: asideVisible('showKontinuitaetAsideCard', 'kontinuitaet'),
   // Befundliste hinter die Leiste zurückgetreten (editor/lektorat-tuck.js):
   // Prüfmodus, Markierungen und Auswahl stehen weiter, nur die Liste fehlt.
   findingsTucked: {

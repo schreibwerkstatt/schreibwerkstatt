@@ -6,7 +6,7 @@
 // die Ordnung, hier wird geprueft, dass der Klick ankommt, ueberlebt und die
 // Buchwahl folgt.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook, ensureSecondBook } = require('./_helpers/app');
 

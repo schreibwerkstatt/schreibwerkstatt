@@ -25,6 +25,7 @@ import { EVT } from '../events.js';
 import { pluralKey } from '../i18n.js';
 import { activateSearchHit, hitStage } from './search-hit.js';
 import { subtypIcon } from './ereignisse/subtyp.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 const PER_PROVIDER_LIMIT = 8;
 // Wartezeit, bevor die Volltextsuche eine Anfrage stellt — ohne sie ginge jeder
@@ -126,7 +127,7 @@ export const PROVIDERS = [
     prefix: '!',
     sectionKey: 'palette.section.chapters',
     list(root) {
-      return Array.isArray(Alpine.store('nav').tree) ? Alpine.store('nav').tree.filter(t => t.type === 'chapter' && !t.solo) : [];
+      return Array.isArray(Alpine.store('nav').tree) ? Alpine.store('nav').tree.filter(t => isChapterItem(t)) : [];
     },
     search(root, q, t, match = fuzzyMatch) {
       const chapters = this.list(root);

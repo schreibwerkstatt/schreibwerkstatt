@@ -176,7 +176,7 @@
   }
 
   .word-popover__action[disabled] {
-    opacity: var(--opacity-muted);
+    opacity: var(--opacity-disabled);
     cursor: default;
   }
 

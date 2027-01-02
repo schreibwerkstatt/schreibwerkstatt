@@ -9,6 +9,7 @@ const deviceTokens = require('../../db/device-tokens');
 const { TOKEN_KINDS, DEFAULT_KIND, scopesForKind } = require('../../lib/device-scopes');
 const { sessionEmail } = require('../../lib/acl');
 const logger = require('../../logger');
+const { toIntId } = require('../../lib/validate');
 
 // Obergrenze nicht widerrufener Tokens je Konto. Ein Mensch hat eine Handvoll
 // Geraete; ohne Deckel waechst die Tabelle mit jedem Skript, das POST wiederholt.
@@ -69,7 +70,7 @@ function register(router) {
   /** Device-Token widerrufen (Soft-Revoke, sofort ungueltig). */
   router.post('/device-tokens/:id/revoke', (req, res) => {
     const email = sessionEmail(req);
-    const id = parseInt(req.params.id, 10);
+    const id = toIntId(req.params.id);
     if (!Number.isInteger(id)) return res.status(400).json({ error_code: 'INVALID_ID' });
     // Fixe Demo-Tokens aus ENV sind nicht ueber die UI entziehbar (siehe
     // lib/demo-user.js#isFixedDemoToken) — sonst schaltet ein Klick im
@@ -86,7 +87,7 @@ function register(router) {
   /** Device-Token endgueltig loeschen. */
   router.delete('/device-tokens/:id', (req, res) => {
     const email = sessionEmail(req);
-    const id = parseInt(req.params.id, 10);
+    const id = toIntId(req.params.id);
     if (!Number.isInteger(id)) return res.status(400).json({ error_code: 'INVALID_ID' });
     if (require('../../lib/demo-user').isFixedDemoToken(id)) {
       return res.status(403).json({ error_code: 'DEMO_TOKEN_FIXED' });

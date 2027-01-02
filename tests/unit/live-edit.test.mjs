@@ -26,9 +26,9 @@ globalThis.window = globalThis.window || {
   dispatchEvent() {},
 };
 
-const { startLiveEdit, stopLiveEdit, isLiveEditedElsewhere, LIVE_EDIT_STALE_MS } = await import('../../public/js/editor/live-edit.js');
+const { startLiveEdit, stopLiveEdit, isLiveEditedElsewhere, probeLiveEdit, isLiveConfirmedElsewhere, LIVE_EDIT_STALE_MS } = await import('../../public/js/editor/live-edit.js');
 const { getTabId } = await import('../../public/js/tab-id.js');
-const { writeDraft } = await import('../../public/js/editor/draft-storage.js');
+const { writeDraft, readDraft, isForeignLiveDraft } = await import('../../public/js/editor/draft-storage.js');
 const { contentRepo } = await import('../../public/js/repo/content.js');
 const { appOutboxMethods } = await import('../../public/js/app/app-outbox.js');
 
@@ -82,6 +82,44 @@ test('anderer Tab räumt den Marker → dieser Tab hält ihn sofort wieder', () 
   listeners.get('storage')?.({ key: 'notebook_live_edit:11', newValue: null });
   assert.equal(JSON.parse(map.get('notebook_live_edit:11') || 'null')?.tab, getTabId());
   stopLiveEdit();
+});
+
+// Ein abgestürzter Tab hinterlässt seinen Marker; sein Entwurf muss trotzdem
+// wieder angeboten werden. Als lebend gilt ein Tab nur, wenn er seit der
+// Nachfrage dieses Tabs ein Lebenszeichen gegeben hat.
+test('probeLiveEdit: nur ein Tab, der nach der Nachfrage antwortet, gilt als lebend', () => {
+  map.clear();
+  otherTab(12, Date.now() - 5000);
+  assert.equal(isLiveConfirmedElsewhere(12), false, 'nie nachgefragt');
+  probeLiveEdit(12);
+  assert.equal(isLiveEditedElsewhere(12), true);
+  assert.equal(isLiveConfirmedElsewhere(12), false, 'keine Antwort: abgestürzt');
+  otherTab(12, Date.now() + 5);
+  assert.equal(isLiveConfirmedElsewhere(12), true, 'Antwort');
+  assert.equal(isLiveConfirmedElsewhere(12, Date.now() + 2 * 60 * 1000), false, 'seither verstummt');
+});
+
+test('Nachfrage eines anderen Tabs frischt den eigenen Marker auf', () => {
+  map.clear();
+  startLiveEdit(13);
+  map.set('notebook_live_edit:13', JSON.stringify({ tab: getTabId(), at: 1 }));
+  listeners.get('storage')({ key: 'notebook_live_ping:13', newValue: '1' });
+  assert.ok(JSON.parse(map.get('notebook_live_edit:13')).at > 1);
+  map.delete('notebook_live_edit:14');
+  listeners.get('storage')({ key: 'notebook_live_ping:14', newValue: '1' });
+  assert.equal(map.has('notebook_live_edit:14'), false, 'fremder Abschnitt bleibt ohne Marker');
+  stopLiveEdit();
+});
+
+test('isForeignLiveDraft: nur der Entwurf eines lebenden anderen Tabs', () => {
+  map.clear();
+  writeDraft(15, '<p>x</p>', '<p>b</p>', null);
+  probeLiveEdit(15);
+  otherTab(15, Date.now() + 5);
+  assert.equal(isForeignLiveDraft(15), false, 'eigener Entwurf');
+  assert.equal(isForeignLiveDraft(15, { ...readDraft(15), tab: 'anderer-tab' }), true);
+  map.delete('notebook_live_edit:15');
+  assert.equal(isForeignLiveDraft(15, { ...readDraft(15), tab: 'anderer-tab' }), false, 'niemand bearbeitet');
 });
 
 function outboxCtx() {

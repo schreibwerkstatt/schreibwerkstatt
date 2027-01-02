@@ -61,7 +61,7 @@
   padding: var(--space-2xs) var(--space-xs);
   /* Unterorte eingerückt (--ort-depth aus orte-map-view.html) */
   padding-left: calc(var(--space-xs) + var(--ort-depth, 0) * var(--space-md));
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
   cursor: default;
   transition: background-color var(--transition-fast);
 }
@@ -80,7 +80,7 @@
   height: 18px;
   border-radius: 50%;
   background: var(--color-surface);
-  border: 2px dashed var(--card-accent);
+  border: var(--border-thick) dashed var(--card-accent);
   box-shadow: var(--shadow-md);
   cursor: grab;
 }
@@ -105,7 +105,7 @@
   border-radius: 50%;
   background: var(--card-accent);
   color: var(--color-on-accent-fill);
-  border: 2px solid var(--color-surface);
+  border: var(--border-thick) solid var(--color-surface);
   box-shadow: var(--shadow-md);
   font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
@@ -124,7 +124,7 @@
   height: 18px;
   border-radius: 50%;
   background: var(--palette-red);
-  border: 2px solid var(--color-surface);
+  border: var(--border-thick) solid var(--color-surface);
   box-shadow: var(--shadow-md);
   cursor: grab;
 }
@@ -213,7 +213,7 @@
   flex-wrap: wrap;
   gap: var(--space-xs);
   padding: var(--space-2xs) var(--space-xs);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
 }
 
 .ort-map-parent-arrow,
@@ -260,7 +260,7 @@
   justify-content: space-between;
   gap: var(--space-sm);
   padding: var(--space-2xs) var(--space-xs);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
   background: color-mix(in srgb, var(--card-accent) 12%, transparent);
   font-size: var(--font-size-xs);
 }

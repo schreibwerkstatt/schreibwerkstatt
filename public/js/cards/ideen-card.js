@@ -4,6 +4,7 @@
 // Kapitelreview-Karte (kein _closeOtherMainCards).
 
 import { ideenMethods } from '../book/ideen.js';
+import { ideenDndMethods } from '../book/ideen-dnd.js';
 import { ideenLinkMethods } from '../book/ideen-links.js';
 import { ideenCheckState, ideenCheckMethods } from '../book/ideen-check.js';
 import { pickerPopoverState, pickerPopoverMethods } from '../picker-popover.js';
@@ -17,6 +18,7 @@ import { collapseSpace } from '../book/idee-passage.js';
 import { jumpToRow } from '../utils/scroll-when-ready.js';
 import { isSelectedBook } from './book-guard.js';
 import { takeAsideRestore } from '../app/page-view-memory.js';
+import { asideModule } from '../app/aside-modules.js';
 import { focusMovedDuring } from '../utils/focus-when-visible.js';
 
 export function registerIdeenCard() {
@@ -57,6 +59,8 @@ export function registerIdeenCard() {
     // Orte mit zugeklappter Erledigt-Liste (book/ideen.js#_setDoneOpen). Als
     // Accessor hier statt im Methoden-Spread, der Getter sofort auswerten würde.
     doneClosedPlaces: [],
+    // Reihenfolge der Liste (book/ideen.js#IDEEN_SORTS), je Konto gemerkt.
+    ideenSort: 'manual',
     get doneOpen() { return this._isDoneOpen(); },
     set doneOpen(open) { this._setDoneOpen(open); },
     // Hinweis aufs Ideen-Board (book/ideen.js#_noteBoardHintPlace): Orte mit neuen
@@ -68,6 +72,14 @@ export function registerIdeenCard() {
     // Cursor ins Feld zurueck (book/ideen.js#_refocusAfterPlaceChange).
     // Zurueckgesetzt erst beim Schliessen der Karte, nicht beim Seitenwechsel.
     _seriesActive: false,
+    // Ziehen am Griff (book/ideen-dnd.js, ideen-board/tree-drop.js).
+    _ideenSortable: null,
+    _treeDropEl: null,
+    _treeDropLane: '',
+    _treeDropOff: null,
+    _treeDropSpring: null,
+    _ideeWrites: null,
+    _orderWrites: {},
     _lifecycle: null,
 
     init() {
@@ -88,7 +100,7 @@ export function registerIdeenCard() {
           const focusMoved = await focusMovedDuring(() => this.loadIdeen());
           this.$nextTick(() => {
             const ta = this.$el?.querySelector('.ideen-input');
-            if (ta && !stay && !focusMoved && window.__app.asideSlot === 'ideen') ta.focus();
+            if (ta && !stay && !focusMoved && asideModule(window.__app.asideSlot)?.partial === 'ideen') ta.focus();
             this._takeIdeenQuote();
             this._showIdee(focusId);
           });
@@ -166,6 +178,7 @@ export function registerIdeenCard() {
 
     destroy() {
       this._lifecycle?.destroy();
+      this._unbindIdeenDnd();
       this.closeActionMenu();
       this._releasePickerPopover();
     },
@@ -187,6 +200,7 @@ export function registerIdeenCard() {
     },
 
     ...ideenMethods,
+    ...ideenDndMethods,
     ...ideenLinkMethods,
     ...ideenCheckMethods,
     ...pickerPopoverMethods,

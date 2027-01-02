@@ -9,6 +9,7 @@
 //   2. Ausserhalb von dialog-shell.css setzt kein CSS die Panel-Optik
 //      (Hintergrund, Rahmen, Ecken, Schatten, margin, Backdrop) auf eine
 //      Dialog-Klasse eines `.dialog-shell`-Dialogs.
+//   4. Jeder Dialog zentriert sich selbst (`margin: auto`).
 //   3. Jeder Knopf in einer `.dialog-shell__actions`-Leiste ist
 //      `.confirm-dialog-btn` (+ `--primary`/`--danger`/`--cancel`).
 
@@ -57,6 +58,14 @@ test('jedes <dialog> traegt .dialog-shell oder steht begruendet in ALLOW', () =>
   }
   assert.deepEqual(bad, [], 'Dialog ohne Huelle — `dialog-shell` setzen (DESIGN.md «Dialog-Hülle»):\n  ' + bad.join('\n  '));
   assertNoStale(ALLOW, seen, 'ALLOW');
+});
+
+test('jeder Dialog zentriert sich (margin: auto)', () => {
+  const centered = new Set(cssSources().flatMap((s) => cssRules(s.text))
+    .filter((r) => declarations(r.body).some((d) => /^margin:\s*auto\b/.test(d.decl)))
+    .flatMap((r) => r.selectors).filter((sel) => /^\.[\w-]+$/.test(sel)).map((sel) => sel.slice(1)));
+  const bad = dialogs().filter(({ classes }) => !classes.some((c) => centered.has(c))).map(({ at, classes }) => `${at}  class="${classes.join(' ')}"`);
+  assert.deepEqual(bad, [], 'ohne `margin: auto` klebt ein showModal()-Dialog links oben (overlays.md)');
 });
 
 test('Panel-Optik eines .dialog-shell-Dialogs nur aus dialog-shell.css', () => {

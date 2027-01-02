@@ -1,6 +1,6 @@
 'use strict';
 
-// Warum in einer Szene (Typ `sceneWhy`, docs/finetuning.md#warum-familie):
+// Warum in einer Szene (Typ `sceneWhy`, docs/finetuning/kernwissen.md#warum-familie):
 // «Warum handelt Stefan in der Szene «…» so?», «Was treibt Stefan in der Szene
 // «…» an?», «Wie fühlt sich …?», «Was bedeutet die Szene «…» für …?». Die
 // Szene selbst trägt keine Motiv- oder Konfliktfelder (`figure_scenes` hat nur

@@ -15,7 +15,7 @@
 -->
 <div class="aside-split main-aside-split aside-split--aside-first plot-split fullscreen-shell" id="plot-split"
      x-data="plotCard" x-show="$app.showPlotCard" x-cloak
-     x-aside-resize="'asideZoom'" :class="{ 'aside-split--beside': $app.layoutNow().beside === 'plot', 'aside-split--zoom': $store.shell.boardChats.plot.zoom }">
+     x-aside-resize="'asideZoom'" :class="$app.asideSplitClass('plot')">
 <div class="card card--plot" :class="{ 'plot--compact': plotDensity === 'compact' }">
   <div class="card-header card-header--subline">
     <div class="card-header-titlebar">
@@ -106,9 +106,8 @@
   <!-- Beat-Verankerungs-Lauf (Ist-Index gegen den Buchtext) -->
   <div x-job-progress="{ active: anchorLoading, progress: anchorProgress, status: anchorStatus }"></div>
 
-  <!-- Leer-Hinweis (DESIGN.md „Empty-State mit CTA"). startFirstAct waehlt den
-       Weg: flaches Board (addingAct) bzw. — wenn schon Straenge existieren — den
-       geteilten Akt im Grid (addingActScope = null). -->
+  <!-- Leer-Hinweis (DESIGN.md „Empty-State mit CTA"). startFirstAct oeffnet
+       das Eingabefeld fuer einen geteilten Akt, flach wie im Grid. -->
   <template x-if="cardLoadFailed && !cardLoading && !acts.length">
     <div class="card-empty">
       <!-- @include card-load-failed -->
@@ -117,7 +116,7 @@
   <div x-show="!cardLoadFailed && !acts.length && !loading && !cardLoading" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('plot.empty.hint')"></p>
     <button type="button" class="primary card-empty-cta" @click="startFirstAct()"
-            x-show="!addingAct && addingActScope === false">
+            x-show="addingActScope === false">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
       <span x-text="$app.t('plot.empty.addAct')"></span>
     </button>
@@ -172,6 +171,12 @@
     <span class="filter-count" x-show="beats.length > 0" x-text="filteredBeatCount() + ' / ' + beats.length"></span>
   </div>
 
+  <!-- Eben angelegter Beat, den der Filter verbirgt (beats.js#hiddenNewBeat) -->
+  <div class="plot-hidden-new" role="status" x-show="plotView === 'board' && hiddenNewBeat()" x-cloak>
+    <span x-text="$app.t('plot.beat.hiddenNew', { titel: hiddenNewBeat()?.titel || '' })"></span>
+    <button type="button" class="btn-compact btn-compact--ghost" @click="revealBeatById(lastNewBeatId)" x-text="$app.t('plot.chat.show')"></button>
+  </div>
+
   <!-- Reiter «Verknüpfungen» -->
   <div id="partial-plot-links"></div>
 
@@ -197,7 +202,7 @@
   <!-- @include plot-actions-menu -->
 </div><!-- /.card--plot -->
 
-<div :class="$app.layoutNow().stacked === 'plot' ? 'aside-split-stack' : 'display-contents'">
+<div :class="$app.asideStackClass('plot')">
 <div class="display-contents" data-ablage-dock="plot"></div>
 <!-- @include plot-chat -->
 <div class="aside-stack-handle" x-aside-stack-resize></div>

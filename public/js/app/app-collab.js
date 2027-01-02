@@ -21,6 +21,7 @@ import { getDeviceId } from '../device-id.js';
 import { moveDraftToBackup } from '../editor/draft-storage.js';
 import { EVT } from '../events.js';
 import { isSelectedBook } from '../cards/book-guard.js';
+import { clearTree } from '../book/tree/mutate.js';
 
 const COLLAB_POLL_MS = 5000;
 
@@ -193,8 +194,7 @@ export const appCollabMethods = {
     this.$store.nav.selectedBookId = '';
     // War es das einzige Buch, laedt danach nichts mehr: der Baum des entzogenen
     // Buchs muss hier weg. `fresh`: die Kopie im Service Worker nennt es noch.
-    this.$store.nav.tree = [];
-    this.$store.nav.pages = [];
+    clearTree(this.$store.nav);
     this.resetView({ force: true });
     this.loadBooks?.({ fresh: true });
     this.setStatus(this.t('collab.bookAccessLost'), false, 6000);

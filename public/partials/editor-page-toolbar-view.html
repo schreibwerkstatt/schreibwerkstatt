@@ -50,7 +50,8 @@
     </button>
     <button :aria-checked="entitiesEnabledForCurrentBook" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
             :class="{ 'context-menu-item--on': entitiesEnabledForCurrentBook }"
-            @click.stop="toggleEntitiesEnabledForCurrentBook()">
+            @click.stop="toggleEntitiesEnabledForCurrentBook()"
+            :data-tip="t('entities.toggle.bookWide')">
       <svg class="icon" aria-hidden="true"><use :href="entitiesEnabledForCurrentBook ? '/icons.svg#check' : '/icons.svg#square'"/></svg>
       <span x-text="t('entities.toggle.on')"></span>
     </button>

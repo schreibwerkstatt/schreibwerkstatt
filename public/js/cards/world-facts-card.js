@@ -138,12 +138,15 @@ export function registerWorldFactsCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'weltfakten',
         showFlag: 'showWorldFactsCard',
-        timerKeys: ['_wfFcPollTimer'],
+        jobRuns: [{
+          type: 'faktencheck', timer: '_wfFcPollTimer',
+          idle: { wfFcRunning: false, wfFcFactId: null, wfFcProgress: 0, wfFcStatusKey: '', wfFcStatusParams: null },
+          attach: (job) => this._wfFcAttach(job),
+        }],
         resetState: {
           fakten: [], wfScanned: false, wfOpenGroups: {},
-          wfFactcheck: { bookOptIn: false, kategorien: [] }, wfAusgeblendet: [], wfLoadError: '', wfFcFactId: null,
-          wfFcRunning: false, wfFcProgress: 0,
-          wfFcStatusKey: '', wfFcStatusParams: null, wfFcResult: null, wfFcError: '',
+          wfFactcheck: { bookOptIn: false, kategorien: [] }, wfAusgeblendet: [], wfLoadError: '',
+          wfFcResult: null, wfFcError: '',
           wfEdit: _emptyEdit(), wfOpenId: null, ...listWindowState(WF_GROUP_STEP),
         },
         filterScopes: WF_FILTER_SCOPES,
@@ -369,36 +372,49 @@ export function registerWorldFactsCard() {
           this._wfFcStop(resp.status === 401 ? '' : this._wfFcErrorText(data?.error_code, data?.params));
           return;
         }
-        startPoll(this, {
-          jobId: data.jobId,
-          timerProp: '_wfFcPollTimer',
-          progressProp: 'wfFcProgress',
-          onProgress: (job) => {
-            this.wfFcStatusKey = job.statusText || 'weltfakten.factcheck.starting';
-            this.wfFcStatusParams = job.statusParams || null;
-          },
-          onDone: async (job) => {
-            this._wfFcStop('');
-            const r = job?.result || {};
-            // Einzelprüfung: das Urteil steht nach dem Neuladen am Fakt selbst.
-            if (r.factId != null) { await this.loadWorldFacts(); return; }
-            this.wfFcResult = {
-              checked: r.checked || 0, count: r.count || 0, remaining: r.remaining || 0,
-              warnings: Array.isArray(r.warnings) ? r.warnings : [],
-            };
-            await this.loadWorldFacts();
-          },
-          onError: (job) => {
-            if (isCancelledJob(job)) { this._wfFcStop(''); this.wfFcStatusKey = 'job.cancelled'; return; }
-            this._wfFcStop(this._wfFcErrorText(job?.error, job?.errorParams, true));
-          },
-          onNotFound: () => this._wfFcStop(''),
-        });
+        this._wfFcPoll(data.jobId);
       } catch (e) {
         if (!isSelectedBook(bookId)) return;
         this._wfFcStop(window.__app.t('weltfakten.factcheck.failed'));
         console.error('[wfFactcheckRun]', e);
       }
+    },
+
+    /** Laufenden Job übernehmen (card-job-runs.js): Neuladen, zurück zum Buch, anderer Tab. */
+    _wfFcAttach(job) {
+      this.wfFcRunning = true;
+      this.wfFcProgress = job.progress || 1;
+      this.wfFcStatusKey = job.statusText || 'weltfakten.factcheck.starting';
+      this.wfFcStatusParams = job.statusParams || null;
+      this._wfFcPoll(job.id);
+    },
+
+    _wfFcPoll(jobId) {
+      startPoll(this, {
+        jobId,
+        timerProp: '_wfFcPollTimer',
+        progressProp: 'wfFcProgress',
+        onProgress: (job) => {
+          this.wfFcStatusKey = job.statusText || 'weltfakten.factcheck.starting';
+          this.wfFcStatusParams = job.statusParams || null;
+        },
+        onDone: async (job) => {
+          this._wfFcStop('');
+          const r = job?.result || {};
+          // Einzelprüfung: das Urteil steht nach dem Neuladen am Fakt selbst.
+          if (r.factId != null) { await this.loadWorldFacts(); return; }
+          this.wfFcResult = {
+            checked: r.checked || 0, count: r.count || 0, remaining: r.remaining || 0,
+            warnings: Array.isArray(r.warnings) ? r.warnings : [],
+          };
+          await this.loadWorldFacts();
+        },
+        onError: (job) => {
+          if (isCancelledJob(job)) { this._wfFcStop(''); this.wfFcStatusKey = 'job.cancelled'; return; }
+          this._wfFcStop(this._wfFcErrorText(job?.error, job?.errorParams, true));
+        },
+        onNotFound: () => this._wfFcStop(''),
+      });
     },
 
     _wfFcStop(errorText) {

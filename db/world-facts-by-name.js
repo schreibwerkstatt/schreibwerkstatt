@@ -11,8 +11,8 @@ const { db } = require('./connection');
 require('./migrations');
 const { inClause } = require('../lib/validate');
 const { subjectParts } = require('../lib/world-fact-subject');
+const { nameKey } = require('../public/js/shared/fold-sharp-s.js');
 
-const _norm = (s) => String(s || '').normalize('NFC').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
 
 /** Liefert `factsFor(names)` → `[{ kategorie, fakt }]` in Buchreihenfolge, ohne Dubletten. */
 function worldFactsByName(bookId, userEmail, kategorien) {
@@ -25,14 +25,14 @@ function worldFactsByName(bookId, userEmail, kategorien) {
   rows.forEach((r, order) => {
     const fact = { order, kategorie: r.kategorie, fakt: r.fakt };
     for (const part of subjectParts(r.subjekt)) {
-      const k = _norm(part);
+      const k = nameKey(part);
       if (!bySubj.has(k)) bySubj.set(k, []);
       bySubj.get(k).push(fact);
     }
   });
   return (names) => {
     const hit = new Set();
-    for (const n of names) for (const w of bySubj.get(_norm(n)) || []) hit.add(w);
+    for (const n of names) for (const w of bySubj.get(nameKey(n)) || []) hit.add(w);
     return [...hit].sort((a, b) => a.order - b.order).map(({ kategorie, fakt }) => ({ kategorie, fakt }));
   };
 }

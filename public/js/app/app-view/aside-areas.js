@@ -1,8 +1,8 @@
 // Zwei Hälften der Spalte neben dem Notebook-Editor, oben ('top') und unten ('bottom'),
-// und das Menü am Titel jeder Leiste (partials/aside-picker.html), das wählt, was darin
+// und das Menü im Kopf jeder Leiste (partials/aside-picker.html), das wählt, was darin
 // steht. Ohne Wahl gilt: das zuletzt Geöffnete oben (aside.js). Die Ablage zählt hier
 // wie eine Leiste mit.
-import { moveLayout } from '../layout-move.js';
+import { moveAsides } from '../aside-change.js';
 import { keyboardInAside } from '../pane-focus.js';
 import { setStackLevel, stackLevel } from '../../aside-resize.js';
 import { trackLayout } from '../../usage-layout.js';
@@ -25,12 +25,13 @@ export const asideAreaMethods = {
     return area === 'top' ? (column ? top : null) : bottom;
   },
 
+  // Stehen zwei übereinander, deren Folge frei ist? Neben einem Board-Chat steht die
+  // Ablage immer oben.
+  canSwapAsides() { return ['notebook', 'kapitel'].includes(layoutOf(this).stacked); },
+
   swapAsides() {
-    if (!this.asideAt('bottom')) return;
-    moveLayout(() => {
-      if (this.ablageDock() === 'notebook') this.ablageOnTop = !this.ablageOnTop;
-      else this._placeAsides([this.asideSecond, this.asideSlot]);
-    });
+    if (!this.canSwapAsides()) return;
+    moveAsides(this, { type: 'swap' });
     trackLayout('aside-swap');
   },
 
@@ -45,16 +46,7 @@ export const asideAreaMethods = {
     if (now[1 - at] === slot) { this.swapAsides(); return; }
     const next = area === 'add' ? [slot, now[0]] : now.map((s, i) => (i === at ? slot : s));
     const byKey = keyboardInAside();
-    const opened = await this._openAside(slot, () => {
-      if (slot === 'ideen') { this.ideenScope = 'page'; this.ideenChapterId = null; }
-      // Oben rechts hängend (schmales Fenster) gehört die Ablage zu keiner Hälfte.
-      if (now.includes('ablage') || slot === 'ablage') this.ablagePanelOpen = next.includes('ablage');
-    }, () => {
-      const [first = null, second = null] = next.filter(s => s && s !== 'ablage');
-      this._setAside(first, second);
-      this.ablageOnTop = next[0] === 'ablage';
-    });
-    if (!opened) return;
+    if (!await this._openAside(slot, { action: { type: 'place', halves: next } })) return;
     trackLayout('aside-place');
     if (byKey) this.focusPageAside(slot);
   },
@@ -63,10 +55,10 @@ export const asideAreaMethods = {
   asideMenuShown(here) {
     if (!this.showEditorCard) return false;
     if (here === 'ablage') return this.$store.shell.asidePairFits && this.ablageDock() === 'notebook';
-    return here !== 'ideen' || this.ideenScope === 'page';
+    return true;
   },
 
-  // Einträge des Menüs am Titel von `here`.
+  // Einträge des Menüs im Kopf von `here`.
   asideMenu(here) {
     const fits = this.$store.shell.asidePairFits;
     const pair = !!this.asideAt('bottom');

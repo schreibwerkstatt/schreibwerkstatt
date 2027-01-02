@@ -13,6 +13,7 @@
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
+const { nameKey } = require('../public/js/shared/fold-sharp-s.js');
 
 const REVIEWER_NAME_MAX = 80;
 // Ein Deckel fuer vorgegebene und selbst eingetragene Reviewer zusammen: der
@@ -66,9 +67,8 @@ function listReviewers(token, { withPrivate = false, readerToken = null } = {}) 
   });
 }
 
-// Vergleichsform eines Namens. In JS statt per SQL `COLLATE NOCASE`: das faltet
-// nur ASCII, «Ömer» und «ömer» waeren zwei Reviewer.
-const _nameKey = (n) => String(n).normalize('NFC').toLowerCase();
+// Namen vergleicht `nameKey` in JS statt SQL `COLLATE NOCASE`: das faltet nur
+// ASCII, «Ömer» und «ömer» waeren zwei Reviewer.
 
 /** Namensliste normalisieren: getrimmt, gekappt, ohne Dubletten (ohne Gross-/Kleinschreibung). */
 function normalizeReviewerNames(names) {
@@ -76,7 +76,7 @@ function normalizeReviewerNames(names) {
   const seen = new Set();
   for (const raw of Array.isArray(names) ? names : []) {
     const n = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, REVIEWER_NAME_MAX);
-    const k = _nameKey(n);
+    const k = nameKey(n);
     if (!n || seen.has(k)) continue;
     seen.add(k);
     out.push(n);
@@ -86,15 +86,17 @@ function normalizeReviewerNames(names) {
 }
 
 const _byName = (token, name) => {
-  const k = _nameKey(name);
+  const k = nameKey(name);
   const all = _list.all(String(token));
-  return all.find(r => r.name === name) || all.find(r => _nameKey(r.name) === k) || null;
+  return all.find(r => r.name === name) || all.find(r => nameKey(r.name) === k) || null;
 };
 const _insert = db.prepare(`
   INSERT INTO share_link_reviewers (share_token, name, position, created_at) VALUES (?, ?, ?, ${NOW_ISO_SQL})
 `);
 const _delete = db.prepare('DELETE FROM share_link_reviewers WHERE id = ?');
 const _setPos = db.prepare('UPDATE share_link_reviewers SET position = ?, name = ? WHERE id = ?');
+
+const _respell = db.prepare('UPDATE share_comments SET reader_name = ? WHERE share_token = ? AND reader_name = ? AND is_author = 0');
 
 /** Reviewer-Liste ersetzen. Bestehende Namen behalten Anspruch und Abschluss —
  *  ein Umsortieren oder Ergaenzen setzt niemanden zurueck. `knownIds`: die
@@ -105,8 +107,8 @@ const replaceReviewers = db.transaction((token, names, { knownIds = null } = {})
   const rows = _list.all(String(token));
   const wanted = normalizeReviewerNames(names);
   // Selbst eingetragen, seit das Formular offen ist: bleibt, und zaehlt mit zum Deckel.
-  const inForm = new Set(wanted.map(_nameKey));
-  const own = known ? rows.filter(r => !known.has(r.id) && !inForm.has(_nameKey(r.name))) : [];
+  const inForm = new Set(wanted.map(nameKey));
+  const own = known ? rows.filter(r => !known.has(r.id) && !inForm.has(nameKey(r.name))) : [];
   const list = wanted.slice(0, Math.max(0, REVIEWERS_MAX - own.length));
   const match = list.map(name => _byName(token, name));
   // Erst loeschen, dann umbenennen: im Bestand koennen zwei Schreibweisen
@@ -114,7 +116,13 @@ const replaceReviewers = db.transaction((token, names, { knownIds = null } = {})
   const keep = new Set([...own, ...match.filter(Boolean)].map(r => r.id));
   for (const r of rows) if (!keep.has(r.id)) _delete.run(r.id);
   list.forEach((name, i) => {
-    if (match[i]) _setPos.run(i, name, match[i].id);
+    if (match[i]) {
+      _setPos.run(i, name, match[i].id);
+      // Neue Schreibweise: die bisherigen Kommentare mitziehen (ueber den Namen,
+      // nicht das reader_token: nach einem Geraetewechsel tragen sie mehrere),
+      // sonst fuehrt der Reviewer-Filter der Leisten dieselbe Person doppelt.
+      if (match[i].name !== name) _respell.run(name, String(token), match[i].name);
+    }
     else _insert.run(String(token), name, i);
   });
   own.forEach((r, i) => _setPos.run(list.length + i, r.name, r.id));

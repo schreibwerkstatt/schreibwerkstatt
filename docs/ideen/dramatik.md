@@ -126,9 +126,7 @@ Buch-Default läuft über das bestehende `PUT /booksettings/:id` (neues Feld `dr
 - Fachmodul `public/js/book/rollen.js` → `export const rollenMethods = {…}`, Root-Zugriff via `window.__app`
 - `public/js/cards/rollen-card.js` → `Alpine.data('rollenCard')` + `setupCardLifecycle`, registriert in `register-cards.js`
 - `public/partials/rollen.html` mit `x-data="rollenCard"`, `<div id="partial-rollen">` in `index.html`
-- `showRollenCard` in `app-state.js` → `cardsState`
-- **`EXCLUSIVE_CARDS`** + **`FEATURES`** je mit `requiresBuchtyp: 'dramatik'`, dazu `ALLOWED_KEYS` in [routes/usage.js](../../routes/usage.js)
-- Hash-Router: Build-Branch in `_computeHash()`, Parse-Branch in `_applyHash()`, Flag in `watchers`
+- **`EXCLUSIVE_CARDS`** + **`FEATURES`** je mit `requiresBuchtyp: 'dramatik'`; `hash` im Karten-Eintrag ergibt die Adresse
 
 **Bestehende Karten gaten:** `erzaehlprofil` und die Satz-Karten bekommen `hiddenForBuchtyp: ['dramatik']` — **in beiden Registries** ([feature-registry.js](../../public/js/cards/feature-registry.js) Z. 74–138 *und* Z. 249–294). Figuren, Plot, Szenen, Motive, Orte bleiben sichtbar; das ist der Unterschied zu `journalismus`, das ~20 Karten ausblendet.
 
@@ -208,7 +206,7 @@ CREATE INDEX IF NOT EXISTS idx_drama_speeches_fig  ON drama_speeches(figure_id);
 
 `figure_scenes` bleibt unberührt. Zwei Szenenbegriffe nebeneinander sind Absicht, keine Drift — sie beantworten verschiedene Fragen (Analyse-Szene der Belletristik vs. Autoren-Szene des Drehbuchs).
 
-`docs/erd.md` im selben Commit: Stand-Zeile bumpen, drei Blöcke + FK-Kanten ergänzen. `npm run squash:regen` nicht vergessen.
+`docs/erd.md` im selben Commit: drei Tabellen + FK-Kanten ergänzen. `npm run squash:regen` nicht vergessen.
 
 ## Security
 

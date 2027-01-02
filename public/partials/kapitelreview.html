@@ -65,10 +65,12 @@
             <span class="icon-btn-badge" x-show="($store.badges.chapterIdeenCounts[$app.kapitelReviewChapterId] || 0) > 0" x-text="$store.badges.chapterIdeenCounts[$app.kapitelReviewChapterId]"></span>
           </span>
           <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
-            <button :aria-checked="$app.showIdeenCard && $app.ideenScope === 'chapter'" type="button" class="context-menu-item context-menu-item--icon"
-                    :class="{ 'context-menu-item--on': $app.showIdeenCard && $app.ideenScope === 'chapter' }"
+            <button :aria-checked="$app.asideShown('ideen-chapter')" type="button" class="context-menu-item context-menu-item--icon"
+                    :class="{ 'context-menu-item--on': $app.asideShown('ideen-chapter') }"
                     role="menuitemcheckbox"
                     :disabled="!$app.kapitelReviewChapterId"
+                    data-hotkey="pageIdeen" :data-hotkey-label="$app.t('ideen.titleChapter')"
+                    :data-tip="$app.withHotkey($app.t('ideen.chapter.toggleTitle'), 'pageIdeen')"
                     @click="$app.toggleChapterIdeenCard($app.kapitelReviewChapterId)">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
               <span x-text="$app.t('ideen.chapter.toggle')"></span>

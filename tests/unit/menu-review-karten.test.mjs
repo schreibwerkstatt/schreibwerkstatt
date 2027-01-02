@@ -254,3 +254,16 @@ test('Ereignisse: lädt die Liste bei offenem Formular nach, setzt das Speichern
   await c.saveEventEdit({ ...ev, bedeutung: 'neu aus dem zweiten Tab' });
   assert.deepEqual(sent, { fields: { ereignis: 'Unfall am See' } });
 });
+
+test('Ideen-Leiste: gewählte Sortierung gilt über Stufen hinweg, Abgeschlossenes bleibt unten', () => {
+  stores.session = { currentUser: { email: 'a@b' } };
+  const idee = (id, status, content, due_date, sort_order) => ({ id, status, content, due_date, sort_order, created_at: `2027-01-0${id}` });
+  const c = { ...ideenMethods, ideenSort: 'manual', ideen: [
+    idee(1, 'offen', 'Beta', null, 1), idee(2, 'in_arbeit', 'Alpha', '2027-02-01', 1),
+    idee(3, 'erledigt', 'Aal', '2027-01-01', 1), idee(4, 'offen', 'Gamma', '2027-03-01', 2),
+  ] };
+  for (const [by, ids] of [['created', [4, 2, 1, 3]], ['due', [2, 4, 1, 3]], ['title', [2, 1, 4, 3]], ['manual', [1, 4, 2, 3]]]) {
+    c.setIdeenSort(by);
+    assert.deepEqual(c.ideen.map(i => i.id), ids, by);
+  }
+});

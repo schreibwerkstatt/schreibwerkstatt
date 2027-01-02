@@ -5,6 +5,7 @@
 
 import { statusDistribution } from '../redaktion/status.js';
 import { statusSegments } from '../cards/stacked-bar.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 export const editStatusMethods = {
   overviewEditStatus() {
@@ -25,7 +26,7 @@ export const editStatusMethods = {
       const segments = statusSegments(counts, chain, app.t);
       // Kapitel = oberste Ebene mit Abschnitten; ihr Stand ist der schwaechste
       // darunter (inkl. Unterkapitel).
-      const chapters = (tree || []).filter(i => i.type === 'chapter' && !i.solo && !i.parent_id
+      const chapters = (tree || []).filter(i => isChapterItem(i) && !i.parent_id
         && (i.pages?.length > 0 || i.hasChildren));
       const chaptersDone = done
         ? chapters.filter(c => app.chapterEditStatus(c)?.status === done).length

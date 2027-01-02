@@ -64,7 +64,7 @@ function actions() {
     list[`öffnen ${slot}`] = (r, now) => !now.includes(slot) && (r._asideFromBehindAblage(slot) || r._openAside(slot));
     list[`schliessen ${slot}`] = (r, now) => now.includes(slot) && (r.closeAside(slot), true);
   }
-  // Nur Einträge, die das Menü am Titel wirklich zeigt.
+  // Nur Einträge, die das Menü im Kopf wirklich zeigt.
   for (const here of [...SLOTS, 'ablage']) {
     const entry = (r, now, want) => now.includes(here) && r.asideMenuShown(here) && r.asideMenu(here).find(want);
     list[`verschieben ${here}`] = (r, now) => !!entry(r, now, i => i.key === 'move') && (r.swapAsides(), true);
@@ -84,8 +84,9 @@ function actions() {
       return true;
     };
   }
-  list['abschnitt 2'] = (r) => { r._placeAsides(r._asidePlan({ id: 2 }, false).show); };
-  list[`abschnitt ${REMEMBERED}`] = (r) => { r._placeAsides(r._asidePlan({ id: REMEMBERED }, true).show); };
+  const follow = (r, plan) => r._followAsides(plan, plan.show);
+  list['abschnitt 2'] = (r) => follow(r, r._asidePlan({ id: 2 }, false));
+  list[`abschnitt ${REMEMBERED}`] = (r) => follow(r, r._asidePlan({ id: REMEMBERED }, true));
   return list;
 }
 
@@ -168,9 +169,9 @@ const FITS = {
 test('Boards und Kapitelbewertung: eine Spalte, nur mit offener Leiste halbierbar, Ablage sonst oben rechts', () => {
   const ablage = { ablageOpen: true, ablageShown: true, ablageOnTop: false };
   for (const view of ['plot', 'ideen', 'recherche', 'kapitel']) {
-    const open = view === 'kapitel' ? { slot: 'ideen', ideenScope: 'chapter', ablageOnTop: true } : { chatOpen: true };
+    const open = view === 'kapitel' ? { slot: 'ideen-chapter', ablageOnTop: true } : { chatOpen: true };
     for (const [name, fit] of Object.entries(FITS)) {
-      const at = (x) => asideLayout({ view, slot: null, second: null, ideenScope: 'page', ...fit, ...x });
+      const at = (x) => asideLayout({ view, slot: null, second: null, ...fit, ...x });
       const beside = ['breit', 'niedrig'].includes(name) ? view : null;
       assert.deepEqual([at({}).beside, at({}).stacked, at({}).ablage], [null, null, null], `${view} ${name}: nichts offen`);
       assert.equal(at(open).beside, beside, `${view} ${name}: Leiste daneben`);
@@ -193,12 +194,12 @@ test('Seitenbaum: Platz geht vor Wahl, ohne Buch gibt es ihn nicht', () => {
     for (const hidden of [false, true]) assert.equal(at({ [why]: true, hidden }), 'drawer', `${why}, ausgeblendet: ${hidden}`);
     assert.equal(at({ [why]: true, has: false }), 'none');
   }
-  const solo = asideLayout({ view: 'notebook', slot: null, second: null, ideenScope: 'page', ablageOpen: true, ablageShown: true, ...FITS.mittel });
+  const solo = asideLayout({ view: 'notebook', slot: null, second: null, ablageOpen: true, ablageShown: true, ...FITS.mittel });
   assert.deepEqual([solo.solo, solo.treeAway, solo.beside], [true, true, 'notebook']);
 });
 
 test('Seitenbaum weicht für die Befundliste nur, wenn eine Spalte daneben steht und es ihm an Platz fehlt', () => {
-  const base = { view: 'notebook', slot: 'chat', second: 'ideen', ideenScope: 'page', findings: true, findingsNeedTree: true, ...FITS.breit };
+  const base = { view: 'notebook', slot: 'chat', second: 'ideen', findings: true, findingsNeedTree: true, ...FITS.breit };
   const away = (x) => asideLayout({ ...base, ...x }).treeAway;
   assert.equal(away({}), true);
   assert.equal(away({ slot: null, second: null, ablageOpen: true, ablageShown: true }), true, 'auch neben der Ablage');
@@ -207,4 +208,101 @@ test('Seitenbaum weicht für die Befundliste nur, wenn eine Spalte daneben steht
   assert.equal(away({ slot: null, second: null }), false, 'keine Leiste');
   assert.equal(away({ view: 'plot', chatOpen: true }), false, 'andere Ansicht');
   assert.equal(away(FITS.mittel), false, 'Leiste steht unter dem Text');
+});
+
+// ── Bewegung (app/layout-move.js) ───────────────────────────────────────────
+
+test('Jeder Wechsel der Spalte läuft als Bewegung, auch die Ablage im Fenster unter 1280 px', async (t) => {
+  const { moveLayout } = await import('../../public/js/app/layout-move.js');
+  const { ASIDE_BESIDE_MQ, NARROW_LAYOUT_MQ } = await import('../../public/js/app/layout-mq.js');
+  const { findingsTuckMethods } = await import('../../public/js/editor/lektorat-tuck.js');
+  for (const f of ['asideBeside', 'narrowLayout']) layoutFits(f);
+  const had = globalThis.document;
+  const hadMatch = globalThis.matchMedia;
+  let measured = 0; // die Bewegung misst vorher, ein Sprung nicht
+  globalThis.document = { ...had, documentElement: { animate() {} }, getElementById: () => null,
+    querySelectorAll: (sel) => { if (sel.includes('--beside')) measured++; return []; } };
+  globalThis.matchMedia = (q) => (q.includes('reduced-motion') ? { matches: false } : hadMatch(q));
+  t.after(() => { globalThis.document = had; globalThis.matchMedia = hadMatch; });
+  const moves = async (fn) => { measured = 0; fn(); const moved = measured > 0; for (let i = 0; i < 8; i++) await null; return moved; };
+  const at = (w) => { setWidth(w); queries.get(ASIDE_BESIDE_MQ).matches = w >= 1280; queries.get(NARROW_LAYOUT_MQ).matches = w < 960; };
+  at(1100);
+  assert.equal(await moves(() => moveLayout(() => {})), true, 'Ablage allein neben dem Text');
+  at(1000);
+  assert.equal(await moves(() => moveLayout(() => {})), false, 'keine Spalte möglich');
+  at(1400);
+  const r = Object.assign(root(['chat', null, false, false, false, 1400]), findingsTuckMethods, { findingsTucked: true });
+  assert.equal(await moves(() => r.showTuckedFindings()), true, 'zurückgetretene Befunde holen');
+  assert.equal(r.asideSlot, null);
+});
+
+// ── Operationen in jeder Ansicht mit Spalte (app/aside-change.js) ───────────
+
+test('Kurz gross, Tauschen und Spalte schliessen wirken neben Boards und Kapitelbewertung wie neben dem Editor', async (t) => {
+  const { asideStep, changeAsides } = await import('../../public/js/app/aside-change.js');
+  const { asideHotkeyMethods } = await import('../../public/js/editor/aside-hotkeys.js');
+  const had = shell.boardChats;
+  t.after(() => { shell.boardChats = had; });
+  const at = (flag, over = {}) => {
+    shell.boardChats = Object.fromEntries(['plot', 'ideen', 'recherche'].map(b => [b, { open: false, zoom: false }]));
+    const r = Object.assign(root([null, null, false, false, false, 1400]), asideHotkeyMethods, { canOpenPageAside: () => false, showEditorCard: false, [flag]: true }, over);
+    return r;
+  };
+  for (const [board, flag] of [['plot', 'showPlotCard'], ['ideen', 'showIdeenBoardCard'], ['recherche', 'showRechercheCard']]) {
+    const r = at(flag);
+    const chat = () => shell.boardChats[board];
+    const zoomed = () => r.asideSplitClass(board)['aside-split--zoom'];
+    await r.toggleAsideZoom();
+    assert.equal(zoomed(), false, `${board}: ohne Spalte nichts zu vergrössern`);
+    changeAsides(r, { type: 'chat', board, open: true });
+    await r.toggleAsideZoom();
+    assert.deepEqual([zoomed(), r.asideZoom], [true, false], `${board}: gross, der Notebook-Editor bleibt`);
+    await r.toggleAsideZoom();
+    assert.equal(zoomed(), false);
+    await r.toggleAsideZoom();
+    changeAsides(r, { type: 'chat', board, open: false });
+    assert.deepEqual({ ...chat() }, { open: false, zoom: false }, `${board}: Schliessen beendet «kurz gross»`);
+    changeAsides(r, { type: 'chat', board, open: true });
+    r.ablagePanelOpen = true;
+    assert.equal(r.canSwapAsides(), false, `${board}: die Ablage steht immer oben`);
+    r.closeAsideColumn();
+    assert.deepEqual([chat().open, r.ablagePanelOpen], [false, false], `${board}: Spalte zu, samt Ablage`);
+  }
+
+  const k = at('showKapitelReviewCard', { asideSlot: 'ideen-chapter', ablagePanelOpen: true, ablageOnTop: true });
+  assert.equal(k.asideTop, 'ablage');
+  k.swapAsides();
+  assert.equal(k.asideTop, 'ideen-chapter', 'Kapitelbewertung: getauscht');
+  await k.toggleAsideZoom();
+  assert.equal(k.asideSplitClass('kapitel')['aside-split--zoom'], true);
+  k.closeAsideColumn();
+  assert.deepEqual([k.asideSlot, k.ablagePanelOpen, k.asideZoom], [null, false, false]);
+
+  const n = at('showEditorCard', { asideSlot: 'chat', asideSecond: 'ideen' });
+  n.closeAsideColumn();
+  assert.deepEqual([n.asideSlot, n.asideSecond], [null, null]);
+
+  // Ein Board räumt beim Buchwechsel auf, während neben dem Editor gearbeitet wird.
+  const other = at('showEditorCard', { asideSlot: 'chat', asideZoom: true });
+  other._asideSeq = 5;
+  changeAsides(other, { type: 'chat', board: 'plot', open: false });
+  assert.deepEqual([other.asideSlot, other.asideZoom, other._asideSeq], ['chat', true, 5], 'fremdes Board lässt Leiste und ladendes Öffnen in Ruhe');
+  assert.deepEqual(asideStep({ view: 'plot', chatOpen: false, chats: { plot: { open: false, zoom: false } } }, { type: 'zoom', on: true }).chats.plot.zoom, false);
+});
+
+test('Palette bietet die Operationen nur an, wo sie etwas tun', () => {
+  const r = root([null, null, false, false, false, 1400]);
+  const ops = (over) => Object.assign(r, { asideSlot: null, asideSecond: null, ablagePanelOpen: false }, over).asideOperations();
+  assert.deepEqual(ops({}), { zoom: true, swap: false, column: false }, 'Editor: öffnet die letzte gross');
+  assert.deepEqual(ops({ asideSlot: 'chat' }), { zoom: true, swap: false, column: true });
+  assert.deepEqual(ops({ asideSlot: 'chat', asideSecond: 'ideen' }), { zoom: true, swap: true, column: true });
+  Object.assign(r, { showEditorCard: false, canOpenPageAside: () => false });
+  assert.deepEqual(ops({ ablagePanelOpen: true }), { zoom: false, swap: false, column: false }, 'andere Karte, Ablage hängt');
+});
+
+test('«Kurz gross» ändert nichts, wo die Leiste unter dem Text steht', async () => {
+  const { asideStep } = await import('../../public/js/app/aside-change.js');
+  const s = { view: 'notebook', slot: 'chat', chats: {} };
+  assert.equal(asideStep(s, { type: 'zoom' }).zoom, false, 'sonst spränge sie beim Verbreitern auf');
+  assert.equal(asideStep({ ...s, besideFits: true }, { type: 'zoom' }).zoom, true);
 });

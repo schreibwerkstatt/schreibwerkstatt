@@ -149,7 +149,7 @@ test('state-modell.md: jedes Slice-Feld steht in der Zeile seines Slices', () =>
       const name = f.startsWith('spread:') ? f.slice(7) : f;
       // Karten-Sichtbarkeit: Inventar ist EXCLUSIVE_CARDS (feature-registry.js),
       // die Zeile nennt sie summarisch als `showXxxCard`-Flags.
-      if (slice === 'cardsState' && /^show\w+Card$/.test(name)) continue;
+      if (slice === 'cardsState' && (/^show\w+Card$/.test(name) || name === 'Object.fromEntries')) continue;
       const re = new RegExp(`(^|[^\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`);
       if (!re.test(row)) missing.push(`${slice}.${name}`);
     }

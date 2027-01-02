@@ -11,7 +11,7 @@
 
 import { openOrClaim } from '../app/nav-intent.js';
 import { featureByKey, featureCtx, unavailabilityReasonKey } from '../cards/feature-registry.js';
-import { dialogOpen, rememberOrigin, focusOrigin } from '../app/pane-focus.js';
+import { atAsideInput, focusAsideInput, hotkeyBlocked, rememberOrigin, focusOrigin, takeHotkey } from '../app/pane-focus.js';
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
 
 const BOOK_CHAT_INPUT = '#book-chat-card .chat-input';
@@ -32,17 +32,12 @@ export function isOpenChatHotkey(event) {
  * @param {{ el: HTMLElement|null }} deps.origin  Merkplatz: wo der Fokus vorher war
  */
 export async function handleOpenChatHotkey(event, { isOpen, toggle, input, origin }) {
-  if (!isOpenChatHotkey(event) || event.defaultPrevented) return;
-  event.preventDefault();
-  if (event.repeat) return;
-  const active = document.activeElement;
-  if (isOpen() && active === input()) {
-    await toggle();
-    return;
-  }
-  if (!isOpen()) { await toggle(); return; }
-  rememberOrigin(origin);
-  input()?.focus();
+  if (!isOpenChatHotkey(event) || hotkeyBlocked(event)) return;
+  await takeHotkey(globalThis.window?.__app, event, async () => {
+    if (!isOpen() || atAsideInput(input())) { await toggle(); return; }
+    rememberOrigin(origin);
+    focusAsideInput(input());
+  });
 }
 
 /** Esc im Eingabefeld: zurück an den Absprung, der Chat bleibt offen (wie im Abschnitts-Chat). */
@@ -57,26 +52,22 @@ export function handleLeaveChatKey(event, { isOpen, input, origin }) {
  *  Notebook-Editor, aside-hotkeys.js#toggleAsideZoom). Zu → geht gross auf. */
 export async function handleAsideZoomHotkey(event, { isOpen, toggle, zoom }) {
   if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || event.code !== 'Period') return;
-  if (event.defaultPrevented) return;
-  event.preventDefault();
-  if (event.repeat) return;
-  if (isOpen()) { zoom(null); return; }
-  await toggle();
-  if (isOpen()) zoom(true);
+  if (hotkeyBlocked(event)) return;
+  await takeHotkey(globalThis.window?.__app, event, async () => {
+    if (!isOpen()) await toggle();
+    if (isOpen()) zoom();
+  });
 }
 
 export const bookChatHotkeyMethods = {
   // Nicht aus einem Editor heraus (wie ⌘/Strg+Shift+F): die Karte ist exklusiv
   // und schlösse ihn mitten im Schreiben.
   handleBookChatHotkey(event) {
-    if (!isOpenChatHotkey(event) || event.defaultPrevented) return;
+    if (!isOpenChatHotkey(event) || hotkeyBlocked(event)) return;
     if (this.showEditorCard || this.showBookEditorCard || this.focusActive) return;
     if (PANEL_CARD_FLAGS.some(flag => this[flag])) return;
-    if (dialogOpen()) return;
     if (!this.showBookChatCard && unavailabilityReasonKey(featureByKey('bookchat'), featureCtx())) return;
-    event.preventDefault();
-    if (event.repeat) return;
-    return this.openBookChatFromKeyboard();
+    return takeHotkey(this, event, () => this.openBookChatFromKeyboard());
   },
 
   async openBookChatFromKeyboard() {

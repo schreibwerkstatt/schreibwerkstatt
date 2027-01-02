@@ -126,6 +126,35 @@ export function buildPageChatSzenenLines(szenen, { maxChars = 6000 } = {}) {
   ];
 }
 
+const INNEN_ART = {
+  abwehr: 'Abwehr', ausloeser: 'Auslöser', scham: 'Scham', koerpersprache: 'Körpersprache unter Druck',
+  weiss: 'Weiss', irrtum: 'Irrtum', geheimnis: 'Geheimnis', selbsttaeuschung: 'Selbsttäuschung',
+};
+
+/**
+ * Innenleben der Figuren, die der Abschnitt nennt, auf dem Stand des Abschnitts
+ * (routes/jobs/chat/page-chat-kontext.js#loadInnenleben). Beim Kappen hat der
+ * Wissensstand Vorrang vor Sichten und Mustern.
+ * @param {Array<{name,muster,wissen,sichten}>} figuren
+ */
+export function buildPageChatInnenlebenLines(figuren, { maxChars = 8000 } = {}) {
+  const rows = [];
+  for (const f of Array.isArray(figuren) ? figuren : []) {
+    for (const x of f.wissen) rows.push({ rang: 0, text: `- ${f.name}, ${INNEN_ART[x.art]}${x.hier ? ' (wird in diesem Abschnitt sichtbar)' : ''}${x.endet ? ' (endet in diesem Abschnitt)' : ''}: ${x.text} «${x.zitat}»` });
+    for (const s of f.sichten) rows.push({ rang: 1, text: `- ${f.name} über ${s.other_name}: ${s.was}${s.naehe == null ? '' : ` (Nähe ${s.naehe > 0 ? '+' : ''}${s.naehe} auf −2 bis +2)`}` });
+    for (const x of f.muster) rows.push({ rang: 2, text: `- ${f.name}, ${INNEN_ART[x.art]}${x.spaeter ? ' (Beleg steht erst weiter hinten im Buch)' : ''}: ${x.text} «${x.zitat}»` });
+  }
+  if (!rows.length) return [];
+  const { lines, dropped } = _fit(rows, r => r.text, maxChars, (r, i) => r.rang * 1e6 + i);
+  return [
+    '=== INNENLEBEN DER FIGUREN DIESES ABSCHNITTS (Stand bis hierher, aus der Figurenanalyse) ===',
+    '(Was die Figuren bis zu diesem Abschnitt wissen, irrtümlich glauben oder verschweigen, wie sie zueinander stehen und wie sie unter Druck reagieren. Zitate sind Buchtext, der Satz davor ist Deutung. Lass eine Figur nichts wissen oder aussprechen, was ihrem Stand widerspricht, ohne es zu sagen; eine Sicht gilt nur für die genannte Seite. Späteres ist hier bewusst ausgelassen. Ein früher begonnener Irrtum oder ein Geheimnis kann sich inzwischen geklärt haben, ohne dass die Analyse es vermerkt. Der Text kann seit der Analyse geändert sein, er geht vor.'
+      + (dropped ? ` NUR ${lines.length} von ${rows.length} Einträgen aufgeführt.)` : ')'),
+    ...lines,
+    '',
+  ];
+}
+
 // Befund-Typen, die nur besser klingen sollen: beim Kappen nach den echten Fehlern.
 const LEKTORAT_STIL_TYPEN = new Set(['stil', 'wiederholung', 'ausdruck', 'füllwort', 'fuellwort']);
 

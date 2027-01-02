@@ -2,7 +2,7 @@
 import { VISITED, markVisited } from './visited.js';
 import { exitFullscreenOnNavigation } from '../../fullscreen.js';
 import { URL_TABS, URL_SUB_TABS } from '../../cards/card-request.js';
-import { ADMIN_CARDS } from '../../cards/feature-registry.js';
+import { ADMIN_CARDS, EXCLUSIVE_CARDS } from '../../cards/feature-registry.js';
 // Schreib-Richtung: State → URL. Baut den Hash aus dem aktuellen State und
 // schreibt ihn per push/replace in die History.
 //
@@ -32,14 +32,14 @@ const TAB_SEGMENTS = {
   rueckblick: URL_SUB_TABS.tagebuchRueckblick.tabs,
 };
 
+// Karten ohne Buch (`#profil`, `#hilfe` …). `import` ist kein eigener Schritt-Typ.
+const TOP_CARDS = EXCLUSIVE_CARDS.filter(c => c.topHash);
+const TOP_CATEGORIES = new Set(['search', ...TOP_CARDS.map(c => c.topHash).filter(h => h !== 'import')]);
+
 export const hashBuildMethods = {
   _computeHash() {
-    if (this.showUserSettingsCard) return '#profil' + this._urlTabSuffix('userSettings');
-    if (this.showMyStatsCard) return '#meine-statistik';
-    if (this.showMyBooksCard) return '#meine-buecher' + this._urlTabSuffix('myBooks');
-    if (this.showAutorenprofilCard) return '#autorenprofil';
-    if (this.showHelpCard) return '#hilfe' + this._urlTabSuffix('help');
-    if (this.showOnboardingCard) return '#erste-schritte';
+    const topCard = TOP_CARDS.find(c => this[c.flag]);
+    if (topCard) return '#' + topCard.topHash + this._urlTabSuffix(topCard.key);
     // Volltextsuche: buch-skopiert (#book/:id/suche) wenn ein Buch gewählt ist
     // und der effektive Scope 'book' ist; sonst buchübergreifend (#search).
     if (this.showSearchCard) {
@@ -47,8 +47,6 @@ export const hashBuildMethods = {
       if (bid && this.$store.nav.searchScope === 'book') return '#book/' + bid + '/suche';
       return '#search';
     }
-    // Folder-Import ist book-unabhaengig (new-book oder merge).
-    if (this.showFolderImportCard) return '#import';
     // Admin-Karten: `#admin/<slug>` aus der Registry (`admin.slug`), Reiter
     // per URL_TABS; die Auslastung haengt ihren Reiter selbst an.
     const adminCard = ADMIN_CARDS.find(c => this[c.flag]);
@@ -89,46 +87,18 @@ export const hashBuildMethods = {
       const tab = this.$store.catalogUi.figurenTab;
       if (tab && tab !== 'liste') parts.push(tab);
     }
-    else if (this.showFigurWerkstattCard) parts.push('werkstatt');
-    else if (this.showOrteCard) parts.push('orte', ...this._urlTabPart('orte'));
-    else if (this.showSongsCard) parts.push('songs');
-    else if (this.showSzenenCard) parts.push('szenen', ...this._urlTabPart('szenen'));
-    else if (this.showEreignisseCard) parts.push('ereignisse', ...this._urlTabPart('ereignisse'));
-    else if (this.showPlotCard) parts.push('plot', ...this._urlTabPart('plot'));
     else if (this.showMotivCard) parts.push('motiv', ...this._motivHashParts());
-    else if (this.showWorldFactsCard) parts.push('fakten');
-    else if (this.showRechercheCard) parts.push('recherche', ...this._urlTabPart('recherche'));
-    else if (this.showIdeenBoardCard) parts.push('ideen', ...this._urlTabPart('ideenBoard'));
-    else if (this.showSourcesCard) parts.push('quellen');
-    else if (this.showKontinuitaetCard) parts.push('kontinuitaet');
-    else if (this.showErzaehlprofilCard) parts.push('erzaehlprofil');
     else if (this.showBookReviewCard) {
       const open = this.$store.nav.bookReviewOpen;
       parts.push('bewertung', ...(open?.scope === String(this.$store.nav.selectedBookId) ? [String(open.id)] : []));
     }
-    else if (this.showKapitelReviewCard) parts.push('kapitel');
-    else if (this.showBookChatCard) parts.push('chat');
-    else if (this.showBookOverviewCard) parts.push('uebersicht');
-    else if (this.showBookStatsCard) parts.push('stats');
-    else if (this.showStilCard) parts.push('stil');
-    else if (this.showFehlerHeatmapCard) parts.push('fehler');
     else if (this.showBuchlandkarteCard) parts.push(
       { redundanz: 'redundanz', matrix: 'buchverlauf' }[this.buchlandkarteTab] || 'landkarte');
-    else if (this.showWortschatzCard) parts.push('wortschatz', ...this._urlTabPart('wortschatz'));
-    else if (this.showStrukturCard) parts.push('struktur');
-    else if (this.showTitelwerkstattCard) parts.push('titel');
-    else if (this.showBookSettingsCard) parts.push('einstellungen', ...this._urlTabPart('bookSettings'));
-    else if (this.showFinetuneExportCard) parts.push('finetune');
-    else if (this.showSnapshotsCard) parts.push('fassungen');
-    else if (this.showExportCard) parts.push('export');
-    else if (this.showPdfExportCard) parts.push('pdf', ...this._urlTabPart('pdfExport'));
-    else if (this.showEpubExportCard) parts.push('epub', ...this._urlTabPart('epubExport'));
-    else if (this.showDocxExportCard) parts.push('docx', ...this._urlTabPart('docxExport'));
-    else if (this.showBookOrganizerCard) parts.push('organize');
-    else if (this.showBookEditorCard) parts.push('bucheditor');
-    else if (this.showShareLinksCard) parts.push('share');
-    else if (this.showSubmissionsCard) parts.push('einreichungen');
-    else if (this.showDruckreifeCard) parts.push('druckreife');
+    else {
+      // Alle übrigen Karten: Name und Reiter aus der Registry.
+      const card = EXCLUSIVE_CARDS.find(c => c.hash && this[c.flag]);
+      if (card) parts.push(card.hash, ...this._urlTabPart(card.key));
+    }
     return '#' + parts.join('/');
   },
 
@@ -167,13 +137,7 @@ export const hashBuildMethods = {
   _hashCategory(hash) {
     if (!hash) return null;
     const parts = hash.replace(/^#/, '').split('/').filter(Boolean);
-    if (parts[0] === 'profil') return 'profil';
-    if (parts[0] === 'meine-statistik') return 'meine-statistik';
-    if (parts[0] === 'autorenprofil') return 'autorenprofil';
-    if (parts[0] === 'meine-buecher') return 'meine-buecher';
-    if (parts[0] === 'hilfe') return 'hilfe';
-    if (parts[0] === 'erste-schritte') return 'erste-schritte';
-    if (parts[0] === 'search') return 'search';
+    if (TOP_CATEGORIES.has(parts[0])) return parts[0];
     if (parts[0] === 'admin') return 'admin:' + (parts[1] || '');
     if (parts[0] !== 'book' || !parts[1]) return null;
     const bookId = parts[1];

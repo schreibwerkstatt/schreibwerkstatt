@@ -91,3 +91,14 @@ test('Rufname einer Figur ohne Eigennamen trifft im Fliesstext nicht', () => {
   assert.deepEqual(waehle({ figuren, text: 'Eine Kellnerin im Chöbu nickte.' }), []);
   assert.equal(waehle({ figuren, text: 'Die Kellnerin im Rumpel nickte.' }).length, 1);
 });
+
+test('Familienname in Schreibvariante ß/ss ist geteilt und nennt keine der beiden Figuren', () => {
+  const figuren = [fig('Anna Strauss', 'spricht leise'), fig('Hans Strauß', 'spricht laut')];
+  assert.deepEqual(waehle({ figuren, text: 'Strauss kam herein.' }), []);
+});
+
+test('Name in der anderen Schreibung (ß/ss) trifft die Figur im Text', () => {
+  for (const [name, text] of [['Strauß', 'Strauss nickte.'], ['Strauss', 'Strauß nickte.']]) {
+    assert.equal(waehle({ figuren: [fig(name, 'knapp')], text }).length, 1, name);
+  }
+});

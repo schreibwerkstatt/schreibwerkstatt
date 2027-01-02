@@ -1,5 +1,5 @@
 // Unit: Finetune-Export — was das Buch nicht erzählt, und Nachhaken
-// (docs/finetuning.md#ablehnen-lernen, #kernwissen): Ja/Nein zur Beteiligung
+// (docs/finetuning/leser-modell.md#ablehnen-lernen, #kernwissen): Ja/Nein zur Beteiligung
 // an Ereignissen mit sicherem Nein, «Davon erzählt meine Geschichte nichts»
 // bei echten Figuren, Nachhak-Gespräche, die bei der belegten Antwort bleiben.
 import test from 'node:test';

@@ -6,6 +6,7 @@ import { sortByPosition, isHardFinding } from './page-view.js';
 import { contentRepo } from '../repo/content.js';
 import { renderLektoratAnalysisHtml } from '../editor/lektorat-analysis.js';
 import { patchCheckSaved } from '../editor/lektorat-booking.js';
+import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
 
 export const historyMethods = {
   async loadPageHistory(pageId) {
@@ -170,7 +171,7 @@ export const historyMethods = {
     this.setStatus(this.t('lektorat.historyEntryLoaded', { date: this.formatDate(entry.checked_at) }), false, 4000);
 
     // Nach oben zur Seitenansicht scrollen
-    document.getElementById('editor-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToWhenReady('#editor-card', { block: 'start' });
   },
 
   // Wie die Kapitelbewertung: Rückfrage, und nur bei bestätigtem DELETE aus der

@@ -1,11 +1,11 @@
-<!-- Menü am Titel einer Leiste neben dem Notebook-Editor (Fragment, string-seitiger
-     @include in `.aside-title-row`): was in dieser Hälfte steht, was dazu aufgeht,
+<!-- Menü im Kopf einer Leiste neben dem Notebook-Editor (Fragment, string-seitiger
+     @include direkt vor dem ×): was in dieser Hälfte steht, was dazu aufgeht,
      kurz gross, Höhe der beiden Hälften, nach oben/unten. Die Einbettung bindet `asideHere` (Name der Leiste) per x-data.
      Einträge und Wirkung: public/js/app/app-view/aside-areas.js. -->
 <span class="aside-picker" x-data="menu()" x-show="$app.asideMenuShown(asideHere)">
   <button type="button" class="icon-btn icon-btn--ghost" x-bind="trigger" aria-haspopup="menu" :class="{ 'is-active': open }"
           :data-tip="$app.t('aside.picker')" :aria-label="$app.t('aside.picker')">
-    <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"/></svg>
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#rows-2"/></svg>
   </button>
   <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
     <div class="context-menu-header" x-text="$app.t('aside.showHere')"></div>

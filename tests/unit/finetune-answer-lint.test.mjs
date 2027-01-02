@@ -1,4 +1,4 @@
-// Unit: Finetune-Export, Antwort-Prüfungen (docs/finetuning.md#qualität-des-sets):
+// Unit: Finetune-Export, Antwort-Prüfungen (docs/finetuning/qualitaet.md#qualität-des-sets):
 // was als Antwort still Falsches lehren würde, fällt weg oder wird gekürzt —
 // Lektorats-Sprache in Inhaltsantworten, Antwort ⊆ Frage, doppelte Fragen,
 // Etikett-/Doppelpunkt-Listen, Wiederholungen, «ß» in Schweizer Schreibung,

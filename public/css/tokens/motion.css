@@ -39,7 +39,8 @@
   --shadow-inset-top: 0 -2px 10px var(--color-shadow-soft);   /* Job-Queue-Footer */
 
   /* === Opacity-Stufen === */
-  --opacity-disabled: 0.6;   /* :disabled, deaktiviert */
+  --opacity-dimmed:   0.6;   /* gedämpft, aber lesbar: archiviert, erledigt, veraltet, lädt neu */
+  --opacity-disabled: 0.4;   /* nur nicht bedienbar (:disabled, aria-disabled) */
   --opacity-muted:    0.5;   /* sekundäre Aktion, gedämpft */
   --opacity-hint:     0.4;   /* Hint, sehr dezent */
   --opacity-faint:    0.35;  /* fast unsichtbar (Fokus-Modus, Skeleton) */

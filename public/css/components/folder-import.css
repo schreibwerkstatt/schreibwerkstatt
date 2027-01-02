@@ -35,7 +35,7 @@
     padding-top: var(--space-xs);
   }
   /* Neben Radio-Kacheln: deren Rand + Innenabstand (card-form/form-elements.css). */
-  @media (min-width: 641px) {
+  @media (min-width: 640.02px) {
     .folder-import-row:has(> .form-radio-group--card, > * > .form-radio-group--card:first-child) > .folder-import-label { padding-top: calc(var(--space-6) + var(--space-1)); }
   }
 
@@ -56,7 +56,7 @@
   .folder-import-merge-info {
     padding: var(--space-sm) var(--space-md);
     background: color-mix(in srgb, var(--card-accent) 6%, var(--color-bg));
-    border-left: 3px solid var(--card-accent);
+    border-left: var(--border-accent) solid var(--card-accent);
     border-radius: var(--radius-md);
     font-size: var(--font-size-sm);
   }
@@ -67,7 +67,7 @@
     align-items: center;
     justify-content: center;
     min-height: 160px;
-    border: 2px dashed var(--color-border);
+    border: var(--border-thick) dashed var(--color-border);
     border-radius: var(--radius-md);
     padding: var(--space-2xl) var(--space-lg);
     text-align: center;

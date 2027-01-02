@@ -85,11 +85,28 @@ test('canOpenPageAside: nur Notebook mit offenem Abschnitt, Chat zusätzlich mit
   assert.equal({ ...base, canReview: () => false }.canOpenPageAside('chat'), false);
 });
 
+// Dieselbe Taste wie neben dem Editor, aber für die Ideen des gewählten Kapitels.
+test('⌘/Strg+Shift+2 in der Kapitelbewertung: Kapitel-Ideen, sonst keine Leiste', () => {
+  const opened = [];
+  const base = { ...asideHotkeyMethods, showEditorCard: false, currentPage: null, focusActive: false, showKapitelReviewCard: true,
+    kapitelReviewChapterId: '7', asideShown: () => false, openPageAsideFromKeyboard(s) { opened.push(s); } };
+  const press = (over, code) => {
+    const e = { ctrlKey: true, shiftKey: true, code, preventDefault() { this.prevented = true; } };
+    ({ ...base, ...over }).handleAsideHotkey(e);
+    return !!e.prevented;
+  };
+  assert.ok(press({}, 'Digit2'));
+  for (const code of ['Digit1', 'Digit9', 'Digit0']) assert.ok(!press({}, code), code);
+  assert.ok(!press({ kapitelReviewChapterId: '' }, 'Digit2'), 'kein Kapitel gewählt');
+  assert.ok(!press({ showKapitelReviewCard: false }, 'Digit2'), 'andere Karte');
+  assert.deepEqual(opened, ['ideen-chapter']);
+});
+
 test('⌘/Strg+Shift+7: zwischen den zwei letzten Leisten, gesperrte übersprungen', async () => {
   const opened = [];
   const root = {
     ...asideHotkeyMethods, asideSlot: 'chat', asideRecent: ['chat', 'kontinuitaet', 'ideen'],
-    _asideOpen(s) { return this.asideSlot === s; },
+    asideShown(s) { return this.asideSlot === s; },
     canOpenPageAside: (s) => s !== 'kontinuitaet',
     async openPageAsideFromKeyboard(s) { opened.push(s); this.asideSlot = s; },
   };
@@ -97,6 +114,46 @@ test('⌘/Strg+Shift+7: zwischen den zwei letzten Leisten, gesperrte übersprung
   root.asideSlot = null; root.asideRecent = [];
   await root.goLastAside();
   assert.deepEqual(opened, ['ideen', 'chat'], 'zweites Mal ohne Vorgeschichte');
+});
+
+// Ein gemerkter Stand (Abschnittswechsel) bringt Leisten mit, die nicht in der Folge stehen;
+// «Kontinuität» ohne Befund dürfte nicht neu aufgehen.
+test('⌘/Strg+Shift+7 holt die von der Ablage verdrängte Leiste zurück, nicht eine frühere', async () => {
+  for (const behind of ['reference', 'kontinuitaet']) {
+    const toggled = [];
+    const root = {
+      ...asideHotkeyMethods, showEditorCard: true, currentPage: { id: 1 }, asideSlot: behind, asideSecond: 'chat',
+      asideBehindAblage: behind, asideRecent: ['chat', 'ideen'],
+      asideShown: (s) => s === 'chat', ablagePanelOpen: true, canOpenPageAside: (s) => s !== 'kontinuitaet',
+      toggleAside(s) { toggled.push(s); }, focusPageAside() {},
+    };
+    globalThis.document = { activeElement: null, querySelector: () => null };
+    try { await root.goLastAside(); } finally { delete globalThis.document; }
+    assert.deepEqual(toggled, [behind]);
+  }
+});
+
+test('⌘/Strg+Shift+7 springt zwischen Leiste und Ablage, ohne eine zu schliessen', async () => {
+  const went = [];
+  const root = {
+    ...asideHotkeyMethods, showEditorCard: true, currentPage: { id: 1 }, asideSlot: 'chat', asideSecond: null, asideRecent: ['chat', 'ideen'],
+    ablagePanelOpen: true, ablagePanelShown: () => true, ablageOnTop: true, $store: { shell: { asidePairFits: true, asideBeside: true } },
+    asideShown: (s) => s === 'chat', canOpenPageAside: () => true,
+    openAblageAnywhere() { went.push('ablage'); }, async openPageAsideFromKeyboard(s) { went.push(s); },
+  };
+  const at = async (card) => {
+    globalThis.document = { activeElement: { closest: (sel) => (sel === card ? {} : null) } };
+    try { await root.goLastAside(); } finally { delete globalThis.document; }
+  };
+  for (const onTop of [true, false]) {
+    root.ablageOnTop = onTop;
+    await at('#ablage-panel'); await at('#chat-card');
+  }
+  assert.deepEqual(went, ['chat', 'ablage', 'chat', 'ablage']);
+  // Zu niedrig für zwei: die Ablage hängt oben rechts und ist keine Hälfte.
+  root.$store.shell.asidePairFits = false;
+  await at('#chat-card');
+  assert.equal(went.at(-1), 'ideen');
 });
 
 // «Kontinuität» geht beim Abschnittswechsel mit, auch auf einen Abschnitt ohne
@@ -107,13 +164,13 @@ test('Eine offene Leiste bleibt per Kürzel erreichbar, auch wenn sie nicht neu 
   const doc = { activeElement: null, querySelector: (sel) => ({ sel, contains: () => false, closest: () => sel }) };
   const root = {
     ...asideHotkeyMethods, showEditorCard: true, focusActive: false, currentPage: { id: 1 },
-    asideSlot: 'chat', asideSecond: 'kontinuitaet',
+    asideSlot: 'chat', asideSecond: 'kontinuitaet', asideShown(s) { return [this.asideSlot, this.asideSecond].includes(s); },
     canOpenPageAside: () => false, toggleAside(s) { toggled.push(s); },
     focusPageAside(s) { focused.push(s); }, returnFromAside() {},
   };
   globalThis.document = doc;
   try {
-    doc.activeElement = { closest: () => '#partial-chat .chat-input' };
+    doc.activeElement = { closest: (sel) => (sel === '#chat-card' ? {} : null) };
     await root.goLastAside();
     assert.deepEqual(focused, ['kontinuitaet'], 'Sprung in die andere Hälfte');
     const input = doc.activeElement = { closest: () => null };
@@ -131,11 +188,13 @@ test('Eine offene Leiste bleibt per Kürzel erreichbar, auch wenn sie nicht neu 
 });
 
 test('⌘/Strg+Shift+Punkt: gross, wieder zurück; ohne offene Leiste geht die letzte gross auf', async () => {
-  const root = { ...asideHotkeyMethods, editorColumnOpen: true, asideZoom: false, async goLastAside() { this.editorColumnOpen = true; } };
+  globalThis.window = { matchMedia: () => ({ matches: true }) };
+  const root = { ...asideHotkeyMethods, showEditorCard: true, asideSlot: 'chat', get editorColumnOpen() { return !!this.asideSlot; }, asideZoom: false, async goLastAside() { this.asideSlot = 'chat'; } };
   await root.toggleAsideZoom(); assert.equal(root.asideZoom, true);
   await root.toggleAsideZoom(); assert.equal(root.asideZoom, false);
-  root.editorColumnOpen = false;
+  root.asideSlot = null;
   await root.toggleAsideZoom(); assert.equal(root.asideZoom, true);
+  delete globalThis.window;
 });
 
 test('gehaltene Taste und offener Dialog: die Leisten bleiben, wie sie sind', () => {
@@ -156,4 +215,28 @@ test('gehaltene Taste und offener Dialog: die Leisten bleiben, wie sie sind', ()
   for (const c of codes) press(c);
   delete globalThis.document;
   assert.deepEqual(calls, []);
+});
+
+test('Gesperrtes Chat-Feld (Lauf in einem anderen Tab): aus der Leiste heraus schliesst das Kürzel trotzdem', async () => {
+  const toggled = [];
+  const button = { closest: () => null };
+  const input = { disabled: true, closest: () => ({ contains: (el) => el === button }) };
+  globalThis.document = { activeElement: button, querySelector: (sel) => (sel === '#partial-chat .chat-input' ? input : null) };
+  const root = { ...asideHotkeyMethods, showEditorCard: true, canOpenPageAside: () => true, asideShown: () => true,
+    toggleAside(s) { toggled.push(s); }, returnFromAside() {} };
+  try { await root.openPageAsideFromKeyboard('chat'); } finally { delete globalThis.document; }
+  assert.deepEqual(toggled, ['chat']);
+});
+
+// Die Leiste ginge sonst hinter dem offenen Seitenbaum auf, der den Fokus festhält.
+test('Offene Schublade: zuerst schliesst sie, dann wirkt das Kürzel', async () => {
+  const log = [];
+  const shell = { sidebarDrawerOpen: true };
+  const root = { ...asideHotkeyMethods, $store: { shell }, canOpenPageAside: () => true,
+    closeSidebarDrawer() { log.push('zu'); shell.sidebarDrawerOpen = false; }, openPageAsideFromKeyboard(s) { log.push(s); } };
+  const press = (o) => root.handleAsideHotkey({ ctrlKey: true, shiftKey: true, code: 'Digit2', preventDefault() {}, ...o });
+  press({ repeat: true });
+  assert.deepEqual(log, [], 'gehalten: nichts');
+  await press();
+  assert.deepEqual(log, ['zu', 'ideen']);
 });

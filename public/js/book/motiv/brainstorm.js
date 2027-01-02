@@ -12,8 +12,10 @@ export const brainstormMethods = {
   // Ein Knopf: der Job liest geänderte Kapitel als Delta und ein unverändertes
   // Buch ganz neu (routes/jobs/motif-brainstorm.js) — Wiederholen ergibt so
   // immer frische Vorschläge statt des letzten Laufs.
-  runBrainstorm() {
-    return this._runMotivJob({
+  runBrainstorm() { return this._runMotivJob(this._brainstormSpec()); },
+
+  _brainstormSpec() {
+    return {
       path: '/jobs/motif-brainstorm',
       busyProp: 'brainstorming', progressProp: 'brainstormProgress', statusProp: 'brainstormStatus',
       jobIdProp: 'motivBrainstormJobId', timerProp: '_brainstormPollTimer', errorKey: 'motiv.error.brainstorm',
@@ -27,7 +29,7 @@ export const brainstormMethods = {
         // Panel + Historie stehen unten (überdecken den Graphen nicht) → hinscrollen.
         if (this.suggestions.length) this._scrollToSuggestions();
       },
-    });
+    };
   },
 
   // Vorschlags-Panel + Lauf-Auswahl leeren (geteilt von toggle-close/delete).

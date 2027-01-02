@@ -8,16 +8,14 @@
 // Läuft in der offenen Session ein Job, hängt loadSession den Poller an — ab dann
 // kommen Fortschritt und Antwort wie bei einem eigenen Lauf.
 
-import { trackLayout } from '../usage-layout.js';
 import { fetchJson } from '../utils.js';
 import { EVT } from '../events.js';
 import { handleNewChatHotkey } from './chat-new-hotkey.js';
-import { chatOrigin as origin, dialogOpen, leaveSplitHandle } from '../app/pane-focus.js';
-import { boardChatOpen, boardChatZoomed, setBoardChatZoom } from './board-chat.js';
+import { chatOrigin as origin, dialogOpen } from '../app/pane-focus.js';
+import { boardChatOpen } from './board-chat.js';
 import { handleOpenChatHotkey, handleLeaveChatKey, handleAsideZoomHotkey } from './chat-open-hotkey.js';
 import { takeCardRequest } from '../cards/card-request.js';
 import { chatJumpKey } from './chat-jump.js';
-import { moveLayout } from '../app/layout-move.js';
 
 const idsOf = (msgs) => (msgs || []).map(m => m.id).join(',');
 
@@ -93,19 +91,12 @@ export function addChatLive(m, cfg, deps) {
         const toggle = () => this[`toggle${L}`]();
         handleOpenChatHotkey(e, { isOpen, toggle, input, origin });
         handleLeaveChatKey(e, { isOpen, input, origin });
-        handleAsideZoomHotkey(e, { isOpen, toggle, zoom: (v) => {
-          moveLayout(() => {
-            setBoardChatZoom(cfg.board, v);
-            if (!boardChatZoomed(cfg.board)) return;
-            leaveSplitHandle();
-            trackLayout('zoom', cfg.activeJobType.replace('-chat', ''));
-          });
-        } });
+        handleAsideZoomHotkey(e, { isOpen, toggle, zoom: () => window.__app.toggleAsideZoom() });
       }, { signal });
     }
     // ⌘/Strg+Shift+O; ein offener Dialog (Palette, Rückfrage) liegt darüber.
     window.addEventListener('keydown', (e) => {
-      if (!visible(this) || dialogOpen()) return;
+      if (!visible(this)) return;
       handleNewChatHotkey(e, {
         input,
         busy: () => !!this[p.loading],

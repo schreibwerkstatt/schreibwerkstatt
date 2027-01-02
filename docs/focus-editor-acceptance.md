@@ -113,7 +113,7 @@ npm run test:focus     # Sonderprüfung: Unit + Harness (Chromium, WebKit) + App
 
 Grün ist die **Untergrenze**, nicht der Beweis: die App-Suite (`focus-editor-app.spec.js`
 + `focus-acceptance-app.spec.js`, Chromium und Firefox) deckt inzwischen alle elf Griffe
-und Punkt 12 ab — die Aufschlüsselung steht in [focus-editor.md](focus-editor.md#tests).
+und Punkt 12 ab — die Aufschlüsselung steht in [focus-editor.md](focus-editor/module-tests.md#tests).
 
 Darum bleibt diese Liste trotzdem geklickt: die Automatisierung misst Positionen und
 Einzelbilder. Zucken oder Flattern beim echten Tipptempo, echte Mobil-Tastaturen und

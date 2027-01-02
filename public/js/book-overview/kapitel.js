@@ -7,6 +7,7 @@
 // aggregiert (siehe _chapterRollup in ./load.js).
 import { fmtExactDuration, charsToNormseiten } from '../utils.js';
 import { divergingRows } from '../cards/diverging.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 // Registry der beiden Tiles im Kapitel-Qualitäts-Partial. Beide rendern über
 // dasselbe Fragment (partials/bookoverview-chapter-bars.html), das nur einen
@@ -123,7 +124,7 @@ export const kapitelMethods = {
       () => ({ pages: 0, words: 0, chars: 0 }),
       (buckets) => {
         for (const item of tree) {
-          if (item.type !== 'chapter' || item.solo) continue;
+          if (!isChapterItem(item)) continue;
           // rootOf → null für ausgeschlossene Kapitel samt Unterkapiteln.
           const root = rootOf(item.id);
           if (!root) continue;

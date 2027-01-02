@@ -4,13 +4,20 @@ Neben der Web-SPA gibt es drei Clients, die in eigenen Repos leben und denselben
 
 - **macOS** — [schreibwerkstatt-focuseditor](https://github.com/schreibwerkstatt/focuseditor): der Focus-Writer in einer WKWebView-Schale, die den Editor-Kern per OTA zieht (siehe [docs/focus-editor.md](focus-editor.md) → `setEditorHost()`/Bridge).
 - **Android** — [schreibwerkstatt-mobile](https://github.com/schreibwerkstatt/mobile): native Mobile-App mit nativer Navigation/UI; der Schreibmodus selbst ist eine WebView, die denselben Editor-Kern per OTA zieht (eigenes Boot-HTML `assets/editor-host/host.html` + `editor-host.css`, Bundle-Load via `BundleManager`/`EditorViewModel`). Gleiche Auth + Sync.
-- **Chrome** — `schreibwerkstatt-browser-extension`: erfasst beim Surfen Webseiten ins Recherche-Board bzw. in die Quellen-Bibliothek. **Kein Editor-Client** — kein Editor-Bundle, kein Sync, keine Presence, und nie in den Manuskripttext. Teilt mit den nativen Clients nur das Device-Token, und auch das mit engerem Scope. Eigener Abschnitt: „[Dritter Client](#dritter-client-browser-erweiterung-chrome-capture-scope)".
+- **Chrome** — `schreibwerkstatt-browser-extension`: erfasst beim Surfen Webseiten ins Recherche-Board bzw. in die Quellen-Bibliothek. **Kein Editor-Client** — kein Editor-Bundle, kein Sync, keine Presence, und nie in den Manuskripttext. Teilt mit den nativen Clients nur das Device-Token, und auch das mit engerem Scope. Eigener Abschnitt: „[Dritter Client](clients/erweiterung.md#dritter-client-browser-erweiterung-chrome-capture-scope)".
 
 Diese Datei ist der **Überblick über die client-seitige Server-Schicht** (Auth, OTA, Sync, Presence, Release-Discovery). Der Editor-Kern selbst und die Bridge in fremde Schalen sind in [docs/focus-editor.md](focus-editor.md) dokumentiert; das Sync-/Konflikt-Modell der Seiten in [docs/notebook-editor.md](notebook-editor.md) (Block-Level-Merge).
 
 > **SSoT des Editors bleibt dieses Repo.** Editor-Code lebt unter `public/js`, die Strings des Editor-Kerns unter `public/js/i18n`. Die Clients ziehen den Editor zur Laufzeit — sie sind nie seine Quelle. Die Oberflächen-Strings ihrer eigenen Schale (Settings, Toolbar, Login …) führen beide nativen Clients selbst, gebündelt mit der App; der Server liefert dafür nichts aus.
 
 > **Maschinenlesbarer Vertrag: [contract/](../contract/README.md).** REST-Fläche als OpenAPI (`contract/openapi.json`, je Operation `x-clients`), Fixtures echter Antworten, Bundle-Vertrag (`editor-api.d.ts`, `editor-surface.json`), Versionen (`api`, `editorApi`) und der Ablauf einer Vertragsänderung über die Repos hinweg. Diese Datei erklärt das Warum; was ein Client dekodieren darf und muss, steht dort und ist geprüft.
+
+## Inhalt
+
+Aufgeteilt nach Themen; nur die Datei öffnen, um die es geht.
+
+- **[Editor-Bundle, Sync, Ideen und Recherche in den Apps](clients/sync.md)** — OTA: Editor-Bundle (macOS + Android) · Sync & Presence (beide Clients) · Ideen (Android) · Recherche-Board (Android)
+- **[Browser-Erweiterung und Fehlercodes](clients/erweiterung.md)** — Dritter Client: Browser-Erweiterung (Chrome, `capture`-Scope)
 
 ## Authentifizierung: Device-Token (`swd_…`)
 
@@ -45,7 +52,7 @@ Native Clients haben keine OAuth-Browser-Session, sondern authentisieren per **D
 | `capture:write` | `CAPTURE_ALLOW` (kein `GET`) | `POST /research`, `POST /research/:id/{image,doc}`, `POST /sources`, `POST /sources/:id/{link,doc}`, `POST /capture` |
 | `content:write` | alles | ungegated |
 
-> **Die Allowlisten sind Rechte-Listen, keine Routen-Listen.** Sie sagen, was ein Scope *darf* — nicht, was es *gibt*, und nichts über Parameter, Body oder Antwortform. Verbindlich für Client-Autoren sind die Endpunkte und Fehlercodes weiter unten („[Dritter Client](#dritter-client-browser-erweiterung-chrome-capture-scope)"); ein Muster in [lib/device-scopes.js](../lib/device-scopes.js) ist keine Zusage, dass der Pfad existiert.
+> **Die Allowlisten sind Rechte-Listen, keine Routen-Listen.** Sie sagen, was ein Scope *darf* — nicht, was es *gibt*, und nichts über Parameter, Body oder Antwortform. Verbindlich für Client-Autoren sind die Endpunkte und Fehlercodes weiter unten („[Dritter Client](clients/erweiterung.md#dritter-client-browser-erweiterung-chrome-capture-scope)"); ein Muster in [lib/device-scopes.js](../lib/device-scopes.js) ist keine Zusage, dass der Pfad existiert.
 
 **Why getrennt:** die Erweiterung fragt vor dem Erfassen „kenne ich diese Seite schon" — dafür soll kein Token nötig sein, das auch anlegen darf. Ein Token mit `content:read` allein ist damit ein echtes Nur-Lese-Token; die beiden ausstellbaren Arten tragen den Lese-Scope ohnehin, für sie ändert sich nichts. `READ_ALLOW` enthält ausschliesslich `GET`-Einträge — ein Schreib-Eintrag dort würde am `capture:write`-Gate vorbei schreiben lassen und ist durch [tests/unit/device-scopes.test.js](../tests/unit/device-scopes.test.js) verboten.
 
@@ -70,75 +77,6 @@ Pro Request, ergänzend zum statischen `device_tokens.platform`:
 - **`device_tokens`** ([db/device-tokens.js](../db/device-tokens.js), ERD in [docs/erd.md](erd.md)) — die Bearer-Tokens. FK `app_users(email)` CASCADE, `token_hash` UNIQUE. Default-Scopes `content:read,content:write`.
 - **`app_users_devices`** — Browser-/Geräte-Sessions (UUID `device_id`, Auto-Label aus UA). Trägt Multi-Device-Presence und `pages.last_editor_device_id` (wer eine Seite zuletzt von welchem Gerät editiert hat). **Nicht** zu verwechseln mit `device_tokens`: `app_users_devices` ist die Presence-/Audit-Identität (auch für Browser-Tabs), `device_tokens` ist der Auth-Credential der nativen Clients.
 
-## OTA: Editor-Bundle (macOS + Android)
-
-Beide Clients sind Web-Schalen ohne Alpine um denselben Editor-Kern, den sie **zur Laufzeit** ziehen und lokal cachen (statt ihn zur Build-Zeit aus dem Repo zu kopieren). Jeder Client bringt nur sein eigenes Boot-/Bridge-HTML mit.
-
-- `GET /content/editor-bundle.zip` ([routes/content.js](../routes/content.js)) — ZIP mit der transitiven ES-Modul-Import-Closure ab `focus/standalone.js` + `shared/editor-host.js` + `shared/block-merge.js` (+ Spellcheck-/Synonym-Controller), den Focus-Editor-CSS-Dateien und einem `bundle-manifest.json` (`{ sourceCommit, editorApi, jsFiles[], cssFiles[] }`). **Kein** `index.html` — das Boot-/Bridge-HTML besitzt der Client.
-- **Bundle-Major:** `editorApi` (SSoT [contract/version.json](../contract/version.json), [lib/client-contract.js](../lib/client-contract.js)) steigt nur bei einem Bruch der Bundle-Fläche. Der Client meldet per `X-Editor-Api` (`1` bzw. `1,2`), welche Majors seine Schale kann — ohne Header gilt 1. Passt keiner, antwortet der Server `409 EDITOR_API_UNSUPPORTED` (`params: { client, server }`) statt ein Bundle auszuliefern, das die Bridge des Clients nicht bedienen kann; der Client behält sein gecachtes. Der Major geht in den ETag ein.
-- **SSoT der Closure-Auflösung:** [lib/editor-bundle.js](../lib/editor-bundle.js) (`specifiersOf`/`resolveSpecifier`/`buildClosure`). Editor-Code-SSoT bleibt `public/js` — hier wird nur gelesen und gepackt.
-- **Caching:** `ETag = sha256(sortierte Datei-Hashes)` (ohne Commit: ein Release ohne Bundle-Änderung löst keinen Download aus), `Cache-Control: no-cache` → der Client fragt bei jedem Online-Start konditional an; `If-None-Match` mit passendem ETag → `304` ohne Body.
-- **Bundle klein halten:** Module der Closure importieren aus `utils/<domäne>.js`, nicht aus der Facade `utils.js` — die zieht markdown-it, Sentry und die Lazy-Libs mit. Gegated: [editor-bundle.test.mjs](../tests/unit/editor-bundle.test.mjs).
-- **Gescheiterter Abschieds-Save:** `handle.onSaveFailed` meldet den Text, den `setPage` beim Wechsel oder `destroy()` beim Abbau nicht sichern konnte; die Schale muss ihn selbst ablegen ([editor-api.d.ts](../contract/editor-api.d.ts)).
-- **Host-CSS schlägt Bundle-CSS.** Das gesamte Editor-CSS liegt in `@layer components`; **unlayered** Regeln im Boot-CSS des Clients (macOS `editor-host.css`, Android `assets/editor-host/editor-host.css`) gewinnen unabhängig von Spezifität. Wer dort `.focus-editor`/`.focus-editor__content` anfasst, kann Höhenkette und Scroll-Box aushebeln, ohne dass der Editor sich wehren kann. Der Editor fängt genau diesen Fall ab: `resolveScrollBox` löst die Scroll-Box auf und Typewriter, Scroll-Listener (document-Capture), IntersectionObserver-Root und `--focus-box-h`-Messung hängen alle daran ([focus-editor.md](focus-editor.md) Invariante 13). Programmatische Scrolls verlangen `behavior: 'instant'`, damit ein `scroll-behavior: smooth` im Host-CSS sie nicht animiert (Invariante 14a). Gegated ist die Konstellation in [tests/e2e/focus-shell-host.spec.js](../tests/e2e/focus-shell-host.spec.js) — **wer Host-CSS im Client anfasst, prüft dort gegen** — Spotlight-Puffer und Schreiblinie hängen aber weiter an den Formeln aus `focus-mode.css` (Invariante 9).
-- **Undo/Redo gehört dem Editor, nicht der Schale** ([focus-editor.md](focus-editor.md) Invariante 19). `mountStandaloneFocus` liefert dafür zwei Dinge, die eine Schale verdrahten muss:
-    - **Handle-API `undo()` / `redo()` / `canUndo()` / `canRedo()`** — der Weg für ein natives Menü. Auf macOS erreicht `Cmd+Z` die WebView **nie**: „Bearbeiten ▸ Widerrufen" verbraucht das Kürzel, bevor ein `keydown` ankommt. Wer das Menü nicht darauf verdrahtet, bekommt den WebKit-Undo-Manager zurück — und der führt eine ganze Tippstrecke als EINEN Schritt (Messung in Invariante 19). Kommt die Taste doch in der WebView an (Android, Web), fängt der Editor sie selbst ab.
-    - **`inputType`-Vertrag:** ein Restore feuert `InputEvent('input', { inputType: 'historyUndo' | 'historyRedo' })`. Daran hängt die Boot-Glue ihren Umfang-Hinweis, das Dirty-Flag, den Auto-Save, die Live-Statistik und die Rechtschreib-Neuprüfung. `inputType` ist deshalb Teil des Vertrags, nicht Kosmetik.
-  Die Historie ist **pro Seite** und wird nur von `setPage`/`destroy` zurückgesetzt (`replaceContent` trägt den eingespielten Server-Stand als einen Schritt ein) — bewusst **nicht** beim Speichern: im Fokusmodus wird ununterbrochen weitergeschrieben und alle 1,5 s automatisch gespeichert.
-- **Save-Stand und Caret über das Handle, nicht über Interna.** `onSaved(cb)` meldet nach jedem Save-Lauf `{ dirty, pageId }`, auch wenn der Editor den Save überspringt, weil der Inhalt dem gesicherten Stand gleicht (Tippen + wieder Löschen) — dort ruft er `savePage` nie, ein Dirty-Flag der Schale bliebe sonst stehen. `revealCaret({ threshold? })` zieht die Caret-Zeile mit der Typewriter-Geometrie auf den Anker (Öffnen, Layout setzt sich noch) und markiert den Scroll als eigenen. Beides ersetzt ein Überschreiben von `host.quickSave` und den Direkt-Import von `focus/typewriter.js`; Vertrag: [contract/editor-api.d.ts](../contract/editor-api.d.ts).
-- **Trennlinie über das Handle.** `insertHr()` fügt `<hr>` hinter dem Caret-Block samt Folge-Absatz ein, als ein Undo-Schritt; das Bundle-CSS zeigt die Linie selbst. Eine Schale mit eigener Trennlinien-Logik (Android `host.html`) prüft `typeof handle.insertHr === 'function'` und lässt dann eigene DOM-Mutation und eigenes `<hr>`-CSS weg.
-- **Beide Clients ziehen dasselbe ZIP** (macOS `EditorBundleStore`, Android `BundleManager` → `ensureBundle` beim Öffnen des Editors). JS und CSS kommen darin **atomar** aus einem Stand — ein Skew zwischen neuem Editor-JS und altem Editor-CSS ist ausgeschlossen. Folge: Editor-Änderungen erreichen beide Clients erst nach einem **Server-Deploy** (neuer ETag), nicht nach einem App-Update.
-
-## Sync & Presence (beide Clients)
-
-Offline-First: der Client hält einen lokalen SQLite-Spiegel und synchronisiert per Delta gegen den Server.
-
-- **Pull (Spiegel aktualisieren):** `GET /content/books/:book_id/sync?since=<iso>&since_id=<n>&limit=<n>` ([routes/content.js](../routes/content.js)) — liefert **alle** seit dem Cursor geänderten/neuen Seiten **inkl. eigener Edits**, mit vollem HTML. Keyset-Cursor `(updated_at, page_id)`, Antwort trägt `cursor` + `has_more`; der Client paged bis `has_more=false`. Ohne `since` = Voll-Pull (Baseline).
-- **Gelöschte Seiten:** derselbe Aufruf liefert `deleted: [{ page_id, page_name, deleted_at }]` (Quelle `page_deletions`, Lesepfad [db/page-deletions.js](../db/page-deletions.js)). Eine gelöschte Seite kann in `pages` per Definition nicht auftauchen — ohne diesen Block bliebe sie im lokalen Spiegel und im Pagetree des Clients stehen. Vier Eigenschaften, auf die man sich verlassen darf: **eigene Zeitachse** (`deleted_at`, nicht im Seiten-Keyset-Cursor — gefiltert nach dem `since` *dieser* Anfrage, unabhängig von der Paginierung); **idempotent** (eine schon entfernte Seite erneut zu entfernen ist ein No-op, Doppel-Lieferung über mehrere Pull-Seiten also unschädlich); **leer beim Voll-Pull** ohne `since` (die Baseline kennt die Seite gar nicht); **nicht self-exkludierend** (anders als `/changes` — der eigene Spiegel eines Zweitgeräts muss auch die eigenen Löschungen nachziehen). `deleted_has_more: true` heisst gedeckelt (`limit`, max. 200) — dann bleibt `GET /content/books/:book_id/tree` die vollständige Reconciliation.
-- **Push:** über den bestehenden `PUT /content/pages/:id`. Konflikt → `409 PAGE_CONFLICT` → Block-Level-Merge (siehe [docs/notebook-editor.md](notebook-editor.md)). **Merge auf dem Server:** schickt der Client `base_html` (die Basis, auf der er schrieb) mit, mergt der Server bei veraltetem Stempel selbst — mit derselben Engine wie Notebook, Bucheditor und Mac ([lib/page-merge.js](../lib/page-merge.js) → `public/js/editor/shared/block-merge.js`, geparst mit linkedom). Vorher gleicht er die Block-IDs ab: doppelte `data-bid` (Enter klont sie) werden eindeutig, die Basis übernimmt die IDs des Server-Stands, der Push die der Basis (Tag + Text, Regel aus `shared/block-ids.js`), und neue Blöcke, die in derselben Lücke gleichlautend schon auf dem Server stehen (Antwort verloren), gelten als dieselben. **Why:** der Merge hält pro ID einen Block, die übrigen fielen still weg. Kollisionsfrei (auch zwei Änderungen im selben Absatz an verschiedenen Stellen, Wort-Ebene) → `200` mit `merged: true`, `html` ist der neue Stand (lokal übernehmen). Die `save_id` des Pushs merkt sich der Server nur für die Wiederholung: derselbe Push nach verlorener Antwort → `200`, nichts geschrieben, `save_match: "replay"` **und** `merged: true` (gemergten Stand übernehmen). Als «eigener Vorgänger» zählt der gemergte Stand nie — `last_save_id` meldet `null`, und ein Nachfolger mit dieser Kennung in `own_save_ids` läuft erneut in den Merge, statt die fremden Blöcke zu überschreiben; echte Block-Kollision → `409 PAGE_CONFLICT` mit `merge_conflicts: [data-bid]`, nichts geschrieben, der Client löst in seiner Konflikt-Ansicht auf. **Why:** sonst baut jeder Client den Merge nach — Android hatte nur den Konfliktdialog. **Save-Kennung (verlorene Antwort):** jeder Body-Push darf `save_id` (UUID v4, neu je Push, **eine Wiederholung desselben Pushs trägt dieselbe**) und `own_save_ids` (UUIDs der Pushs desselben Schreibers, die seit der Basis `expected_updated_at` geschickt wurden und noch keine Antwort hatten; älteste zuerst) mitschicken. Hat die Liste mehr als 16 Einträge, wertet der Server die **letzten** 16 (die jüngsten) aus und verwirft die älteren ohne Fehler. Kennungen vergleicht der Server kleingeschrieben — Gross-/Kleinschreibung beim Senden ist egal, `last_save_id` kommt immer kleingeschrieben zurück; der Client vergleicht darum ebenfalls ohne Beachtung der Schreibweise. Der Server merkt sich je Abschnitt die Kennung des Writes, der den aktuellen Stand schrieb (`last_save_id` im `GET /content/pages/:id`), und antwortet:
-  - `save_id` = `last_save_id` (Wiederholung eines schon gelandeten Pushs) → `200`, nichts geschrieben, Body = aktueller Stand mit `save_match: "replay"`.
-  - Stempel veraltet, aber `last_save_id` ∈ `own_save_ids` (der Server-Stand ist ein eigener früherer Push) → `200`, geschrieben, `save_match: "own"`. Kein Konflikt, kein Merge.
-  - sonst wie bisher (`409 PAGE_CONFLICT` bei veraltetem Stempel).
-  Ein Write ohne `save_id` (Job, Import, älterer Client, anderes Gerät) setzt `last_save_id` auf `null` — **auch ein reines Umbenennen** (`PUT` nur mit `name`). Bewusst: der Web-Notebook-Editor schickt den Abschnittsnamen mit jedem Body-Save mit; bliebe die Kennung nach einem fremden Umbenennen stehen, nähme der Server danach einen «eigenen» Save an und setzte den alten Namen zurück. Kosten: «Antwort verloren + Umbenennen dazwischen» endet in einem `409`, dessen Block-Merge sauber durchgeht (das Umbenennen ändert den Text nicht) — danach erkennt sich niemand mehr als Urheber, der Konfliktpfad greift normal. «Schreiber» heisst die Sendewarteschlange **eines** Editors auf **einem** Gerät, nicht Konto oder Geräte-ID: Kennungen fremder Schreiber in `own_save_ids` würden deren Stand still überschreiben. Nach einer Antwort (`2xx`) sind dieser Push und alle davor geschickten erledigt und fallen aus der Liste; nach einem `4xx` ist die Kennung wertlos (nichts geschrieben); bei Netzfehler/Timeout/`5xx` bleibt sie stehen. Felder ungültig (keine UUID) → stillschweigend ignoriert. Web-Referenz: [public/js/repo/save-ids.js](../public/js/repo/save-ids.js). Optional im Body: `client_tab`, `client_sw` und `save_reason` (je `[A-Za-z0-9_-]{1,32}`), reine Diagnose für die `PAGE_SAVE`-/`PAGE_CONFLICT`-Logzeilen — der Server wertet sie sonst nicht aus. Scheitert der serverseitige HTML-Sanitizer (Content-Store, fail closed), wird **nichts** geschrieben und die Antwort ist `422 HTML_SANITIZE_FAILED` — kein Konflikt, ein erneuter Push desselben HTML scheitert gleich; der Client behält seinen lokalen Stand und zeigt den Fehler.
-- **Collab-Signal (nicht Sync):** `GET /content/books/:book_id/changes?since=<iso>&device_id=<uuid>` — self-exkludierend, **ohne** HTML, nur für Collab-Toasts. „Andere Partei" = anderer User **oder** ein anderes eigenes Gerät; nur der Echo des anfragenden Geräts (gleiche `device_id`) wird ausgefiltert. Jede Row trägt `is_self` (gleicher Account, anderes Gerät) + `device_label` (nur für **eigene** Geräte gejoint, kein Leak fremder Gerätenamen) — die UI formuliert Multi-Device-Edits als „auf ⟨Gerät⟩ geändert" statt als Fremd-Edit.
-- **Presence-Heartbeat:** `POST/DELETE /content/pages/:page_id/presence` (Seiten-Edit-Marker) und `POST/DELETE /content/books/:book_id/device-ping` (leichter Buch-Heartbeat) + `GET /content/books/:book_id/presence` (aktive Sessions). Trägt die Multi-Device-Erkennung.
-- **Push nur in der SPA:** der Browser hält zusätzlich `GET /events/stream?book_id=…&device_id=…` offen ([routes/events/book-channel.js](../routes/events/book-channel.js)). Der Buch-Kanal schickt **Anstösse, keine Daten** (`book: { changed, presence, meta }` — `meta` nennt geänderte Bereiche ausserhalb des Manuskripts, [live-sync.md](live-sync.md)); der Browser holt danach dieselben Routen wie oben, Self-Filter, Geräte-Label und ACL bleiben also dort. Quelle für `changed` sind ausschliesslich die Schreibpfade der Content-Store-Facade, für `presence` [db/book-presence.js](../db/book-presence.js)/[db/page-presence.js](../db/page-presence.js) bei Zustandswechsel (neu, zurück nach Stale-Lücke, Seitenwechsel, Abmelden), nie pro Heartbeat. Das Echo des eigenen Geräts filtert der Kanal mit derselben Regel wie `/changes`. Die Rolle wird beim Connect **und** vor jedem Versand nachgeschlagen; ist sie weg, kommt `book: { gone: true }`, der Kanal meldet sich ab, und der nächste Geräte-Ping des Browsers läuft in die gewohnte 403. Der Stream-Heartbeat (25 s) hält `book_presence` und die frischen `page_presence`-Rows des Geräts am Leben (`touch`/`touchDevice`, legt nichts an, belebt nichts Stales) — der Browser pingt bei offenem Stream darum nur noch bei Seitenwechsel/Edit-Eintritt plus einem Sicherheits-Tick ([app-collab-stream.js](../public/js/app/app-collab-stream.js)`#STREAM_SAFETY_MS`). **Native Clients halten keinen Stream** und pingen weiter wie bisher; ihre Pings und Pushes erreichen offene Browser trotzdem sofort, weil sie durch dieselben db-Module bzw. die Facade laufen.
-
-> **Das Collab-Signal ist ein Komfort-Kanal, keine Wahrheitsquelle.** Ohne offenen Event-Stream (Proxy, Reconnect-Lücke) läuft der 5s-Poll auf `/changes` im Browser erst, wenn der **40s**-Buch-Device-Ping eine zweite Partei gemeldet hat (`_selfBookDeviceCount > 1` bzw. geteiltes Buch, [app-collab.js](../public/js/app/app-collab.js#L135)) — ein Push eines Zweitgeräts wird also bis zu einer Ping-Periode später sichtbar, und gar nicht, wenn das Gerät offline schrieb und beim Reconnect nur pusht, ohne das Buch zu pingen. Folge für den Server-Konsumenten: **jeder Pfad, dessen Resultat an einem Seiten-Snapshot hängt** (Lektorat-Findings mit Positionen, Chat-`vorschlaege.original`), muss den aktuellen `updated_at` **selbst** nachfragen statt der browserlokalen `currentPage.updated_at` zu glauben. Siehe harte Regel „Job-Ergebnisse mit `updatedAt`-Staleness-Check" in [CLAUDE.md](../CLAUDE.md).
-
-## Ideen (Android)
-
-Android legt Ideen (Pendenzen) an einem Abschnitt, einem Kapitel oder am Buch an und bearbeitet sie — über dieselben Routen wie das Ideen-Board der Web-App ([routes/ideen.js](../routes/ideen.js), Modell und Stufen: [docs/ideen-board.md](ideen-board.md)). Im Vertrag seit `api 7`; Schemas, Fehlercodes und Fixtures in [contract/](../contract/README.md).
-
-| Route | Zweck |
-|---|---|
-| `GET /ideen/board?book_id=…` | alle eigenen Ideen des Buchs, jede Stufe, plus `statuses`/`stages` |
-| `POST /ideen` | anlegen; `page_id` **oder** `chapter_id` **oder** keiner (Buch-Idee), `content` 1–4000 Zeichen |
-| `PATCH /ideen/:id` | `content`, `status`, Anker-Umzug — einzeln oder zusammen |
-| `DELETE /ideen/:id` | endgültig löschen |
-
-- **Privat je Konto.** Eine Idee gehört ihrem Autor, auch auf einem geteilten Buch; jede Lesung filtert nach dem Konto des Tokens. Eine fremde Id antwortet wie eine fehlende (`404 IDEE_NOT_FOUND`), damit der Unterschied nichts verrät.
-- **Scope:** die Routen stehen auf keiner Allowlist; ein `device`-Token (`content:write`) erreicht sie, ein `capture`-Token nicht (`403 DEVICE_SCOPE_FORBIDDEN`). Buchrolle mindestens `editor`. Gegated in [tests/integration/client-contract.test.js](../tests/integration/client-contract.test.js) mit einem Token, das nur `content:write` trägt.
-- **Offline nachspielen:** `POST /ideen` liest `Idempotency-Key` wie `POST /content/pages` ([lib/idempotency.js](../lib/idempotency.js)) — derselbe Schlüssel liefert 24 h lang die erste Idee mit `Idempotent-Replayed: true`. Ein nachgespieltes `DELETE`, das `404 IDEE_NOT_FOUND` bekommt, ist erledigt.
-- **Stufen:** `offen → in_arbeit → erledigt`, daneben `verworfen` (eine Stufe, kein Löschen). `stages` sagt, welche das Buch anbietet; ein Wechsel in eine abgeschaltete Stufe → `400 IDEE_STATUS_INACTIVE`, wer schon dort steht, darf bleiben und herauswechseln.
-- **Anker-Umzug** nur, solange die Idee offen ist und bleibt: eine erledigte oder verworfene Idee und ein Umzug mit gleichzeitigem Abschluss → `400 IDEE_CLOSED`. Ein Kapitel mit genau einem Abschnitt gilt als dieser Abschnitt ([lib/idee-anchor.js](../lib/idee-anchor.js)) — die Antwort trägt dann `page_id`, nicht das gesendete `chapter_id`. Darum den Anker immer aus der Antwort übernehmen.
-- **`check_hint`** ist der Hinweis des Auto-Erledigt-Checks («diese Stelle erledigt die Pendenz vermutlich»); er fällt mit jedem Stufenwechsel weg. Verwerfen ohne Stufenwechsel (`DELETE /ideen/:id/check-hint`), Verknüpfen, Zusammenführen und Umsortieren sind Web-Wege und nicht Teil des Vertrags.
-
-## Recherche-Board (Android)
-
-Android zeigt das Recherche-Board eines Buchs, erfasst geteilte Links und hängt Bilder an — über dieselben Routen wie die Web-App ([routes/research.js](../routes/research.js), Modell: [docs/recherche-board.md](recherche-board.md)). Board-Form, Seitenweise-Laden und Idempotenz im Vertrag seit `api 8`; Schemas, Fehlercodes und Fixtures in [contract/](../contract/README.md), Fehlercodes ausserdem in der Tabelle unten.
-
-| Route | Zweck |
-|---|---|
-| `GET /research?book_id=…&view=board&limit=…&offset=…` | Board in voller Item-Form (`body`, `status`, `tags`, `links`, `has_image`/`has_doc`/`doc_name`), seitenweise |
-| `POST /research` | Fundstück anlegen, optional `allow_duplicate: true` gegen `409 DUPLICATE_URL` |
-| `POST /research/:id/image` | Bild anhängen (`image/*`-Body) |
-| `POST /research/:id/scrape` | Link serverseitig lesen, Leeres füllen |
-
-- **Scope:** `view=board` und `scrape` nur mit `device`-Token (`content:write`); ein `capture`-Token bekommt `403 DEVICE_SCOPE_FORBIDDEN`. Ohne `view` liefert `GET /research` jedem Token die reduzierte Form (unten, Abschnitt Browser-Erweiterung).
-- **Vollständig laden:** `limit` bis 200, mit `offset` weiter, bis eine Seite kürzer als `limit` ist; per `id` deduplizieren, falls sich das Board zwischen zwei Seiten ändert.
-- **Offline nachspielen:** `POST /research` liest `Idempotency-Key` wie `POST /ideen` ([lib/idempotency.js](../lib/idempotency.js)). Der Schlüssel greift vor der Dubletten-Prüfung — die Wiederholung einer Link-Erfassung bekommt dasselbe Fundstück, kein `409` auf sich selbst.
-
 ## Release-Discovery (Download-Hinweis im Profil + Landing)
 
 Das Profil (`/me`) und die Landing-Page zeigen Logged-in-Usern bzw. Besucher:innen Installationsweg + Version der nativen Apps und der Chrome-Erweiterung. Alle Routen sind dünne Proxies mit In-Memory-Cache; **die Versionsquelle folgt dem Auslieferungsweg** — Store-App aus dem Store, Direkt-Download aus dem GitHub-Release:
@@ -154,7 +92,7 @@ Das Profil (`/me`) und die Landing-Page zeigen Logged-in-Usern bzw. Besucher:inn
 - ETag = sha256(Version) → 304. Bei **macOS und Chrome** geht zusätzlich die Store-URL in den Hash: sie steht als `storeUrl` **immer** im Body (auch bei `available:false`, denn der Store darf nicht an einem Ausfall der Versionsquelle hängen), und ohne sie im ETag bekäme ein Client mit altem Cache-Body weiterhin ein 304. SSoT der URLs: `MAC_APP_STORE_URL` in [lib/macclient-release.js](../lib/macclient-release.js) bzw. `CHROME_STORE_URL` in [lib/extension-release.js](../lib/extension-release.js) — die Landing liest beide direkt.
 - **`MAC_APP_STORE_URL` ist storefront-neutral** (`https://apps.apple.com/app/id…?mt=12`, kein `/ch/`-Pfad): Apple leitet auf die Storefront des Besuchers um, ein festgenagelter Ländercode zeigt allen anderen den falschen Shop. Der Lookup fragt dagegen eine konkrete Storefront ab (die API braucht eine); die Version ist storefront-gleich.
 - **GitHub-Rate-Limit:** ohne Token 60 Req/h. Ein optionaler PAT hebt das auf 5000/h (Admin-Settings → API / Metrics → «Client-Releases», `macclient.github_token`, verschlüsselt in `app_settings`; `GITHUB_TOKEN` in `.env` nur als einmaliger Boot-Seed). Der Key-Name stammt aus der Zeit des DMG-Downloads und bleibt aus Kompatibilität; betroffen sind heute Android + Erweiterung, der App-Store-Lookup braucht kein Token. Siehe [README.md](../README.md).
-- Profil-UI-Strings: `profile.macApp.*` / `profile.androidApp.*` / `profile.extensionApp.*` in [public/js/i18n/{de,en}.json](../public/js/i18n/). Landing-Strings: `landing.{mac,android,extension}{Title,Desc,LinkLabel}`.
+- Profil-UI-Strings: `profile.macApp.*` / `profile.androidApp.*` / `profile.extensionApp.*` in [public/js/i18n/{de,en}.json](../public/js/i18n). Landing-Strings: `landing.{mac,android,extension}{Title,Desc,LinkLabel}`.
 - **Veraltet-Vergleich im Admin-Tab:** `/admin/devices` liefert `latestVersions: { macos, android, extension }`. Der Client bestimmt pro Gerät anhand der gemeldeten `client_version` (Plattform-Prefix `android/…` bzw. `chrome/…`) und des Freitext-`platform`-Felds, welcher Referenzstrang gilt; fuer Chrome zeichnet `_devicesIsChrome` zuständig. `devicesIsOutdated(d)` vergleicht dotted-numeric und blendet dieselbe „veraltet"-Badge ein wie bei den nativen Clients.
 
 ## Konto-Selbstlöschung (`DELETE /me/account`)
@@ -186,7 +124,7 @@ Content-Type: application/json
 
 **Was gelöscht wird:** eigene Bücher (Kapitel, Seiten, Fassungen, Analysen, Share-Links) samt allem, was daran hängt — auch für Mitarbeitende. Bücher, an denen der User nur beteiligt ist, bleiben ihren Besitzern; es fällt nur seine `book_access`-Zeile. Betriebsdaten (Kosten, Job- und Fehlerspur) bleiben **anonymisiert**, die Audit-Spur der Löschung bleibt als Nachweis. Vollständige Spaltenliste mit Begründungen: [lib/account-delete.js](../lib/account-delete.js).
 
-**Demo-Konto:** derselbe Aufruf setzt es **zurück** statt es zu löschen (Antwort zusätzlich `demo_reset: true`, Tokens bleiben gültig) — der Zugang ist geteilt und steht in den Reviewer-Notes. Ein Prüfer erlebt den vollständigen Ablauf, der nächste findet eine benutzbare Demo. Siehe [Demo-Instanz](#demo-instanz-ein-buch-zum-nicht-hineinschreiben).
+**Demo-Konto:** derselbe Aufruf setzt es **zurück** statt es zu löschen (Antwort zusätzlich `demo_reset: true`, Tokens bleiben gültig) — der Zugang ist geteilt und steht in den Reviewer-Notes. Ein Prüfer erlebt den vollständigen Ablauf, der nächste findet eine benutzbare Demo. Siehe [Demo-Instanz](clients/erweiterung.md#demo-instanz-ein-buch-zum-nicht-hineinschreiben).
 
 ## Abdeckung im Vergleich
 
@@ -211,179 +149,3 @@ Die leere Spalte der Erweiterung ist ebenso wenig eine Lücke: sie ist **die Def
 
 **Push-Notifications** existieren auf keiner Plattform serverseitig (kein FCM/APNS). Falls künftig gewünscht, wäre das ein neuer Baustein (Token-Registry analog `device_tokens`, Notify-Trigger an den Sync-/Collab-Punkten).
 
-## Dritter Client: Browser-Erweiterung (Chrome, `capture`-Scope)
-
-`schreibwerkstatt-browser-extension` erfasst beim Surfen Webseiten ins Recherche-Board bzw. in die Quellen-Bibliothek. Sie ist **kein Editor-Client**: sie zieht kein Editor-Bundle, hat keinen Sync und keine Presence — sie schreibt nur nach vorne in zwei kuratierende Ablagen und **nie** in den Manuskripttext.
-
-Serverseitig braucht sie nichts Eigenes außer dem Scope, einem Sammel-Endpunkt zum Schreiben und zwei Bestandsfragen zum Lesen:
-
-- **Auth** wie die nativen Clients (`swd_…`), aber mit `kind: 'capture'` → Allowlist oben. Selbstidentifikation per `X-Client-Platform: chrome` und `X-Client-Version: chrome/<version>` (Prefix analog `android/…`), damit der Admin-Tab die Plattform erkennt und die gemeldete Version gegen das neueste Extension-Release vergleichen kann.
-- **Kein CORS nötig:** die App hat keine CORS-Middleware und braucht keine, solange alle Requests im MV3-Service-Worker laufen — mit `host_permissions` auf den App-Host ist der Worker CORS-exempt. Aus einem Content-Script heraus scheitert derselbe Request.
-- **`POST /capture`** ([routes/capture.js](../routes/capture.js)) — Fundstück und/oder Quelle in **einem** transaktionalen Aufruf. Body `{ book_id, mode: 'research'|'source'|'both', url, urls, title, body, kind, tags, source, authors, container_title, year, issued_date, doi, isbn, csl_type, accessed_at, note }` (`issued_date` = Erscheinungsdatum als `YYYY[-MM[-DD]]` oder `TT.MM.JJJJ`, unlesbar → `400 INVALID_VALUE`; `csl_type` kennt auch `newspaper`), Antwort `{ research_item, research_created, source, source_created, source_linked }`. Rolle `editor` auf dem Buch.
-  - **Warum nicht die drei Einzelaufrufe:** ein Popup, das der User nach der Quittung zuklappt, hinterlässt bei drei Requests nach Abbruch eine Quelle, die in keinem Buch liegt. Alles in einer `db.transaction`.
-  - **Idempotenz mit zwei verschiedenen Regeln, absichtlich:** eine **Quelle** darf pro Dokument nur einmal existieren (buchübergreifend, Bibliothek) → bekannte URL wird wiederverwendet und nur noch verlinkt. Ein **Fundstück** darf pro Dokument beliebig oft existieren (zwei Zitate aus derselben Seite sind zwei Funde) → deduped wird nur ein *wortgleicher* Fund (kind + Titel + Text + URL) aus einem 10-Minuten-Fenster, also der Doppelklick. Der vorhandene Fund muss dabei alle mitgeschickten Verweise schon tragen, sonst entsteht ein neuer.
-  - **Weitere Verweise (`urls`, seit `api 21`):** optional `[{ url, label }]` zusätzlich zu `url`, z. B. PDF-Link oder Wikipedia-Permalink (`oldid=`). `url` steht am Fundstück zuerst (Label = `title`); Adressen, die [lib/url-normalize.js](../lib/url-normalize.js) gleichsetzt, werden zusammengefasst: der erste Wortlaut bleibt, ein leeres Label kommt vom späteren Eintrag. Höchstens 20 inklusive `url`, der Rest fällt ohne Fehler weg; Labels werden auf 300 Zeichen gekürzt. Nur `urls` ohne `url` ist erlaubt. Die **Quelle** trägt weiterhin nur `url`; bei `mode: 'source'` werden `urls` geprüft, aber nicht gespeichert.
-  - **Nachsenden aus der Warteschlange (`Idempotency-Key`, seit `api 21`):** optionaler Header, 8–100 Zeichen `[A-Za-z0-9_-]`, ein anderes Format wird ignoriert ([lib/idempotency.js](../lib/idempotency.js)). Derselbe Schlüssel desselben Kontos liefert 24 h lang die erste Antwort unverändert (auch `research_created: true`) mit `Idempotent-Replayed: true`. Nur eine erfolgreiche Antwort belegt den Schlüssel, nach einem Fehler darf der Client ihn wiederverwenden. Er gilt je Route: derselbe Schlüssel an `POST /research` ist ein anderer. **Grenze:** der Speicher liegt im Prozess. Nach einem Server-Neustart (Deploy) legt die Wiederholung ausserhalb des 10-Minuten-Fensters ein zweites Fundstück an; eine Quelle mit `url` bleibt über ihre Adresse einmalig.
-  - **Unterstützung erkennen:** `GET /config` (`clientContract.api`) ist für ein `capture`-Token gesperrt (`403 DEVICE_SCOPE_FORBIDDEN`). Feld und Header darum immer mitschicken, ein älterer Server ignoriert beides, und die Antwort prüfen: fehlt in `research_item.urls` ein mitgeschickter Verweis (nach Normalisierung, innerhalb der 20), kennt der Server `urls` nicht. Für `Idempotency-Key` gibt es kein Vorab-Signal.
-- **`GET /sources/by-url?url=&book_id=`** ([routes/sources.js](../routes/sources.js)) — „liegt das schon in meiner Bibliothek?" vor dem Erfassen. Nur der eigene Pool; `linked_to_book` sagt, ob im Zielbuch schon zugeordnet.
-- **`GET /research?book_id=&q=&kind=&limit=`** ([routes/research.js](../routes/research.js)) — Bestandsblick aufs Recherche-Board: „habe ich zu dieser Seite schon etwas erfasst?" vor dem Erfassen, plus Suche im Warteschlangen-Fenster. Rein lesend, keine Nebenwirkung. Scope `content:read`, Rolle `editor` auf dem Buch (Buch-ACL greift für ein Token exakt wie für eine Session — das Token löst auf den echten User auf).
-- **`POST /research/:id/scrape`** ([routes/research-scrape.js](../routes/research-scrape.js)) — den Link eines Fundstücks **serverseitig** lesen und Titel/Text/Herkunft/Linkbezeichnung daraus übernehmen. Body `{ url_id?, overwrite? }`, Antwort `{ item, filled[], skipped[], truncated, final_url }`. Rolle `editor`; **nicht** im `capture:write`-Scope (nur `content:write`).
-  - **Das ist das schlechtere der beiden Verfahren, und das ist Absicht.** Die Erweiterung liest das *gerenderte* Dokument im Tab des Nutzers — mit ausgeführtem JavaScript und der Sitzung des Nutzers — und bleibt damit der Weg erster Wahl. Dieser Endpunkt holt nach, was ohne Browser erreichbar ist, und existiert für die Lage, in der es keine Erweiterung gibt: ein aus der Android-App **geteilter** Link kommt als nackte URL an, und das Fundstück hätte sonst keinen Text (unauffindbar in Volltextsuche und Semantik-Index).
-  - **Es wird nie geraten:** kein KI-Aufruf, keine Zusammenfassung. Was zurückkommt, steht im Dokument (`og:*`/`<meta>`/`<title>` plus Haupttext ohne Navigation, Kopf-, Fuss- und Randbereiche).
-  - **Nicht-destruktiv per Default:** gefüllt wird nur, was leer ist; alles Übrige nennt `skipped` und bleibt stehen. `overwrite: true` ersetzt — die SPA fragt davor nach. `filled`/`skipped` tragen Feldnamen (`title`, `body`, `source`, `url_label`), `truncated` sagt, dass der Text an `BODY_MAX` gekappt wurde.
-  - `url_id` wählt **gezielt** einen der Links (gleiche Regel wie `POST /sources/from-research`); ohne Angabe gilt der erste. Die `url_id` bleibt beim Benennen **stabil** — der Weg ist ein gezieltes `UPDATE`, kein Neuschreiben der Link-Liste.
-  - **Reduzierte Ausgabeform für Device-Token-Requests** (`toClientItem` in [lib/research-validate.js](../lib/research-validate.js)): `id, kind, title, source, created_at, updated_at, body_snippet, urls[{url,label}]`. Der volle `body` geht **nicht** mit — er trägt bis zu `BODY_MAX` (20 000) Zeichen Seitentext, den die Erweiterung selbst hochgeladen hat, und würde sich bei jeder Dublettenprüfung zurückschicken; `body_snippet` ist der auf 200 Zeichen normalisierte Anriss. `urls` bleibt drin, weil die Frage ohne sie nicht beantwortbar wäre. Board-Zubehör (`tags`, `links`, `doc_*`, `pinned`, `archived`) fällt weg. **Die SPA-Antwort ist unverändert** — die Verzweigung hängt allein an `session.user.via === 'device_token'`.
-  - **`view=board`** — volle Item-Form wie die SPA (`body`, `pinned`, `archived`, `status`, `tags`, `links`, `has_image`, `has_doc`, `doc_name`), für die Board-Ansicht der Android-App. **Nur mit `content:write`** (`device`-Token); ein `capture`- oder Nur-Lese-Token bekommt `403 DEVICE_SCOPE_FORBIDDEN` von der Route. Explizit per Parameter, nicht am Token-Umfang abgeleitet: ausgelieferte Clients mit `device`-Token dekodieren die reduzierte Form und behalten sie.
-  - **`limit`**: Default 50 für Device-Token-Requests (beide Formen), Maximum 200; ein unbrauchbarer Wert (0, negativ, Text) fällt auf den Default zurück statt 400 zu werfen. Ohne Token-Kontext (SPA) gilt weiterhin **kein** Limit, sofern keines mitgeschickt wird.
-  - **`offset`**: seitenweises Laden in jeder Sortierung (Offset statt Keyset, weil Titel-, Art- und Verknüpfungs-Sortierung keinen stabilen Spalten-Cursor haben). Weiterladen, bis eine Seite kürzer als `limit` ist; unbrauchbarer Wert → 0. Ändert sich das Board zwischen zwei Seiten, kann ein Fund doppelt oder gar nicht erscheinen — der Client dedupliziert per `id`.
-  - **`q` deckelt vorher bei `FTS_PREFILTER_LIMIT` = 500**: die Suche läuft als FTS5-Vorfilter über den Index und holt höchstens 500 Treffer, die erst danach gefiltert, sortiert und auf `limit` gekürzt werden. Bei sehr breiten Queries in sehr grossen Büchern liegen Funde jenseits davon ausserhalb der Antwort — **der Client soll die Grenze spiegeln** und breite Queries als „unvollständig" kennzeichnen statt als „nicht vorhanden".
-  - **`kind`** filtert über `LIST_FILTER_KINDS` (`note, link, quote, fact, image, document`); ein unbekannter Wert wird ignoriert, nicht abgewiesen.
-  - Fehler: `400 INVALID_ID` (fehlendes/ungültiges `book_id`), `403 DEVICE_SCOPE_FORBIDDEN` (Scope fehlt — das Gate greift **vor** der Route, es wird nichts geladen), `403 NO_BOOK_ACCESS` (kein Zugriff aufs Buch), `403 INSUFFICIENT_ROLE` (nur `viewer`, `detail: { actual, required }`), `401 NOT_LOGGED_IN` (Token ungültig/widerrufen/abgelaufen).
-- **URL-Vergleich** über [lib/url-normalize.js](../lib/url-normalize.js) (pure): Fragment weg, `www.` weg, `http`→`https`, Standard-Port weg, Tracking-Parameter (`utm_*`, `fbclid`, …) weg, Query sortiert, Trailing-Slash weg. Bewusst konservativ — `ref` bleibt stehen, weil manche Seiten darüber ausliefern, was sie zeigen. Verglichen wird in JS über den Pool des Users, **nicht** über eine abgeleitete `url_norm`-Spalte: die müsste jeder Schreibpfad mitpflegen und würde genau dort wegdriften; eine persönliche Bibliothek hat zwei- bis dreistellig viele Einträge (gleiche Begründung wie der Freitextfilter in `routes/sources.js`).
-- **Metadaten-Ernte passiert im Client**, nicht hier: kein Endpunkt ruft fremde URLs ab (keine SSRF-Fläche), und die Erweiterung hat den DOM ohnehin — auch hinter Login und Paywall. Für kanonische Angaben reicht das vorhandene `GET /sources/lookup?doi=`.
-- **Kein Job, kein `callAI`:** erfassen erschließt nichts, es legt ab.
-
-### Fehlercodes: der verbindliche Vertrag
-
-Jede Fehlerantwort ist JSON mit dem Feld `error_code` (Ausnahmen unten). **Diese Tabelle ist vollständig** für alles, was ein `capture`-Token treffen kann — ein Client-Autor soll die Codes hier lesen und nicht aus dem Quelltext ableiten oder erfinden müssen. Kommt ein Code hinzu, gehört er in dieselbe Tabelle.
-
-**Gate und Auth** (laufen vor jeder Route, [server.js](../server.js) → [lib/device-scopes.js](../lib/device-scopes.js)):
-
-| `error_code` | HTTP | Wann | Endpunkt |
-|---|---|---|---|
-| `NOT_LOGGED_IN` | 401 | `swd_`-Token fehlt, ist unbekannt, widerrufen oder abgelaufen; oder der User ist `suspended`/`deleted` | alle |
-| `DEVICE_SCOPE_FORBIDDEN` | 403 | Methode+Pfad stehen in keiner Allowlist des Tokens. Greift **vor** der Route — es wird nichts geladen und nichts geschrieben | alle |
-| `DEMO_TOKEN_FIXED` | 403 | Versuch, ein ENV-festgenageltes Demo-Token zu widerrufen/löschen | `POST /me/device-tokens/:id/revoke`, `DELETE /me/device-tokens/:id`. **Mit einem `capture`-Token nicht erreichbar** (`/me/*` ist nicht allowlistet → vorher `DEVICE_SCOPE_FORBIDDEN`); nur über die Browser-Session des Demo-Users |
-| `DEMO_UPLOAD_TOO_LARGE` | 413 | Nur Demo-Konto ([lib/demo-guard.js](../lib/demo-guard.js)): Body über 32 MB oder ohne `Content-Length`. `params.mb` nennt die Grenze | alle mit Body |
-| `DEMO_BUSY` | 429 | Nur Demo-Konto: zu viele grosse Uploads gleichzeitig oder zu viele wartende Jobs. Trägt `Retry-After: 30` | alle mit Body, `POST /jobs/*` |
-| `SHUTTING_DOWN` | 503 | Server wird gerade gestoppt/neu gestartet (Deploy); kommt nur auf einer schon offenen Verbindung, neue Verbindungen werden abgelehnt. Trägt `Retry-After: 5` — wie einen Netzfehler behandeln und erneut versuchen. Es wurde nichts geschrieben | alle |
-
-**Buch-ACL** ([lib/acl.js](../lib/acl.js)) — greift auf jeder Route mit `book_id`, gleich ob Session oder Token:
-
-| `error_code` | HTTP | Wann | Endpunkt |
-|---|---|---|---|
-| `INVALID_BOOK_ID` | 400 | `book_id` keine positive Ganzzahl | nur `:book_id`-URL-Routen (`aclParamGuard`). Auf den Capture-Endpunkten unerreichbar: die validieren vorher selbst und antworten `BOOKID_REQ` bzw. `INVALID_ID` |
-| `NOT_LOGGED_IN` | 401 | keine Session/kein gültiges Token. **Der einzige 401 des Erfassungs-Pfads** — die book-scoped Router prüfen den Login nicht mehr selbst vor dem Guard | alle `book_id`-Routen |
-| `NO_BOOK_ACCESS` | 403 | Buch existiert nicht **oder** der User hat gar keine `book_access`-Row darauf (beides ununterscheidbar — Absicht) | alle `book_id`-Routen |
-| `INSUFFICIENT_ROLE` | 403 | Rolle zu niedrig. Trägt `detail: { actual, required }`, z.B. `{ actual: 'viewer', required: 'editor' }` — **die Meldung, die dem Nutzer die Ursache nennt** | alle `book_id`-Routen |
-
-**Welcher 400-Code bei fehlendem `book_id`** — die Regel, damit ein Client-Autor nicht raten muss: `BOOKID_REQ`, wenn `book_id` im **Body** steht (`POST /research`, `POST /capture`), `INVALID_ID`, wenn es als **Query-Parameter** kommt (`GET /research`, `GET /sources`, …), und `INVALID_BOOK_ID`, wenn es Teil des **Pfads** ist (`aclParamGuard`). Historisch gewachsen und bewusst nicht vereinheitlicht: die Codes stehen in ausgelieferten Clients, und ein Umbenennen brächte nur Kosmetik. Ein Client, der alle drei auf dieselbe Meldung abbildet, liegt richtig.
-
-**`POST /capture`** ([routes/capture.js](../routes/capture.js), Rolle `editor`):
-
-| `error_code` | HTTP | Wann |
-|---|---|---|
-| `NOT_LOGGED_IN` | 401 | keine Session/kein gültiges Token |
-| `BOOKID_REQ` | 400 | `book_id` fehlt oder ist keine positive Ganzzahl |
-| `INVALID_VALUE` | 400 | Feldwert nicht in der Whitelist. Trägt `params: { field, allowed }` — `field: 'mode'` (`research\|source\|both`), `field: 'csl_type'`, `field: 'authors'\|'editors'` (kein Array, oder ein Element weder String noch Objekt mit String-Namensteilen `family`/`given`/`literal`) |
-| `INVALID_URL` | 400 | `url` oder ein Eintrag in `urls` ist nicht normalisierbar, kein `http(s)` oder länger als 2000 Zeichen. Trägt `params: { max }`. Abgewiesen wird der ganze Request, keine Adresse wird gekürzt |
-| `INVALID_FIELD` | 400 | ein Textfeld (`title`, `body`, `source`, …) ist weder String noch `null`, oder `urls` ist kein Array. Trägt `params: { field }` |
-| `EMPTY` | 400 | Fundstück ohne Titel **und** ohne Text **und** ohne URL (`url` oder `urls`) (`mode` ≠ `source`) |
-| `SOURCE_IDENTITY_REQ` | 400 | Quellen-Entwurf ohne Titel und ohne Person (`mode` ∈ `source\|both`); eine Person aus Leerzeichen zählt nicht |
-
-Eine Person in `authors`/`editors`, deren «`given` `family`» eine Organisation bezeichnet (z. B. `{given: 'Contributors to Wikimedia', family: 'projects'}`), speichert der Server als `{literal: 'Contributors to Wikimedia projects'}`. `isbn`, `doi` und `container_title` werden auf diesem Weg **nie abgewiesen**: eine ISBN mit falscher Prüfziffer, eine DOI ausserhalb der Form `10.NNNN/…` oder ein Werktitel, der nur eine Webadresse ist, fällt still weg (die Quelle trägt dort `null`), der Rest wird angelegt. Regel: [docs/quellen.md](quellen.md#feldprüfung-der-schreibwege).
-| `CITEKEY_TAKEN` | 409 | `UNIQUE(owner_email, citekey)` verletzt. Der Entwurf trägt bewusst keinen `citekey`, der Fall ist praktisch ein Wettlauf |
-
-**Recherche-Board** ([routes/research.js](../routes/research.js), Rolle `editor`) — `GET /research`, `GET /research/tags`, `POST /research`, `POST /research/:id/{image,doc,scrape}`:
-
-| `error_code` | HTTP | Wann | Endpunkt |
-|---|---|---|---|
-| `NOT_LOGGED_IN` | 401 | keine Session/kein gültiges Token. Kommt aus dem Buch-Guard ([lib/acl.js](../lib/acl.js)) — der Router hat keine eigene Login-Prüfung davor, und damit auch keinen zweiten Code für dieselbe Lage | alle |
-| `BOOKID_REQ` | 400 | `book_id` fehlt/ungültig | `POST /research` |
-| `INVALID_ID` | 400 | `book_id` (Query) bzw. `:id` (Pfad) fehlt/ungültig | `GET /research`, `GET /research/tags`, alle `/:id/*` |
-| `EMPTY` | 400 | weder Titel noch Text noch `http(s)`-URL | `POST /research` |
-| `INVALID_URL` | 400 | eine der `urls` ist kein `http(s)`, nicht normalisierbar oder länger als 2000 Zeichen (`params: { max }`). Abgewiesen wird der ganze Request — keine URL fällt still weg, keine wird gekürzt | `POST /research` |
-| `INVALID_FIELD` | 400 | `title`/`body`/`source` ist weder String noch `null`. Trägt `params: { field }` | `POST /research` |
-| `SEARCH_FAILED` | 503 | die Volltextsuche (`q`) ist gescheitert. Es kommt **keine** ungefilterte Liste zurück — wie einen vorübergehenden Fehler behandeln und erneut versuchen | `GET /research?q=` |
-| `DUPLICATE_URL` | 409 | eine der `urls` liegt (normalisiert: `www.`, Trailing-Slash, Tracking-Parameter, http/https, siehe [lib/url-normalize.js](../lib/url-normalize.js)) schon an einem nicht archivierten Fundstück **desselben Buchs**. Antwort trägt `existing_id` (auch in `params.existing_id`, dazu `params.title`). **Übersteuerbar** mit `allow_duplicate: true` im Body — zwei verschiedene Zitate aus derselben Seite sind zwei Fundstücke. Ein Client, der wortgleiche Doppelklicks abfangen will, nimmt `POST /capture` (gibt das Bestehende zurück statt 409) | `POST /research` |
-| `INVALID_KIND` | 400 | `kind` nicht in `note, link, quote, fact` (`image`, `document`, `transcript` entstehen nur über den jeweiligen Upload; ein unverändert mitgeschicktes `kind` gilt nicht als Wechsel) | `PATCH /research/:id` — **nicht allowlistet** (kein `PATCH` im Capture-Scope); hier nur genannt, weil `kind` sonst wie ein prüfender Wert aussieht: bei `POST` wird ein unbekannter `kind` **still** auf `note` gesetzt, nicht abgewiesen |
-| `INVALID_STATUS` | 400 | `status` nicht in `offen, in_arbeit, eingearbeitet, verworfen` | `PATCH /research/:id` — wie `INVALID_KIND` **nicht allowlistet**; die Einarbeitungs-Achse des Status-Boards wird ausschliesslich per `PATCH` gesetzt, `POST /research` kennt das Feld nicht (jedes neue Fundstück startet auf `offen`) |
-| `ITEM_NOT_FOUND` | 404 | Fundstück-Id existiert nicht | `/research/:id/{image,doc}` |
-
-Bei den Upload-Wegen (`/research/:id/{image,doc,audio}`) laufen Id-Prüfung und Buch-ACL **vor** dem Body-Parser: ein Unberechtigter bekommt `403` (bzw. `404`), ohne dass der Server den Body liest — nie ein `413`.
-| `NO_IMAGE` | 400 | leerer Body oder kein `image/*`-Content-Type | `POST /research/:id/image` |
-| `IMAGE_INVALID` | 400 | `sharp` kann das Bild nicht lesen/normalisieren | `POST /research/:id/image` |
-| `NO_DOC` | 400 | leerer Body, kein `application/pdf`-Content-Type, oder 0 Bytes | `POST /research/:id/doc` |
-| `DOC_TOO_LARGE` | 413 | PDF über 25 MB. **In der Praxis kommt der Client hier nicht an:** der Body-Parser hat dieselbe Schwelle und antwortet vorher mit 413 **ohne** `error_code` (siehe unten) | `POST /research/:id/doc` |
-| `DOC_NOT_PDF` | 415 | Magic-Bytes sind nicht `%PDF-` | `POST /research/:id/doc` |
-| `DOC_UNREADABLE` | 400 | Parser-Fehler (verschlüsselt, beschädigt) | `POST /research/:id/doc` |
-| `NO_URL` | 400 | Fundstück hat keinen Link zum Lesen (bzw. `url_id` gehört nicht dazu) | `POST /research/:id/scrape` |
-| `INVALID_URL` | 400 | der Link ist keine gültige `http(s)`-Adresse | `POST /research/:id/scrape` |
-| `SCRAPE_BLOCKED` | 400 | Ziel zeigt nicht ins offene Netz (loopback/privat/link-local). Der Request geht **nicht** raus, und **jeder** Redirect-Hop wird erneut geprüft | `POST /research/:id/scrape` |
-| `SCRAPE_NOT_HTML` | 400 | `content-type` ist keine Webseite. Ein PDF gehört über `POST /research/:id/doc` ans Fundstück | `POST /research/:id/scrape` |
-| `SCRAPE_EMPTY` | 422 | erreicht, aber ohne Text — typischerweise eine Seite, die ihren Inhalt erst im Browser zusammensetzt. **Kein Fehler des Clients:** hier ist die Browser-Erweiterung der Weg, weil sie das gerenderte Dokument liest | `POST /research/:id/scrape` |
-| `SCRAPE_HTTP_ERROR` | 502 | das Ziel antwortet nicht-2xx (oder mit einem Redirect ohne `location` / zu langer Kette) | `POST /research/:id/scrape` |
-| `SCRAPE_TOO_LARGE` | 502 | Dokument über 5 MB (angekündigt oder beim Lesen gezählt) | `POST /research/:id/scrape` |
-| `SCRAPE_UNAVAILABLE` | 502 | Ziel nicht auflösbar/nicht erreichbar | `POST /research/:id/scrape` |
-| `SCRAPE_FAILED` | 502 | unerwarteter Fehler beim Lesen (Sammelcode) | `POST /research/:id/scrape` |
-| `SCRAPE_TIMEOUT` | 504 | Ziel hat 12 s nicht geantwortet | `POST /research/:id/scrape` |
-
-**Quellen-Bibliothek** ([routes/sources.js](../routes/sources.js), [routes/sources-doc.js](../routes/sources-doc.js)):
-
-| `error_code` | HTTP | Wann | Endpunkt |
-|---|---|---|---|
-| `NOT_LOGGED_IN` | 401 | keine Session/kein gültiges Token | `GET /sources/{pool,by-url}`, `POST /sources`, `POST /sources/:id/doc` |
-| `INVALID_ID` | 400 | `book_id`/`exclude_book_id`/`:id` fehlt oder ist keine positive Ganzzahl | `GET /sources`, `GET /sources/{pool,stats}`, `GET /sources/by-url`, `POST /sources`, `POST /sources/:id/{link,doc}` |
-| `INVALID_VALUE` | 400 | `csl_type` nicht in `CSL_TYPES`, `authors`/`editors` kein Array bzw. ein Element ohne String-Namensteile, `archived` nicht `true\|false\|0\|1`. Trägt `params: { field, allowed }` | `POST /sources` |
-| `INVALID_ISBN` | 400 | `isbn` ist keine ISBN-10/13 mit gültiger Prüfziffer. Trägt `params: { field }` | `POST /sources` |
-| `INVALID_DOI` | 400 | `doi` nicht in der Form `10.NNNN/…` (doi.org-Link und `doi:`-Präfix sind gültig). Trägt `params: { field }` | `POST /sources` |
-| `CONTAINER_TITLE_URL` | 400 | `container_title` ist nur eine Webadresse. Trägt `params: { field }` | `POST /sources` |
-| `INVALID_URL` | 400 | `url` ist kein `http(s)` bzw. nicht normalisierbar | `POST /sources`, `GET /sources/by-url` |
-| `SOURCE_IDENTITY_REQ` | 400 | weder Titel noch Person — ein Verzeichniseintrag, der nichts benennt | `POST /sources` |
-| `URL_REQ` | 400 | `?url=` fehlt | `GET /sources/by-url` |
-| `NOT_FOUND` | 404 | Quelle existiert nicht — bei `by-url`: **kein Treffer im eigenen Pool** (der Normalfall vor dem Erfassen, kein Fehler) | `GET /sources/by-url`, `POST /sources/:id/{link,doc}` |
-| `NOT_SOURCE_OWNER` | 403 | Quelle gehört einem anderen Konto. Zuordnen und Anhängen sind Pool-Hoheit, nicht Buch-Rechte — ein Buch-Editor darf fremde Bibliothekseinträge nicht verteilen | `POST /sources/:id/{link,doc}` |
-| `CITEKEY_TAKEN` | 409 | `UNIQUE(owner_email, citekey)` verletzt | `POST /sources` |
-| `NO_DOC` | 400 | leerer Body / kein `application/pdf` / 0 Bytes | `POST /sources/:id/doc` |
-| `DOC_TOO_LARGE` | 413 | PDF über 25 MB — dieselbe Einschränkung wie oben: der Body-Parser antwortet vorher mit 413 ohne `error_code` | `POST /sources/:id/doc` |
-| `DOC_NOT_PDF` | 415 | Magic-Bytes sind nicht `%PDF-` | `POST /sources/:id/doc` |
-| `DOC_UNREADABLE` | 400 | Parser-Fehler | `POST /sources/:id/doc` |
-| `LOOKUP_PARAM_REQUIRED` | 400 | weder `doi=` noch `isbn=` | `GET /sources/lookup` |
-| `LOOKUP_PARAM_AMBIGUOUS` | 400 | `doi=` **und** `isbn=` zugleich | `GET /sources/lookup` |
-| `INVALID_DOI` | 400 | `doi` nicht normalisierbar | `GET /sources/lookup` |
-| `INVALID_ISBN` | 400 | `isbn` nicht normalisierbar (Prüfziffer/Länge) | `GET /sources/lookup` |
-| `LOOKUP_NOT_FOUND` | 404 | Register kennt die Kennung nicht | `GET /sources/lookup` |
-| `LOOKUP_UNAVAILABLE` | 502 | Crossref/OpenLibrary nicht erreichbar | `GET /sources/lookup` |
-| `LOOKUP_FAILED` | 502 | Fremd-Dienst antwortet, aber unbrauchbar | `GET /sources/lookup` |
-
-**Zwei Antworten ohne `error_code`** — der Server hat keinen globalen Express-Fehler-Handler, der Body-Parser antwortet also mit Express' Default (HTML, kein JSON). Der Client darf beim Parsen der Fehlerantwort nicht davon ausgehen, JSON zu bekommen:
-
-| HTTP | Wann |
-|---|---|
-| 413 | Body über dem Parser-Limit (PDF > 25 MB, Bild > 12 MB, JSON > 256 kB) — **vor** dem Handler, also ohne `DOC_TOO_LARGE` |
-| 400 | JSON-Body syntaktisch kaputt |
-
-### Grenzwerte, die der Client spiegeln soll
-
-Textfelder werden **still gekürzt, nicht abgewiesen** (`cleanStr` in [lib/research-validate.js](../lib/research-validate.js)) — wer das nicht spiegelt, zeigt dem Nutzer einen Text, der so nie gespeichert wurde. Die Upload-Limits dagegen werfen.
-
-| Grenze | Wert | SSoT |
-|---|---|---|
-| `TITLE_MAX` | 300 Zeichen | [lib/research-validate.js](../lib/research-validate.js) |
-| `BODY_MAX` | 20 000 Zeichen | [lib/research-validate.js](../lib/research-validate.js) |
-| `SOURCE_MAX` | 1 000 Zeichen | [lib/research-validate.js](../lib/research-validate.js) |
-| `TAG_MAX` / `MAX_TAGS` | 60 Zeichen / 20 Tags | [lib/research-validate.js](../lib/research-validate.js) |
-| `URL_MAX` / `MAX_URLS` | 2 000 Zeichen / 20 URLs | [lib/research-validate.js](../lib/research-validate.js) |
-| `URL_LABEL_MAX` | 300 Zeichen | [lib/research-validate.js](../lib/research-validate.js) |
-| `SNIPPET_MAX` | 200 Zeichen (`body_snippet` in der Client-Form) | [lib/research-validate.js](../lib/research-validate.js) |
-| `CLIENT_LIST_LIMIT` / `LIST_LIMIT_MAX` | 50 (Default am Token) / 200 (Maximum) | [lib/research-validate.js](../lib/research-validate.js) |
-| `FTS_PREFILTER_LIMIT` | 500 Treffer vor Filter/Sortierung | [lib/research-validate.js](../lib/research-validate.js) |
-| Bild-Upload | 12 MB | [routes/research.js](../routes/research.js) (`rawImage`) |
-| Scrape: Timeout / Dokumentgrösse / Redirect-Hops | 12 s / 5 MB / 5 | [lib/url-scrape.js](../lib/url-scrape.js) |
-| PDF-Upload | 25 MB | [lib/pdf-extract.js](../lib/pdf-extract.js) (`MAX_INPUT_BYTES`) |
-| Gespeicherter PDF-Text | 200 000 Zeichen, danach `doc_truncated: true` | [lib/pdf-extract.js](../lib/pdf-extract.js) (`MAX_TEXT_CHARS`) |
-| Dateiname eines Anhangs (`?name=`) | 200 Zeichen | [lib/pdf-attachment.js](../lib/pdf-attachment.js) (`DOCNAME_MAX`) |
-| JSON-Body `POST /capture` | 256 kB | [routes/capture.js](../routes/capture.js) |
-
-### Demo-Instanz: ein Buch zum Nicht-Hineinschreiben
-
-Der Demo-Seed legt **zwei** Bücher an ([lib/demo-book.js](../lib/demo-book.js), aufgerufen aus [lib/demo-user.js](../lib/demo-user.js)#`seedDemoContent`):
-
-| Buch | Besitzer | Rolle des Demo-Users | Wofür |
-|---|---|---|---|
-| „Beispiel: Die Verwandlung" | der Demo-User selbst | `owner` | der normale Erfassungs-Pfad |
-| „Fremdes Buch" | ein erfundenes Konto auf `example.org` | `viewer` | der **verweigerte** Pfad |
-
-**Why:** eine Store-Prüfung soll sehen, dass die Erweiterung ein fehlendes Recht *benennt* statt stumm zu scheitern. Mit nur einem eigenen Buch ist das nicht vorführbar. Auf dem zweiten Buch beantwortet der Server jeden Schreibversuch mit `403 INSUFFICIENT_ROLE` + `detail: { actual: 'viewer', required: 'editor' }`, während `GET /content/books` **beide** Bücher listet (mit `role` und `owner_email` pro Zeile) — Lesen geht, Schreiben nicht, und der Grund steht in der Antwort.
-
-Die Besitzer-Adresse **muss** auf `example.org` lauten (RFC 2606, nie vergeben): `GET /content/books` gibt `owner_email` heraus, und der Prüfer sieht die Antwort — dort darf keine echte Adresse stehen, auch keine interne. Der Seed ist idempotent über die Besitz-Row, nicht über den Buchnamen: Serverstart und `demo-reset.timer` laufen beliebig oft, und den Namen darf der Prüfer ändern. Gegated durch [tests/unit/demo-foreign-book.test.js](../tests/unit/demo-foreign-book.test.js) und [tests/integration/demo-seed-acl.test.js](../tests/integration/demo-seed-acl.test.js).

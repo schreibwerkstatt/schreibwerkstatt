@@ -1,4 +1,4 @@
-// Unit: KI-Warum-Fragen (docs/finetuning.md#warum-familie): je Warum-Karte
+// Unit: KI-Warum-Fragen (docs/finetuning/kernwissen.md#warum-familie): je Warum-Karte
 // Leserfragen per KI, Antworten sind geprüfte Fassungen der Karte, die noch
 // keine Vorlagen-Frage trägt; Fragen ohne
 // alle Namen, mit fremdem Namen oder mit zitiertem Titel fallen weg; der

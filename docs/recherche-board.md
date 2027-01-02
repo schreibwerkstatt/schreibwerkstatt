@@ -6,7 +6,7 @@ Karte `rechercheCard`, Routen `/research`, Status-SSoT [lib/research-validate.js
 
 ## Reihenfolge in der Spalte
 
-Bedienung wie im [Ideen-Board](ideen-board.md), geteilter Kern [board-column-sort.js](../public/js/cards/board-column-sort.js) ([DESIGN.md](../DESIGN.md#spalten-sortierung-board-col-sort)): im Spaltenkopf **Angelegt / Bearbeitet / A–Z**, zweiter Klick kehrt um, Reset holt die ursprüngliche Position zurück. Gehalten als `columnSort` im Filter-Scope `recherche` (pro Buch, localStorage). Die Combobox «Sortieren nach» gilt nur für die Liste und ist im Status-Board ausgeblendet.
+Bedienung wie im [Ideen-Board](ideen-board.md), geteilter Kern [board-column-sort.js](../public/js/cards/board-column-sort.js) ([DESIGN.md](design/boards.md#spalten-sortierung-board-col-sort)): im Spaltenkopf **Angelegt / Bearbeitet / A–Z**, zweiter Klick kehrt um, Reset holt die ursprüngliche Position zurück. Gehalten als `columnSort` im Filter-Scope `recherche` (pro Buch, localStorage). Die Combobox «Sortieren nach» gilt nur für die Liste und ist im Status-Board ausgeblendet.
 
 - **Ursprüngliche Position = `research_items.sort_order`**, in der DB. Das Board ist buchweit geteilt, die Reihenfolge also auch: alle Mitarbeitenden sehen dieselbe. `0` = nie einsortiert, steht oben, neueste zuerst.
 - **Der Server rechnet die neue Reihenfolge** (`PUT /research/order`, [db/research-order.js](../db/research-order.js)). Der Browser schickt, was die Spalte nach dem Drop zeigt; eingeordnet wird in den ganzen Bestand der Stufe. **Why:** die Filter greifen im SQL, der Browser kennt die ausgeblendeten und archivierten Fundstücke nicht, sie verlören sonst ihren Platz.

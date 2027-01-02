@@ -1,5 +1,5 @@
 'use strict';
-// Figuren-Auswahl des Abschnitts-Chats (docs/chats.md#abschnitts-chat).
+// Figuren-Auswahl des Abschnitts-Chats (docs/chats/abschnitts-chat.md#abschnitts-chat).
 //
 // Block 1 trägt die Figuren des Kapitels — so, wie die Figurenanalyse sie dem
 // Kapitel zugeordnet hat. Diese Zuordnung entsteht nur beim Analyselauf; ein

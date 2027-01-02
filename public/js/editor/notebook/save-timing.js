@@ -22,8 +22,11 @@ export const SAVE_RETRY_MAX_MS = 120000;
 // Fehlerklassen, bei denen der Timer greift: nur die, die sich von selbst
 // erledigen. `auth` wartet auf das Neu-Anmelden (Session-Banner), `conflict`
 // auf den nächsten Save bzw. die Auflösung — ein Timer brächte dort nur
-// wiederholte 401 bzw. Merges ohne neuen Stand.
-const TIMED_RETRY_KINDS = new Set(['network', 'server']);
+// wiederholte 401 bzw. Merges ohne neuen Stand. `locked` (fremde Lektorats-
+// Sperre) läuft ab bzw. wird aufgehoben, ohne dass der Browser davon erfährt:
+// nur der Timer fragt nach, Autosave und Fokus-Retry nicht (save-errors.js) —
+// sonst ginge nach jeder Tipp-Pause ein abgewiesener PUT raus.
+const TIMED_RETRY_KINDS = new Set(['network', 'server', 'locked']);
 
 export function wantsTimedRetry(kind) {
   return TIMED_RETRY_KINDS.has(kind);

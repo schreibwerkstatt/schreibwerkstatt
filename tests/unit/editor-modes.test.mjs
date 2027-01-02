@@ -13,7 +13,7 @@
 //      → editMode/editDirty=false → checkDone=false.
 //  I5  Chat und Prüfmodus stehen nebeneinander: weder der Abschnitts-Chat noch das
 //      Wechseln der Leiste fasst checkDone an, ein Verlaufseintrag schliesst den Chat nicht.
-//  I6  Alle Leisten-Toggles laufen über `_setAside`.
+//  I6  Alle Leisten-Toggles laufen über `toggleAside` und aside-change.js.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -133,11 +133,11 @@ test('I5: Chat und Leistenwechsel lassen den Prüfmodus stehen, der Verlauf den 
 });
 
 // ── I6: ein Weg in die Leiste ───────────────────────────────────────────────
-test('I6: Leisten-Toggles belegen die Leiste nur über _setAside', () => {
+test('I6: Leisten-Toggles gehen über toggleAside, Öffnen und Schliessen über aside-change.js', () => {
   const src = read('public/js/app/app-view.js');
-  // Öffnen und Schliessen haben je einen Weg (mit Bewegung, app/layout-move.js); beide enden in _setAside.
+  // Dass sonst niemand den Zustand schreibt: aside-split-single-place.test.mjs.
   const expected = {
-    closeAside: [/this\._setAside\(/], _openAside: [/this\._setAside\(/],
+    closeAside: [/moveAsides\(this, \{ type: 'close'/], _openAside: [/changeAsides\(this, action\)/],
     ...Object.fromEntries(['toggleAside', 'toggleChapterIdeenCard']
       .map(name => [name, [/this\.closeAside\(/, /this\._openAside\(/]])),
   };
@@ -145,11 +145,9 @@ test('I6: Leisten-Toggles belegen die Leiste nur über _setAside', () => {
     assert.ok(src.includes(`async ${name}() { return this.toggleAside('${slot}'); }`), `${name} geht über toggleAside`);
   }
   for (const [name, calls] of Object.entries(expected)) {
-    const m = src.match(new RegExp(`\\n  (?:async )?${name}\\s*\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n  \\}`));
+    const m = src.match(new RegExp(`\\n  (?:async )?${name}\\s*\\([^\\n]*\\{[\\s\\S]*?\\n  \\}`));
     assert.ok(m, `${name} gefunden`);
     for (const call of calls) assert.match(m[0], call, `${name}: ${call}`);
-    assert.doesNotMatch(m[0], /this\.(show(Chat|Ideen|Reference)Card|asideSlot)\s*=(?!=)/,
-      `${name} schreibt die Leiste nicht an _setAside vorbei`);
   }
 });
 

@@ -13,7 +13,7 @@
          x-effect="currentPage?.id; dismissed = _read()"
          x-show="!dismissed" x-cloak class="feature-tip page-aha" role="note">
       <span class="feature-tip__text" x-text="t('page.aha.text')"></span>
-      <button type="button" class="feature-tip__action" :disabled="checkLoading" @click="runCheck(); _dismiss()" x-text="t('page.aha.action')"></button>
+      <button type="button" class="feature-tip__action" :disabled="checkLoading" @click="runCheck('tip'); _dismiss()" x-text="t('page.aha.action')"></button>
       <button type="button" class="icon-btn icon-btn--ghost feature-tip__close" @click="_dismiss()" :data-tip="t('page.aha.dismiss')" :aria-label="t('page.aha.dismiss')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
       </button>
@@ -137,7 +137,7 @@
   <template x-if="canEdit()">
     <div class="card-empty-actions">
       <button type="button" class="primary" @click="startEdit()"
-              :disabled="checkLoading || saveApplying != null || originalHtml === null"
+              :disabled="!canStartEdit()"
               x-text="t('editor.btn.startWriting')"></button>
       <button type="button" class="danger" @click="deleteCurrentPage()"
               x-text="t('editor.btn.deleteEmptyPage')"></button>

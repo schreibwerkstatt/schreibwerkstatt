@@ -12,8 +12,8 @@
 
 const express = require('express');
 const {
-  makeJobLogger, updateJob, completeJob, failJob,
-  createJob, enqueueJob, findActiveJobId, jsonBody, startBookJob, i18nError, setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
+  makeJobLogger, completeJob, failJob,
+  jsonBody, startBookJob, i18nError, setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
 const plotDb = require('../../db/plot');
 const appSettings = require('../../lib/app-settings');
 const embed = require('../../lib/embed');
@@ -24,7 +24,7 @@ const logger = require('../../logger');
 const { decorateSemanticHits, learningPayload } = require('../../lib/semantic-learning/runtime');
 const rerank = require('../../lib/rerank');
 const { beatQuery } = require('../../lib/beat-search');
-const { ALL_PASSAGES, bestPerEntity, withSummaryScope, splitSummaries, orderWithSummaries } = require('../../lib/anchor-passages');
+const { occKey, toOcc, ALL_PASSAGES, bestPerEntity, withSummaryScope, splitSummaries, orderWithSummaries } = require('../../lib/anchor-passages');
 
 const beatAnchorRouter = express.Router();
 
@@ -35,13 +35,7 @@ const SCAN_KINDS = ['page', 'scene'];
 const TOP_K = 25;
 
 const { plainSnippet: _plainSnippet, makeLiveSnippets, pickSnippets } = require('../../lib/anchor-snippet');
-const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
-
-function _occKey(kind, entityId) { return `${kind}:${entityId}`; }
-function _toOcc(kind, entityId, score, snippet, source, rerankScore = null, learning = null) {
-  const isPage = kind === 'page';
-  return { kind, pageId: isPage ? entityId : null, sceneId: isPage ? null : entityId, score, snippet, source, rerankScore, learning };
-}
+const { scanAnchorItems, enqueueAnchorScopes } = require('./anchor-run');
 
 // Fundstellen eines Beats sammeln. Query = titel + beschreibung. Semantisch (mit
 // interner FTS-Fusion) wenn das Embedding-Backend läuft, sonst reine FTS über den
@@ -141,8 +135,8 @@ async function _anchorBeat(bookId, beat, useSemantic, signalFn, minScore = 0, op
       // nie als Beleg und bleibt im Popover korrigierbar — sonst sähe das Modell
       // seine falsch Negativen nie.
       const hidden = h.learningAccepted === false && h.feedback?.label !== 1;
-      found.set(_occKey(h.kind, h.entity_id), {
-        ..._toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic', h.rerankScore ?? null, learningPayload(h)),
+      found.set(occKey(h.kind, h.entity_id), {
+        ...toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic', h.rerankScore ?? null, learningPayload(h)),
         ...(hidden ? { hidden: true } : {}),
       });
     }
@@ -158,7 +152,7 @@ async function _anchorBeat(bookId, beat, useSemantic, signalFn, minScore = 0, op
     catch (e) { logger.warn(`[beat-anchor] FTS "${beat.titel}" fehlgeschlagen: ${e.message}`); throw e; }
     for (const h of (r.hits || [])) {
       if (!own(h) || !inScope(h)) continue;
-      found.set(_occKey(h.kind, h.entity_id), _toOcc(h.kind, h.entity_id, null, _plainSnippet(h.snippet || h.title), 'trigger'));
+      found.set(occKey(h.kind, h.entity_id), toOcc(h.kind, h.entity_id, null, _plainSnippet(h.snippet || h.title), 'trigger'));
     }
   }
 
@@ -179,9 +173,6 @@ async function runBeatAnchorJob(jobId, bookId, userEmail) {
   const log = makeJobLogger(jobId);
   try {
     const signal = () => jobAbortSignal(jobId);
-    const throwIfAborted = () => {
-      throwIfSignalAborted(signal());
-    };
 
     const useSemantic = embed.isEnabled();
     setJobModel(jobId, useSemantic ? EMBED_PROVIDER : null, useSemantic ? embed.getConfig().model : null);
@@ -215,41 +206,22 @@ async function runBeatAnchorJob(jobId, bookId, userEmail) {
     for (const b of allBeats) {
       if (!anchoredIds.has(b.id)) plotDb.replaceBeatOccurrences(b.id, bookId, []);
     }
-    updateJob(jobId, { statusText: 'job.phase.beatAnchor', statusParams: { done: 0, total: beats.length }, progress: 5 });
 
-    let totalOcc = 0, totalHidden = 0;
-    let failed = 0;
     const snippetFor = makeLiveSnippets(bookId);
-    for (let i = 0; i < beats.length; i++) {
-      throwIfAborted();
-      const beat = beats[i];
-      const promote = beat.status !== 'im_buch';
-      const minScore = promote ? promoteFloor : confirmFloor;
-      // Ein Fehler (Embedding-/Rerank-Endpunkt weg, kaputte Query) kostet nur diesen Beat:
-      // geloggt, übersprungen, seine bisherigen Fundstellen bleiben stehen (kein
-      // Full-Replace mit [] — ein Ausfall ist keine Aussage „nicht im Text"). Auch der
-      // Schreibschritt gehört dazu: verschwindet eine Seite/Szene zwischen Suche und
-      // Write (FK-Fehler), kostet das nur diesen Beat, nicht den Lauf.
-      try {
-        const rows = await _anchorBeat(bookId, beat, useSemantic, signal, minScore, {
+    const { occurrences: totalOcc, hidden: totalHidden, failed } = await scanAnchorItems({
+      jobId, log, signal, items: beats,
+      phase: 'job.phase.beatAnchor',
+      label: beat => `Beat-Anchor: Beat ${beat.id}`,
+      scan: async (beat) => {
+        const promote = beat.status !== 'im_buch';
+        const rows = await _anchorBeat(bookId, beat, useSemantic, signal, promote ? promoteFloor : confirmFloor, {
           promote, userEmail, snippetFor, rerankFloor, rerankMargin,
           restrictTo: plotDb.anchorFigureScope(beat.figure_ids),
         });
         // false = Beat während des Laufs gelöscht → nichts zu schreiben.
-        if (plotDb.replaceBeatOccurrences(beat.id, bookId, rows)) {
-          totalOcc += rows.filter(r => !r.hidden).length;
-          totalHidden += rows.filter(r => r.hidden).length;
-        }
-      } catch (e) {
-        if (e.name === 'AbortError') throw e;
-        failed++;
-        log.warn(`Beat-Anchor: Beat ${beat.id} übersprungen: ${e.message}`);
-      }
-      updateJob(jobId, {
-        statusText: 'job.phase.beatAnchor', statusParams: { done: i + 1, total: beats.length },
-        progress: 5 + Math.round(((i + 1) / Math.max(beats.length, 1)) * 90),
-      });
-    }
+        return plotDb.replaceBeatOccurrences(beat.id, bookId, rows) ? rows : null;
+      },
+    });
 
     log.info(`Beat-Anchor ${bookId}: ${beats.length} Beats, ${totalOcc} Fundstellen, ${totalHidden} vom Lernmodell ausgeblendet, ${failed} fehlgeschlagen (semantisch=${useSemantic}).`);
     // Kein Beat durchgekommen → Fehler statt `done`: ein `done`-Lauf zählt als
@@ -266,21 +238,12 @@ async function runBeatAnchorJob(jobId, bookId, userEmail) {
 // Nacht-Cron: hält den Ist-Index aller Bücher/User frisch (nach dem embed-Reindex).
 // Ein Anchor pro (Buch, User) mit Beats; Dedup gegen laufende Jobs.
 const { db } = require('../../db/schema');
-const { hasBookRole } = require('../../db/book-access');
 async function anchorAllBooks() {
-  const scopes = db.prepare('SELECT DISTINCT book_id, user_email FROM plot_beats').all();
-  let enqueued = 0, skipped = 0;
-  const semantic = embed.isEnabled();
-  for (const { book_id, user_email } of scopes) {
-    // Zugriff entzogen → kein Lauf (gleiche Mindestrolle wie der manuelle Start).
-    if (!hasBookRole(book_id, user_email, 'editor')) { skipped++; continue; }
-    // Ohne fertigen Index würde der Lauf nur mit anchorNoIndex scheitern.
-    if (semantic && !retrieval.indexReady(book_id)) { skipped++; continue; }
-    if (findActiveJobId('beat-anchor', book_id, user_email)) { skipped++; continue; }
-    const jobId = createJob('beat-anchor', book_id, user_email, 'job.label.beatAnchor', null, book_id);
-    enqueueJob(jobId, () => runBeatAnchorJob(jobId, book_id, user_email));
-    enqueued++;
-  }
+  const { enqueued, skipped } = enqueueAnchorScopes({
+    type: 'beat-anchor', label: 'job.label.beatAnchor', minRole: 'editor',
+    scopes: db.prepare('SELECT DISTINCT book_id, user_email FROM plot_beats').all(),
+    run: runBeatAnchorJob,
+  });
   logger.info(`Beat-Anchor (Cron): ${enqueued} Scope(s) eingereiht, ${skipped} übersprungen (läuft bereits, kein Index oder kein Zugriff).`);
   return { enqueued, skipped };
 }

@@ -1,0 +1,116 @@
+{
+  "version": "7.8.6",
+  "date": "2027-01-02",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Figuren-Karte: «Innenleben analysieren» liest das ganze Buch und hält mit Textstelle fest, wie eine Figur unter Druck reagiert, was sie wann weiss und wie sie zu anderen steht. Abschnitts- und Buch-Chat nutzen das.",
+      "en": "Characters card: “Analyse inner life” reads the whole book and records, with text passages, how a character reacts under pressure, what they know and when, and how they see others. The section and book chats use it."
+    },
+    {
+      "kind": "neu",
+      "de": "Bucheditor: Im Menü beim Durchlese-Stand beginnst du eine neue Runde. Alle Abschnitte gelten wieder als offen, der Bearbeitungsstand bleibt, und auf Wunsch wird vorher eine Fassung gespeichert.",
+      "en": "Book editor: start a new round from the review progress menu. All sections count as open again, their editing status stays, and you can save a version first."
+    },
+    {
+      "kind": "neu",
+      "de": "Ideen-Leiste: Ziehe Ideen in eine andere Reihenfolge oder auf einen Eintrag im Seitenbaum, um sie dorthin zu verschieben. Sortieren kannst du auch nach Neuesten, Fälligkeit oder Alphabet.",
+      "en": "Ideas panel: drag ideas into a different order, or onto an entry in the page tree to move them there. You can also sort by newest, due date or alphabetically."
+    },
+    {
+      "kind": "neu",
+      "de": "Neue Tastenkürzel: Strg/⌘+Umschalt+L blendet die Leser-Kommentare im Notebook-Editor und im Bucheditor ein und aus. Strg/⌘+Umschalt+2 öffnet in der Kapitelbewertung die Ideen zum Kapitel.",
+      "en": "New shortcuts: Ctrl/⌘+Shift+L shows and hides reader comments in the notebook editor and the book editor. Ctrl/⌘+Shift+2 opens the chapter's ideas in the chapter review."
+    },
+    {
+      "kind": "neu",
+      "de": "Befehls-Palette: «Leisten tauschen» und «Alle Leisten schliessen» räumen die Spalte neben dem Text mit einem Griff auf.",
+      "en": "Command palette: “Swap side panels” and “Close all side panels” tidy up the column next to the text in one go."
+    },
+    {
+      "kind": "verbessert",
+      "de": "«ß» und «ss» gelten bei Namen als dieselbe Schreibung. Steht eine Figur als «Strauß» im Katalog und als «Strauss» im Text, wird sie überall gefunden und nicht doppelt angelegt.",
+      "en": "“ß” and “ss” now count as the same spelling in names. A character listed as “Strauß” is found as “Strauss” in the text and no longer created twice."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor: «Bearbeiten» steht im Kopf jetzt ganz vorn und abseits vom Lektorat. So startest du nicht mehr aus Versehen ein Lektorat.",
+      "en": "Notebook editor: “Edit” now comes first in the header, away from proofreading, so you no longer start a proofreading run by accident."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor: War ein Abschnitt gesperrt, speichert er sich von selbst, sobald die Sperre aufgehoben ist. Strg/⌘+S sichert auch den Titel, den du gerade bearbeitest.",
+      "en": "Notebook editor: if a section was locked, it saves itself as soon as the lock is lifted. Ctrl/⌘+S also saves the title you are editing."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: Fragst du nach dem weiteren Verlauf, schlägt er die empfohlenen Schritte gleich als Ideen vor. Widersprüche meldet er erst, wenn er beide Stellen im Zusammenhang gelesen hat.",
+      "en": "Book chat: when you ask how the story should continue, it offers its recommended steps as ideas right away. It reports contradictions only after reading both passages in context."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Seitenbaum und Leisten gleiten ruhiger auf und zu, auch bei grossen Büchern. Ist in den Systemeinstellungen «Bewegung reduzieren» aktiv, springt die App ohne Gleiten.",
+      "en": "The page tree and side panels open and close more smoothly, even with large books. If “reduce motion” is enabled in your system settings, the app jumps without gliding."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lese-Link: Weite Sprünge, etwa über das Verzeichnis oder «Weiterlesen», gleiten nur das letzte Stück und landen genau an der Stelle.",
+      "en": "Reading link: long jumps, for example from the table of contents or “continue reading”, glide only the last stretch and land exactly in the right place."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Knöpfe und Felder, die gerade nicht bedienbar sind, sehen jetzt überall gleich blass aus. So erkennst du sie auf einen Blick.",
+      "en": "Buttons and fields that are currently unavailable look equally faded everywhere, so you can spot them at a glance."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen-Leiste: Die Liste ist schlanker, mehr Ideen passen untereinander. Was in Arbeit ist, trägt einen kleinen Punkt, und «Anlegen» erscheint, sobald du etwas eintippst.",
+      "en": "Ideas panel: the list is slimmer, so more ideas fit on screen. Ideas in progress carry a small dot, and the add button appears as soon as you start typing."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Export, PDF, EPUB, Word und Suche zeigen jetzt den Buchnamen über dem Titel. So siehst du vor dem Export, um welches Buch es geht.",
+      "en": "Export, PDF, EPUB, Word and search now show the book name above the title, so you can see which book you are about to export."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Leisten neben dem Text: Strg/⌘+Umschalt+7 wechselt jetzt auch zwischen einer Leiste und der Ablage. Mit Esc brichst du das Verstellen einer Breite ab.",
+      "en": "Side panels: Ctrl/⌘+Shift+7 now also switches between a panel and the stash. Press Esc to cancel while resizing a panel."
+    },
+    {
+      "kind": "behoben",
+      "de": "Ist derselbe Abschnitt in zwei Tabs offen, übernimmt der zweite Tab den ungespeicherten Text des ersten nicht mehr. Das führte zu unnötigen Konflikten.",
+      "en": "When the same section is open in two tabs, the second tab no longer picks up the unsaved text of the first, which used to cause needless conflicts."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bearbeitungsstand: Nach dem Umbenennen oder Verschieben gilt ein Abschnitt nicht mehr als «seither bearbeitet». Nach einer Textänderung siehst du das dagegen sofort.",
+      "en": "Editing status: renaming or moving a section no longer marks it as edited since. After a text change, you now see that mark immediately."
+    },
+    {
+      "kind": "behoben",
+      "de": "Plot-Werkstatt: Passt ein neuer Beat nicht zum Filter, sagt dir ein Hinweis, dass er angelegt, aber ausgeblendet ist. Vor dem Löschen von Akten und Strängen steht jetzt, dass es sich nicht rückgängig machen lässt.",
+      "en": "Plot workshop: if a new beat does not match the filter, a note tells you it was created but is hidden. Before deleting acts and threads, you are now told that it cannot be undone."
+    },
+    {
+      "kind": "behoben",
+      "de": "Laufende Analysen zeigen ihren Fortschritt wieder, wenn du zwischendurch auf die Startseite gehst und zurückkommst.",
+      "en": "Running analyses show their progress again when you go to the home page in between and come back."
+    },
+    {
+      "kind": "behoben",
+      "de": "Lese-Link zum Gegenlesen: Hat jemand deinen Namen in einem anderen Browser übernommen oder ist das Review beendet, erklärt das jetzt eine Meldung. Entschiedene Vorschläge kann der Leser nicht mehr löschen.",
+      "en": "Review link: if someone took over your name in another browser or the review has ended, a message now explains it. Readers can no longer delete suggestions you have already decided on."
+    },
+    {
+      "kind": "behoben",
+      "de": "Leisten neben dem Text: Öffnest du zwei kurz nacheinander, gehen jetzt beide auf. Eine eben verstellte Breite bleibt auch nach dem Neuladen erhalten.",
+      "en": "Side panels: opening two in quick succession now shows both. A width you have just changed is kept after reloading."
+    },
+    {
+      "kind": "behoben",
+      "de": "Lange Abschnittstitel und Leads sind auf dem Handy jetzt immer ganz lesbar. Bisher fehlte nach dem Drehen des Geräts manchmal die zweite Zeile, bis du hineingetippt hast.",
+      "en": "Long section titles and leads are now always fully readable on your phone. After rotating the device, the second line was sometimes cut off until you tapped the field."
+    }
+  ]
+}

@@ -14,7 +14,7 @@
 //   4. Chips der Kopfzeile (Jahr-`.tag`, Ereignistyp-Badge) sind gleich hoch
 //      und vertikal bündig — hängt am echten CSS, darum hier statt im Harness.
 
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 const REF = '#reference-card';
@@ -80,53 +80,56 @@ test('Referenz-Slot: Figurenzeile springt in die Figurenkarte', async ({ page })
   }
 });
 
-// Geometrie der Kopfzeile: Chips verschiedener Bauart (`.tag` fürs Jahr,
-// `.gz-subtyp-badge` für den Ereignistyp) sitzen gleich hoch auf einer
-// Mittellinie — in jedem Reiter dasselbe Chip-Mass (editor/reference-slot.css).
-test('Referenz-Slot: Jahr-Chip und Ereignistyp-Badge sind vertikal bündig', async ({ page }) => {
-  await bootApp(page);
-  await selectSeededBook(page);
-  await page.evaluate(async () => {
-    const p = window.Alpine.store('nav').pages[0];
-    await window.__app.selectPage(p);
-  });
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(async () => { await window.__app.toggleReferenceCard(); });
-  await page.waitForSelector(REF, { state: 'visible', timeout: 15000 });
-  await page.locator(`${REF} .card-actions .icon-btn`).first().click();
-  const anchor = await page.evaluate(() => {
-    const p = window.__app.currentPage;
-    window.Alpine.store('catalog').globalZeitstrahl = [{
-      id: 'refgeo_e1', ereignis: 'Bündigkeitstest', datum_year: 1990, subtyp: 'reise',
-      bedeutung: 'Bedeutung des Testereignisses.',
-      figuren: [], kapitel: ['Testkapitel'], chapter_ids: [p.chapter_id], page_ids: [p.id],
-    }];
-    return { pageId: p.id };
-  });
-  await page.locator(`${REF} .tabs-btn`, { hasText: /Ereignisse|Events/ }).click();
-  const head = page.locator(`${REF} .reference-row`, { hasText: 'Bündigkeitstest' }).locator('.reference-row-head');
-  await expect(head).toBeVisible({ timeout: 15000 });
-  const [tag, badge] = await Promise.all([
-    head.locator('> .tag').first().boundingBox(),
-    head.locator('> .gz-subtyp-badge').boundingBox(),
-  ]);
-  expect(Math.abs(tag.height - badge.height)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs((tag.y + tag.height / 2) - (badge.y + badge.height / 2))).toBeLessThanOrEqual(0.5);
+test.describe('frischer Start', () => {
+  test.use({ freshApp: true }); // die Karte muss unberührt sein
+  // Geometrie der Kopfzeile: Chips verschiedener Bauart (`.tag` fürs Jahr,
+  // `.gz-subtyp-badge` für den Ereignistyp) sitzen gleich hoch auf einer
+  // Mittellinie — in jedem Reiter dasselbe Chip-Mass (editor/reference-slot.css).
+  test('Referenz-Slot: Jahr-Chip und Ereignistyp-Badge sind vertikal bündig', async ({ page }) => {
+    await bootApp(page);
+    await selectSeededBook(page);
+    await page.evaluate(async () => {
+      const p = window.Alpine.store('nav').pages[0];
+      await window.__app.selectPage(p);
+    });
+    await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
+    await page.evaluate(async () => { await window.__app.toggleReferenceCard(); });
+    await page.waitForSelector(REF, { state: 'visible', timeout: 15000 });
+    await page.locator(`${REF} .card-actions .icon-btn`).first().click();
+    const anchor = await page.evaluate(() => {
+      const p = window.__app.currentPage;
+      window.Alpine.store('catalog').globalZeitstrahl = [{
+        id: 'refgeo_e1', ereignis: 'Bündigkeitstest', datum_year: 1990, subtyp: 'reise',
+        bedeutung: 'Bedeutung des Testereignisses.',
+        figuren: [], kapitel: ['Testkapitel'], chapter_ids: [p.chapter_id], page_ids: [p.id],
+      }];
+      return { pageId: p.id };
+    });
+    await page.locator(`${REF} .tabs-btn`, { hasText: /Ereignisse|Events/ }).click();
+    const head = page.locator(`${REF} .reference-row`, { hasText: 'Bündigkeitstest' }).locator('.reference-row-head');
+    await expect(head).toBeVisible({ timeout: 15000 });
+    const [tag, badge] = await Promise.all([
+      head.locator('> .tag').first().boundingBox(),
+      head.locator('> .gz-subtyp-badge').boundingBox(),
+    ]);
+    expect(Math.abs(tag.height - badge.height)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((tag.y + tag.height / 2) - (badge.y + badge.height / 2))).toBeLessThanOrEqual(0.5);
 
-  // Zeilen-Grammatik (cards/reference-rows.js): Kopf → Beschreibung → Verweise
-  // → «in Abschnitten» — im Buch-Scope mit jedem verankerten Abschnitt.
-  const row = page.locator(`${REF} .reference-row`, { hasText: 'Bündigkeitstest' });
-  await expect(row.locator('.reference-row-desc')).toHaveText('Bedeutung des Testereignisses.');
-  const refLines = row.locator('.reference-row-refs:visible');
-  await expect(refLines).toHaveCount(2);
-  await expect(refLines.nth(0).locator('.entity-ref')).toHaveCount(1);
-  expect(anchor.pageId).toBeTruthy();
-  await expect(refLines.nth(1).locator('.entity-ref')).toHaveCount(1);
+    // Zeilen-Grammatik (cards/reference-rows.js): Kopf → Beschreibung → Verweise
+    // → «in Abschnitten» — im Buch-Scope mit jedem verankerten Abschnitt.
+    const row = page.locator(`${REF} .reference-row`, { hasText: 'Bündigkeitstest' });
+    await expect(row.locator('.reference-row-desc')).toHaveText('Bedeutung des Testereignisses.');
+    const refLines = row.locator('.reference-row-refs:visible');
+    await expect(refLines).toHaveCount(2);
+    await expect(refLines.nth(0).locator('.entity-ref')).toHaveCount(1);
+    expect(anchor.pageId).toBeTruthy();
+    await expect(refLines.nth(1).locator('.entity-ref')).toHaveCount(1);
 
-  // Jeder Reiter rendert mit dem geteilten Zeilen-Ende ohne Alpine-Fehler
-  // (die Fixture schlägt bei unbehandelten Fehlern an).
-  const tabs = page.locator(`${REF} .tabs-btn:visible`);
-  for (let i = 0; i < await tabs.count(); i++) await tabs.nth(i).click();
+    // Jeder Reiter rendert mit dem geteilten Zeilen-Ende ohne Alpine-Fehler
+    // (die Fixture schlägt bei unbehandelten Fehlern an).
+    const tabs = page.locator(`${REF} .tabs-btn:visible`);
+    for (let i = 0; i < await tabs.count(); i++) await tabs.nth(i).click();
+  });
 });
 
 // Bearbeitungsmodus: (5) eine eben getippte Figur erscheint im Seiten-Scope,

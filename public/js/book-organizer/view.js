@@ -18,6 +18,8 @@ import { numberFormat } from '../utils.js';
 import { sameStructureTitle } from '../structure-title.js';
 import { eachChapter } from './tree-walk.js';
 import { searchFold } from '../book/tree/search.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
+import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
 
 function _walkAll(chapters) {
   const out = [];
@@ -233,8 +235,7 @@ export const viewMethods = {
     // Aufklappen erzeugt x-if-gatete Seiten-/Sub-Kapitel-Listen → Sortable neu
     // binden (wie toggleChapter), sonst ist DnD dort tot. Wartet den nextTick ab.
     await this._reattachSortables();
-    this._cardRoot().querySelector(`[data-chapter-id="${chId}"]`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToWhenReady(() => this._cardRoot().querySelector(`[data-chapter-id="${chId}"]`), { block: 'start' });
     this.jumpToChapterId = '';
   },
 
@@ -376,7 +377,7 @@ export const viewMethods = {
   // Median analog overviewChapterDistribution. Reihenfolge = Lese-Reihenfolge.
   chapterLengthDist() {
     const roots = (Alpine.store('nav').tree || [])
-      .filter(it => it.type === 'chapter' && !it.solo && it.parent_id == null);
+      .filter(it => isChapterItem(it) && it.parent_id == null);
     // Signatur statt tree-Ref: stats wird in-place mutiert (kein neuer Ref),
     // sonst bliebe das Memo nach DnD/Stats-Refresh stale. Namen trägt `_treeRev`.
     const sig = roots.map(c => c.id + ':' + (c.stats?.chars || 0)).join('|');
@@ -388,7 +389,7 @@ export const viewMethods = {
   chapterLengthBadge(id) {
     const tree = Alpine.store('nav').tree || [];
     const byId = this._memo('navChapters', [tree, tree.length], () =>
-      new Map(tree.filter(it => it.type === 'chapter' && !it.solo).map(it => [it.id, it])));
+      new Map(tree.filter(it => isChapterItem(it)).map(it => [it.id, it])));
     return (byId.get(id) || tree.find(it => it.id === id))?.stats?.badge || '';
   },
 

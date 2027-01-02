@@ -13,9 +13,11 @@ import { notePanelChoice } from '../usage-sessions.js';
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
 import { exitFullscreenOnNavigation } from '../fullscreen.js';
 import { watchNav } from '../app/nav-intent.js';
-import { moveLayout, afterLayout } from '../app/layout-move.js';
+import { afterLayout } from '../app/layout-move.js';
+import { moveAsides } from '../app/aside-change.js';
 import { asideModule } from '../app/aside-modules.js';
 import { layoutOf } from '../app/window-layout.js';
+import { keyboardInAside } from '../app/pane-focus.js';
 
 const BUTTON_SEL = '.header-ablage-btn';
 const PANEL_SEL = '#ablage-panel';
@@ -28,9 +30,10 @@ const _focusInside = () => !!document.activeElement?.closest?.(PANEL_SEL);
 
 // Root-Methoden.
 export const ablagePanelMethods = {
-  ablagePanelShown() {
-    return this.ablagePanelOpen && !!window.Alpine.store('nav').selectedBookId
-      && !this.isAdminOnly && !this.focusActive;
+  ablagePanelShown() { return this.ablagePanelOpen && this.ablageAllowed(); },
+  // Gibt es sie hier überhaupt?
+  ablageAllowed() {
+    return !!window.Alpine.store('nav').selectedBookId && !this.isAdminOnly && !this.focusActive;
   },
   // Name des Kopf-Knopfs, mit der Anzahl aus seiner Plakette.
   ablageButtonLabel() {
@@ -43,22 +46,18 @@ export const ablagePanelMethods = {
     return layoutOf(this).ablage;
   },
 
-  // `focus`: per Tastatur. Neben dem Notebook-Editor springt das Kürzel aus dem Text
-  // zuerst in die offene Ablage und schliesst sie erst von dort, wie bei den Leisten.
+  // `focus`: per Tastatur. Das Kürzel springt zuerst in die offene Ablage und schliesst
+  // sie erst von dort, wie bei den Leisten.
   async toggleAblageAnywhere({ focus = false } = {}) {
     if (this.ablagePanelShown()) {
-      if (focus && this.showEditorCard && !_focusInside()) focusWhenVisible(LIST_SEL);
-      else this.closeAblage();
+      if (focus && !_focusInside()) focusWhenVisible(LIST_SEL);
+      else this.closeAblage(null, { byKey: focus });
       return;
     }
     const still = watchNav(this);
     if (!await this._ensurePartial('ablage-panel') || !still()) return;
     notePanelChoice('ablage');
-    moveLayout(() => {
-      // «Kurz gross» gilt nur, solange eine Spalte offen ist.
-      if (!this.editorColumnOpen) this.asideZoom = false;
-      this.ablagePanelOpen = this.ablageOnTop = true;
-    });
+    moveAsides(this, { type: 'ablage', open: true });
     const full = document.fullscreenElement;
     if (full && !full.contains(_dockHost(this.ablageDock()))) exitFullscreenOnNavigation();
     // Der Cursor stand in der Leiste, deren Platz sie nimmt: er fiele sonst auf <body>.
@@ -72,12 +71,13 @@ export const ablagePanelMethods = {
     return this.toggleAblageAnywhere({ focus: true });
   },
 
-  // Lag der Fokus im Panel, geht er in den Text zurück bzw. auf den Kopf-Knopf.
-  closeAblage(event) {
-    const inside = _focusInside();
+  // Lag der Fokus per Tastatur im Panel, geht er in den Text zurück bzw. auf den
+  // Kopf-Knopf; nach einem Klick nicht (pane-focus.js#keyboardInAside). `event`: Esc.
+  closeAblage(event, { byKey = !!event } = {}) {
+    const inside = _focusInside() && (byKey || keyboardInAside());
     event?.preventDefault?.();
     event?.stopPropagation?.();
-    moveLayout(() => { this.ablagePanelOpen = false; });
+    moveAsides(this, { type: 'ablage', open: false });
     if (!inside) return;
     if (this.showEditorCard) this.returnFromAside();
     else document.querySelector(BUTTON_SEL)?.focus({ preventScroll: true });

@@ -245,7 +245,7 @@ export function exportSavedFlashSlice() {
 //                              `${prefix}.done`, ttl: 3500 }
 //
 // Run-Token: jeder Start zieht `_exportRunSeq` hoch und merkt das gewählte Buch
-// (book-guard.js#loadToken). `_resetExportRun` (Buchwechsel, view:reset) zählt
+// (book-guard.js#loadToken). `_resetExportRun` (Buchwechsel) zählt
 // ebenfalls hoch — eine noch laufende POST-Antwort, ein Poll-Tick oder der
 // Download eines überholten Laufs ändern danach nichts mehr an der Karte; ein
 // Job, dessen Start erst nach dem Wechsel zurückkommt, wird abgebrochen.
@@ -262,7 +262,7 @@ export function exportJobSlice(cfg) {
     // Prädikat des laufenden Runs (loadToken), null ohne Lauf.
     _exportRunCurrent: null,
 
-    // Laufenden Export-Run räumen (book:changed / view:reset). Profil-/Publikations-
+    // Laufenden Export-Run räumen (book:changed; view:reset nur ohne laufenden Export). Profil-/Publikations-
     // State bleibt unberührt — das ist Sache der jeweiligen Karte.
     _resetExportRun() {
       this._exportRunSeq = (this._exportRunSeq || 0) + 1;

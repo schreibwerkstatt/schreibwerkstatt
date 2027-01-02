@@ -389,7 +389,7 @@
    Haken für Karten-CSS und Tests. Dark über die Tokens; mobil keine Abweichung. */
 .card-edit-panel {
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   padding: var(--space-md);

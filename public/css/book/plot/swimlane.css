@@ -18,7 +18,7 @@
   .plot-thread-bar-hint { font-size: var(--font-size-xs); color: var(--color-muted); }
   .plot-thread-chip {
     --col-accent: var(--card-accent);
-    border-left: 3px solid var(--col-accent);
+    border-left: var(--border-accent) solid var(--col-accent);
     background: var(--color-tag-bg);
     color: var(--color-text);
   }
@@ -101,7 +101,7 @@
     font-size: var(--font-size-xs);
     color: var(--color-muted);
     padding-bottom: var(--space-xs);
-    border-bottom: 2px solid var(--color-border);
+    border-bottom: var(--border-thick) solid var(--color-border);
   }
 
   /* ── Akt-Kopf (Kopfzeile) — Inhalt aus plot-act-head.html ──────────── */
@@ -130,7 +130,7 @@
        align-items:flex-start hält den Lane-Inhalt oben. Pendant zu .plot-swim-corner. */
     align-self: stretch;
     gap: var(--space-6);
-    border-left: 3px solid var(--col-accent);
+    border-left: var(--border-accent) solid var(--col-accent);
     border-right: 1px solid var(--color-border);
     border-radius: var(--radius-none) 0 0 var(--radius-none);
     padding: var(--space-xs);
@@ -204,7 +204,7 @@
   /* ── Akt scoped hinzufügen (Kopfzeile, geteilt bzw. strang-eigen) ─────────── */
   .plot-swim-acthead--add {
     align-items: flex-end;
-    border-bottom: 2px dashed var(--color-border);
+    border-bottom: var(--border-thick) dashed var(--color-border);
   }
   .plot-add-act-btn--head {
     width: auto;

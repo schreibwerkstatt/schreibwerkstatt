@@ -70,3 +70,9 @@ test('Neuaufbau: Abschnitt nach dem Laden geändert → gezählt wird der neue T
   try { await refreshCatalogMentions(8); } finally { contentStore.loadPagesBatch = real; }
   assert.deepEqual(listMentionPages('location', 8, null).get('ort_1'), [{ page_id: 81, count: 1 }]);
 });
+
+test('ß und ss sind dieselbe Schreibung', async () => {
+  assert.deepEqual(await zaehle('An der Bahnhofstrasse. Die Bahnhofstraße.', ort(1, 'Bahnhofstraße')), { 1: 2 });
+  assert.deepEqual(await zaehle('Im Schloß, im Schloss.', ort(1, 'Schloss')), { 1: 2 });
+  assert.deepEqual(await zaehle('Er sang «Weisse Rosen».', song(1, 'Weiße Rosen')), { 1: 1 });
+});

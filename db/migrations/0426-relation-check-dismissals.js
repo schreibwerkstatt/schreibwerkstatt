@@ -1,6 +1,6 @@
 'use strict';
 // Beziehungsprüfung: Befunde, die der Autor als Fehlalarm markiert hat
-// (docs/finetuning.md#beziehungsprüfung, db/figures/relation-dismissals.js).
+// (docs/finetuning/qualitaet.md#beziehungsprüfung, db/figures/relation-dismissals.js).
 //
 // Die Prüfung rechnet jedes Mal neu und ein Befund hat keine eigene ID. Kennung ist
 // darum Regel + Art der Quellen (`signature`: Beziehungstypen, «event», «bio.<feld>»)

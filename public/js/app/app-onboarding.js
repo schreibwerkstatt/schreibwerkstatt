@@ -102,7 +102,7 @@ export const appOnboardingMethods = {
     if (this.currentPage?.id !== target.id || this.currentPageEmpty) return;
     if (this.editMode || this.focusActive || this.checkLoading) return;
     if (this.canReview?.() === false) return;
-    await this.runCheck?.();
+    await this.runCheck?.('onboarding');
   },
 
   // Welcome-Karte: Beispielbuch anlegen; Fehler als Status-Toast (die Karte

@@ -8,6 +8,7 @@
 
 const { db } = require('../../db/schema');
 const { str } = require('../../lib/proposal-input');
+const { parseJsonCol } = require('../../lib/json-col');
 
 const MAX_BEGRUENDUNG = 600;
 // Länge eines Vorschlags im Gedächtnis-Block — beide Chats gleich.
@@ -198,8 +199,7 @@ function sessionProposalMemory(sessionId, { label, typeLabels, createdExists = n
   ).all(sessionId);
   const out = [];
   for (const r of rows) {
-    let ci;
-    try { ci = JSON.parse(r.context_info); } catch { continue; }
+    const ci = parseJsonCol(r.context_info);
     const list = Array.isArray(ci?.proposals) ? ci.proposals : [];
     for (const p of list) {
       const l = label(p);
@@ -234,8 +234,7 @@ function earlierDiscardedProposals(session, userEmail, { kind, label, typeLabels
   const discarded = new Map();
   const applied = new Set();
   for (const r of _stmtEarlierProposals.all(session.book_id, userEmail, kind, session.id)) {
-    let ci;
-    try { ci = JSON.parse(r.context_info); } catch { continue; }
+    const ci = parseJsonCol(r.context_info);
     for (const p of Array.isArray(ci?.proposals) ? ci.proposals : []) {
       if (!String(p?.type || '').endsWith('_create')) continue;
       const l = label(p);

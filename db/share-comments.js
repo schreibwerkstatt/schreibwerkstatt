@@ -172,12 +172,15 @@ function commentHasReplies(commentId) {
 // is_author = 0, damit nie ein Owner-/Fremd-Beitrag getroffen wird. Die
 // „keine Antworten"-Vorbedingung steht im selben Statement (atomar) — Owner-
 // Antworten dürfen nicht still per CASCADE mitgelöscht werden, auch nicht, wenn
-// eine zwischen Prüfung und Löschen ankommt. `false` = nicht gefunden, nicht
-// meiner ODER hat Antworten (die Route unterscheidet per commentHasReplies).
+// eine zwischen Prüfung und Löschen ankommt. Ebenso ein Vorschlag, über den der
+// Autor entschieden hat: der Thread ist der Nachweis, woher die Textänderung kam.
+// `false` = nicht gefunden, nicht meiner, entschieden ODER hat Antworten (die
+// Route unterscheidet per suggestion_state und commentHasReplies).
 function deleteReaderComment(commentId, token, readerToken) {
   const r = db.prepare(`
     DELETE FROM share_comments
     WHERE id = ? AND share_token = ? AND reader_token = ? AND is_author = 0
+      AND COALESCE(suggestion_state, 'open') = 'open'
       AND NOT EXISTS (SELECT 1 FROM share_comments r WHERE r.parent_id = share_comments.id)
   `).run(commentId, token, readerToken);
   return r.changes > 0;

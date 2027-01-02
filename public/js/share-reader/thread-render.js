@@ -309,8 +309,10 @@ export function createThreadRenderer(deps) {
     actions.appendChild(edit);
 
     // Antworten sind Blätter → immer löschbar. Root nur ohne Antworten (sonst
-    // risse CASCADE die Autor-Antwort mit — serverseitig geblockt).
-    if (!isRoot || !hasReplies) {
+    // risse CASCADE die Autor-Antwort mit — serverseitig geblockt) und nicht, wenn
+    // der Autor über den Vorschlag entschieden hat (Server: 409 SUGGESTION_DECIDED).
+    const decided = !!c.suggestion && c.suggestion.state !== 'open';
+    if (!isRoot || (!hasReplies && !decided)) {
       const del = el('button', 'share-thread__action share-thread__action--danger', t('delete'));
       del.type = 'button';
       del.dataset.role = 'delete';

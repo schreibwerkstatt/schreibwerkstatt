@@ -24,6 +24,7 @@ import { collectTtsSegments, hasTtsText, ttsSegmentAt } from '../tts-segment.js'
 import { createTtsPlayer, ttsKeyTargetIsInteractive, TTS_RATES } from '../tts-player.js';
 import { bindDockAutoHide } from '../dock-autohide.js';
 import { caretPointAt } from '../utils/caret-point.js';
+import { glideWindowTo } from '../utils/glide.js';
 import { el } from './dom.js';
 import { headerOffset } from './header-offset.js';
 
@@ -112,8 +113,10 @@ export function setupTts({ token, article, t, locale, pause }) {
       if (rect.top < marginTop || rect.bottom > vh - 64) {
         // Wer gerade selbst scrollt, liest woanders nach — nicht zurueckreissen.
         if (Date.now() - userScrollAt < USER_SCROLL_HOLD_MS) return;
-        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        window.scrollTo({ top: window.scrollY + rect.top - marginTop, behavior: reduce ? 'auto' : 'smooth' });
+        glideWindowTo(() => {
+          const r = range.getBoundingClientRect();
+          return r.height ? window.scrollY + r.top - marginTop : null;
+        });
       }
     },
     onFailed: () => showError(),

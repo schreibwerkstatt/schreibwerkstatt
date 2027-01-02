@@ -1,4 +1,4 @@
-// Unit: Finetune-Export, Zielgruppe «Leser» (docs/finetuning.md#leser-modell).
+// Unit: Finetune-Export, Zielgruppe «Leser» (docs/finetuning/leser-modell.md#leser-modell).
 //
 // Was hier still kaputtgehen würde, ohne dass ein Export fehlschlägt: ein
 // erfundener «unbekannter» Name, der im Buch doch vorkommt (das Modell lernte,
@@ -167,7 +167,7 @@ test('Gespräche: nur Figuren-Gespräche, keine Quiz-Ketten aus Faktenfragen', (
   push({ id: 'y2', turns: [['Was macht Ben?', 'backt']], convKey: 'fig:ben' });
   push({ id: 'y3', turns: [['Wo wohnt Ben?', 'am Markt']], convKey: 'fig:ben' });
   runConversations(ctx, push);
-  // Aneinandergereihte Faktenfragen sind kein Gespräch (docs/finetuning.md#leser-modell).
+  // Aneinandergereihte Faktenfragen sind kein Gespräch (docs/finetuning/leser-modell.md#leser-modell).
   assert.ok(!ctx.samples.some(s => s.id.startsWith('reader|conv|')), 'keine Quiz-Ketten');
   const pconv = ctx.samples.find(s => s.id === 'reader|personaConv|fig:anna|0');
   assert.match(pconv.messages[1].content, /Anna/);

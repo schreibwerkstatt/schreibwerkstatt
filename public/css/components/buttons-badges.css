@@ -16,7 +16,7 @@ button {
 }
 button:hover { background: var(--color-hover); }
 button:active { transform: scale(0.98); }
-button:disabled { opacity: var(--opacity-hint); cursor: not-allowed; transform: none; }
+button:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; transform: none; }
 
 button.primary {
   background: var(--color-primary);

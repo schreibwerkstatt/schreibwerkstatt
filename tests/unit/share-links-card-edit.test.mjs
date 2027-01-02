@@ -71,6 +71,40 @@ test('Bearbeiten schickt mit, welche Reviewer das Formular kannte', async () => 
   assert.deepEqual(sent.at(-1).known_reviewer_ids, [3]);
 });
 
+test('Bearbeiten: einen Reviewer mit Stand entfernt erst die Rückfrage', async () => {
+  const c = make();
+  const asked = [];
+  let answer = false;
+  window.__app.appConfirm = async (o) => { asked.push(o); return answer; };
+  window.__app.t = (k, p) => (p ? `${k} ${JSON.stringify(p)}` : k);
+  const link = { token: 'a', mode: 'review', review: { reviewers: [
+    { id: 1, name: 'Anna', claimed: true, done: true }, { id: 2, name: 'Ben', claimed: true, done: false }, { id: 3, name: 'Cleo', claimed: false, done: false },
+  ] } };
+  c.links = [link];
+  await c.startEdit(link);
+  const before = sent.length;
+  // Ohne Anspruch und bei blosser Umschreibung der Gross-/Kleinschreibung keine Rückfrage.
+  c.editReviewers = ['anna', 'Ben'];
+  await c.saveEdit('a');
+  assert.equal(asked.length, 0);
+  assert.equal(sent.length, before + 1);
+
+  await c.startEdit(link);
+  c.editReviewers = ['Anne', 'Cleo'];
+  await c.saveEdit('a');
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].message, /Anna, Ben/);
+  assert.equal(asked[0].danger, true);
+  assert.equal(sent.length, before + 1, 'abgelehnt: nichts gesendet');
+  assert.equal(c.editingToken, 'a', 'das Formular bleibt offen');
+  assert.equal(c.savingEdit, false);
+
+  answer = true;
+  await c.saveEdit('a');
+  assert.deepEqual(sent.at(-1).reviewers, ['Anne', 'Cleo']);
+  window.__app.t = (k) => k;
+});
+
 test('stiller Abgleich zieht auch Einleitung, Ablauf und Zielnamen nach', async () => {
   const c = make();
   c.links = [{ token: 'a', intro: 'alt', expires_at: null, page_name: 'Alt' }];

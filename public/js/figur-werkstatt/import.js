@@ -5,19 +5,16 @@
 // Kontext aus, damit sie sich nicht selbst referenziert.
 
 import { fetchJson, sendJson } from '../utils.js';
+import { nameKey } from '../shared/fold-sharp-s.js';
 import { bookStill, isSelectedBook } from '../cards/book-guard.js';
 
-// Normalisierung fuer den Namensvergleich: getrimmt, kleingeschrieben. Bewusst
-// stumpf — er entscheidet nur die VORAUSWAHL im Verknuepfen-Dialog und den
-// Hinweis in der Liste, nie die Verknuepfung selbst (die bestaetigt der Autor).
-function _norm(s) { return String(s || '').trim().toLowerCase(); }
-
 // Katalog-Figur aus `candidates`, die wie `name` heisst (Name oder Kurzname).
-// Eine Regel fuer Vorauswahl im Picker und Hinweis in der Liste.
+// Eine Regel fuer Vorauswahl im Picker und Hinweis in der Liste; die Verknuepfung
+// selbst bestaetigt der Autor.
 function _sameNamed(candidates, name) {
-  const me = _norm(name);
+  const me = nameKey(name);
   if (!me) return null;
-  return (candidates || []).find(f => _norm(f.name) === me || _norm(f.kurzname) === me) || null;
+  return (candidates || []).find(f => nameKey(f.name) === me || nameKey(f.kurzname) === me) || null;
 }
 
 export const importMethods = {

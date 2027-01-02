@@ -15,11 +15,11 @@
 // Pure — Node-testbar (tests/unit/orte-parent-suggest.test.mjs).
 
 import { containsWord } from '../shared/text-search/words.js';
+import { nameKey } from '../shared/fold-sharp-s.js';
 
 const TYP_RANK = { region: 0, stadt: 1, landschaft: 2, gebaeude: 3, andere: 3, raum: 4 };
 const MIN_NAME = 3;
 
-const norm = (s) => String(s || '').trim().toLocaleLowerCase('de').replace(/\s+/g, ' ');
 const rank = (typ) => TYP_RANK[typ] ?? 3;
 
 // Steht `needle` in `hay` an einem Wortanfang?
@@ -44,7 +44,7 @@ export function suggestParents(orte, dismissed = new Set()) {
   const list = (orte || []).filter(o => o && o.id != null && !o.stale);
   const byId = new Map(list.map(o => [o.id, o]));
   const named = list
-    .map(o => ({ o, n: norm(o.name) }))
+    .map(o => ({ o, n: nameKey(o.name) }))
     .filter(x => x.n.length >= MIN_NAME)
     .sort((a, b) => b.n.length - a.n.length);
   const byName = new Map();
@@ -65,7 +65,7 @@ export function suggestParents(orte, dismissed = new Set()) {
   const out = [];
   for (const c of list) {
     if (c.parent) continue;
-    const cn = norm(c.name);
+    const cn = nameKey(c.name);
     let pick = null;
     let via = 'name';
     for (const x of named) {
@@ -73,7 +73,7 @@ export function suggestParents(orte, dismissed = new Set()) {
       if (containsAtWordStart(cn, x.n) && fits(c, x.o)) { pick = x.o; break; }
     }
     if (!pick) {
-      const town = norm(townOfQuery(c.geo_query));
+      const town = nameKey(townOfQuery(c.geo_query));
       const p = town && town !== cn ? byName.get(town) : null;
       if (fits(c, p)) { pick = p; via = 'geo'; }
     }

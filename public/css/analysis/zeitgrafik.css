@@ -179,7 +179,7 @@
   transform: translate(-50%, -50%);
 }
 .gz-ev--unsicher .gz-ev-dot {
-  border: 2px solid var(--gz-ev-color);
+  border: var(--border-thick) solid var(--gz-ev-color);
   background: var(--color-surface);
 }
 .gz-ev--jahresplatz .gz-ev-dot {

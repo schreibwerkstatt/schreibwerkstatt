@@ -13,6 +13,7 @@ import { el } from './dom.js';
 import { errorText, sendJson } from './api.js';
 import { readerToken } from './identity.js';
 import { headerHeight } from './header-offset.js';
+import { glideWindowTo } from '../utils/glide.js';
 import { spanDepthPct } from './read-depth.js';
 import { resume } from './resume.js';
 
@@ -22,6 +23,12 @@ const QUOTE_MAX = 60;
 let onReviewer = null;
 /** Aktueller Reviewer samt `position`/`marker` (GET /review), null = keiner. */
 export function setReviewer(me) { if (onReviewer) onReviewer(me || null); }
+
+// Ein anderer Browser hat den Namen übernommen (409 auf Stelle oder Marker):
+// review.js lädt den Stand neu und zeigt den Wähler mit der Erklärung.
+let onClaimLost = null;
+export function setClaimLostHandler(fn) { onClaimLost = fn; }
+const claimLost = (e) => e.message === 'REVIEWER_NOT_CLAIMED' && !!onClaimLost;
 
 // deps: t, article, token, chapters ([{ id, anchor }] in Lesereihenfolge),
 //   ensureIdentity, drafts: { list() → [{ key, quote }], open(key) }
@@ -84,7 +91,7 @@ export function setupReviewProgress({ t, article, token, chapters = [], ensureId
       if (j.at) resume.setAt(j.at);
     } catch (e) {
       if (sent === keyOf(pos)) sent = before; // nächste Meldung holt es nach
-      if (e.message === 'REVIEWER_NOT_CLAIMED') reviewer = null;
+      if (claimLost(e)) await onClaimLost(e);
     }
   }
 
@@ -117,6 +124,7 @@ export function setupReviewProgress({ t, article, token, chapters = [], ensureId
     if (marker) findBlock(marker.bid)?.setAttribute('data-review-mark', t('mark_label'));
   }
 
+  // Liefert den Fehlertext, '' = gespeichert.
   async function saveMarker(place) {
     notice = '';
     try {
@@ -124,27 +132,27 @@ export function setupReviewProgress({ t, article, token, chapters = [], ensureId
       marker = place ? { bid: place.bid, pct: place.pct, at: j.at } : null;
       paintMarker();
     } catch (e) {
-      notice = errorText(e, t);
+      const text = errorText(e, t);
+      if (claimLost(e)) { await onClaimLost(e); return text; }
+      notice = text;
     }
     render();
-    return !notice;
+    return notice;
   }
 
   async function markBlock(block) {
     const bid = block.getAttribute('data-bid');
     if (!(await ensureIdentity())) return;
     const bottom = docTop(block) + block.getBoundingClientRect().height;
-    const ok = await saveMarker({ bid, ...placeAt(bottom, bottom) });
+    const failed = await saveMarker({ bid, ...placeAt(bottom, bottom) });
     // Der Streifen steht oben und ist beim Setzen meist nicht im Bild.
-    if (!ok) window.alert(notice);
+    if (failed) window.alert(failed);
   }
 
   function gotoMarker() {
     const block = marker && findBlock(marker.bid);
     if (!block) return;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const bottom = docTop(block) + block.getBoundingClientRect().height;
-    window.scrollTo({ top: Math.max(0, bottom - headerHeight() - 120), behavior: reduce ? 'auto' : 'smooth' });
+    glideWindowTo(() => docTop(block) + block.getBoundingClientRect().height - headerHeight() - 120);
   }
 
   // ── Streifen über dem Text ─────────────────────────────────────────────────

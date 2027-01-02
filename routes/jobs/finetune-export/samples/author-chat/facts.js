@@ -1,4 +1,5 @@
 'use strict';
+const { parseJsonCol } = require('../../../../../lib/json-col');
 
 // Block 20: Fakten aus chapter_extract_cache
 function buildFactSamples(ctx) {
@@ -11,8 +12,7 @@ function buildFactSamples(ctx) {
   const factsBySubject = new Map(); // subjekt lower → [{kategorie,fakt,seite}]
   let factCounter = 0;
   for (const row of extractCacheRows) {
-    let data = null;
-    try { data = JSON.parse(row.extract_json); } catch { continue; }
+    const data = parseJsonCol(row.extract_json);
     const facts = Array.isArray(data?.fakten) ? data.fakten : [];
     for (const fk of facts) {
       const subjekt = (fk.subjekt || '').trim();

@@ -23,7 +23,7 @@
 }
 .find-btn:hover:not(:disabled) { background: var(--color-hover); }
 .find-btn:active:not(:disabled) { background: var(--color-hover-strong); }
-.find-btn:disabled { opacity: var(--opacity-hint); cursor: default; }
+.find-btn:disabled { opacity: var(--opacity-disabled); cursor: default; }
 .find-btn--toggle { min-width: 28px; }
 .find-btn--active {
   background: var(--color-hover-strong);

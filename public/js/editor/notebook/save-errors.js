@@ -19,7 +19,8 @@ export function classifySaveError(e) {
 // Ein neuer Versuch lohnt nur, wenn sich der Grund von selbst erledigen kann:
 // Netz zurück, Server wieder da, nach dem Neu-Anmelden (401 → Session-Banner).
 // Gesperrt/kein Recht/gelöscht/abgewiesen ändert sich durch Wiederholen nicht —
-// dort hielte der Online-/Fokus-Retry die Seite in einer Endlosschleife.
+// dort hielte der Online-/Fokus-Retry die Seite in einer Endlosschleife. Die
+// Sperre (`locked`) versucht allein der Timer erneut (save-timing.js).
 //
 // 'conflict' setzen die Konfliktpfade selbst (classifySaveError liefert es nie):
 // der Server hat geantwortet und den Save wegen eines neueren Stands

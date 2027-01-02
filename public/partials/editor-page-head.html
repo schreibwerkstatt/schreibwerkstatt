@@ -71,6 +71,7 @@
             <textarea class="page-head__input page-head__input--long" rows="1"
                       :id="'page-head-' + feld"
                       x-unsaved="{ dirty: () => headFieldDirty(feld), save: () => headSaveField(feld), cancel: () => headDiscardField(feld), busy: () => !!headSaving[feld] }" x-model="headDraft[feld]"
+                      x-fit-height
                       x-init="const fit = () => $nextTick(() => $fitHeight());
                               fit();
                               $watch('headPageId', fit);

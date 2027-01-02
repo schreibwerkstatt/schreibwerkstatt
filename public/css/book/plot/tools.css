@@ -77,4 +77,7 @@
   .plot-swim-row--collapsed .plot-swim-cell { min-height: 0; }
   .plot-swim-row--collapsed .plot-swim-cell > :not(.plot-swim-cell-count) { display: none; }
   .plot-swim-row--collapsed .plot-swim-lane-text > :not(.plot-swim-lane-name) { display: none; }
+
+  /* Hinweis: eben angelegter Beat ist ausgeblendet. */
+  .plot-hidden-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-sm); font-size: var(--font-size-sm); color: var(--color-muted); }
 }

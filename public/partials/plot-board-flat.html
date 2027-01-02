@@ -3,7 +3,7 @@
      dieses Board ist nur sichtbar, solange keine Stränge angelegt sind — sobald
      der erste Strang existiert, übernimmt plot-board-grid.html. Beat-Markup
      (Ansicht/Bearbeiten) ist mit dem Grid-Board synchron zu halten. -->
-<template x-if="(acts.length || addingAct) && !threads.length"><div class="plot-board" x-init="$app._bindScrollFade($el, { idleMs: 200 })">
+<template x-if="(acts.length || addingActScope !== false) && !threads.length"><div class="plot-board" x-init="$app._bindScrollFade($el, { idleMs: 200 })">
   <template x-for="act in sharedActs()" :key="act.id">
     <div class="plot-column"
          :class="{ 'plot-column--archiviert': !!act.archiviert, 'plot-column--collapsed': isActCollapsed(act.id) }"
@@ -51,21 +51,12 @@
         </button>
 
         <!-- Beat hinzufügen -->
-        <template x-if="addingActId === act.id">
-          <div class="plot-add-beat" :data-add-beat-act="act.id">
-            <textarea class="plot-add-beat-input" x-model="newBeatTitel" rows="1"
-                      data-spellcheck="spelling" :placeholder="$app.t('plot.beat.titelPlaceholder')"
-                      @keydown.enter="$enter($event, () => saveNewBeat(act.id))"
-                      x-unsaved="{ dirty: () => addingActId === act.id && !!newBeatTitel.trim(), save: () => saveNewBeat(act.id, { keepAdding: false }), cancel: () => cancelAddBeat(), busy: () => busy }"
-                      @keydown="$editKeys($event, { save: () => saveNewBeat(act.id), cancel: () => cancelAddBeat() })"
-                      @blur="onAddBeatBlur(act.id, $event)"></textarea>
-            <div class="plot-add-beat-actions">
-              <button type="button" data-hotkey="save" class="btn-compact" @click="saveNewBeat(act.id)" :disabled="busy" x-text="$app.t('plot.beat.add')"></button>
-              <button type="button" data-hotkey="cancel" class="btn-compact btn-compact--ghost" @click="cancelAddBeat()" x-text="$app.t('common.cancel')"></button>
-            </div>
+        <template x-if="addingCell === _cellKey(act.id)">
+          <div class="plot-add-beat" :data-add-beat-cell="_cellKey(act.id)" x-data="{ laneId: null }">
+            <!-- @include plot-beat-add -->
           </div>
         </template>
-        <button type="button" class="btn-add btn-add--block plot-add-beat-btn" x-show="addingActId !== act.id && !act.archiviert" @click="startAddBeat(act.id)">
+        <button type="button" class="btn-add btn-add--block plot-add-beat-btn" x-show="addingCell !== _cellKey(act.id) && !act.archiviert" @click="startAddBeat(act.id)">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
           <span x-text="$app.t('plot.addBeat')"></span>
         </button>
@@ -83,12 +74,6 @@
         </div>
 
         <div class="plot-brainstorm-panel" x-show="brainstormResult && brainstormResult.actId === act.id && !act.archiviert" x-cloak>
-          <div class="plot-brainstorm-head">
-            <span class="entity-meta-label" x-text="$app.t('plot.brainstorm.title')"></span>
-            <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="dismissBrainstorm()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
-            </button>
-          </div>
           <!-- @include plot-brainstorm-vorschlaege -->
         </div>
       </div>
@@ -96,22 +81,13 @@
   </template>
 
   <!-- Neuer Akt -->
-  <div class="plot-column plot-column--add">
-    <button type="button" class="plot-add-act-btn" x-show="!addingAct"
-            @click="addingAct = true; $nextTick(() => $el.parentElement.querySelector('.plot-new-act-input')?.focus())">
+  <div class="plot-column plot-column--add" data-add-act-scope="shared">
+    <button type="button" class="plot-add-act-btn" x-show="addingActScope === false" @click="startAddAct(null)">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
       <span x-text="$app.t('plot.addAct')"></span>
     </button>
-    <div class="plot-add-act-form" x-show="addingAct" x-cloak
-         x-unsaved="{ dirty: () => addingAct && !!newActName.trim(), ask: true, save: () => addAct(), cancel: () => cancelAddAct(), busy: () => busy }"
-         @keydown="$editKeys($event, { save: () => addAct(), cancel: () => cancelAddAct() })">
-      <input type="text" class="plot-new-act-input" x-model="newActName"
-             data-spellcheck="spelling" :placeholder="$app.t('plot.act.namePlaceholder')"
-             @keydown.enter="$enter($event, () => addAct())">
-      <div class="plot-add-act-actions">
-        <button type="button" data-hotkey="save" class="btn-compact" @click="addAct()" :disabled="busy" x-text="$app.t('plot.act.add')"></button>
-        <button type="button" data-hotkey="cancel" class="btn-compact btn-compact--ghost" @click="cancelAddAct()" x-text="$app.t('common.cancel')"></button>
-      </div>
-    </div>
+    <template x-if="addingActScope === null">
+      <!-- @include plot-act-add -->
+    </template>
   </div>
 </div></template>

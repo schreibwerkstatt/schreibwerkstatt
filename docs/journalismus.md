@@ -551,26 +551,3 @@ verwerfen, ohne den Wortlaut zu verlieren — sie ist der grosse Teil im Backup.
   [headline/channels.js](../public/js/headline/channels.js) (`fieldLen`,
   `fillPct`, `fitState`, `overChannels`); Titel-Werkstatt und Editor-Kopf
   reichen nur durch. Zwei Rechnungen für dieselbe Farbe driften auseinander.
-
-## Tests
-
-- Unit: [redaktion-status.test.mjs](../tests/unit/redaktion-status.test.mjs)
-  (Kette, CHECK, Stale-Erkennung, Verteilung, CASCADE),
-  [headline-drift.test.mjs](../tests/unit/headline-drift.test.mjs) (Felder,
-  Kanäle, Teil-PUT, Varianten-Tausch),
-  [interview-transcribe.test.mjs](../tests/unit/interview-transcribe.test.mjs)
-  (Zeitmarken-Drift Server↔Browser, Redebeiträge, Volltext, Format-Whitelist),
-  [textsorten-drift.test.mjs](../tests/unit/textsorten-drift.test.mjs),
-  [oton-auth-drift.test.mjs](../tests/unit/oton-auth-drift.test.mjs),
-  [freigabe-bedenken.test.mjs](../tests/unit/freigabe-bedenken.test.mjs)
-  (Wortlaut, Sortierung der Übersicht),
-  [headline-head-render.test.mjs](../tests/unit/headline-head-render.test.mjs)
-  (u. a. Teaser im Share-Inhaltsverzeichnis).
-- Integration: [journalismus-gates.test.js](../tests/integration/journalismus-gates.test.js)
-  (Buchtyp-Gates inkl. Buch-Default der Textsorte),
-  [bearbeitungsstand.test.js](../tests/integration/bearbeitungsstand.test.js)
-  (Freigabe-Bedenken an der HTTP-Schicht),
-  [interview-audio-range.test.js](../tests/integration/interview-audio-range.test.js)
-  (Ausschnitt-Lesen der Aufnahme).
-- Smoke: Titel-Werkstatt und Struktur-Karte laufen registry-getrieben in
-  [smoke.spec.js](../tests/e2e-app/smoke.spec.js) mit.

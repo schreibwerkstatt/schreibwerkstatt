@@ -3,6 +3,8 @@
 // Die Werte-Listen spiegeln db/book-submissions.js (Server-SSoT); der Gleichlauf
 // ist gegated in tests/unit/book-submissions.test.mjs.
 
+import { isoAddDays, isoDaysBetween } from '../utils/iso-day.js';
+
 export const SUBMISSION_KINDS = ['agentur', 'verlag', 'wettbewerb', 'stipendium', 'sonstiges'];
 export const SUBMISSION_STATUSES = ['geplant', 'gesendet', 'angefordert', 'zusage', 'absage', 'keine_antwort', 'zurueckgezogen'];
 export const SUBMISSION_MATERIALS = ['anschreiben', 'expose', 'synopsis', 'leseprobe', 'manuskript', 'vita'];
@@ -80,7 +82,7 @@ export function submissionNextDate(s) {
 // letzte Änderung (eine schon nahe Frist, erst heute eingetragen).
 function dueSince(s) {
   const at = s.status === 'geplant'
-    ? new Date(Date.parse(s.deadline_on + 'T00:00:00Z') - DEADLINE_SOON_DAYS * 86400000).toISOString().slice(0, 10)
+    ? isoAddDays(s.deadline_on, -DEADLINE_SOON_DAYS)
     : s.follow_up_on;
   const changed = String(s.updated_at || s.created_at || '');
   return changed > at ? changed : at;
@@ -273,18 +275,17 @@ export function submissionStatusOrder(status) {
 }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-const _dayMs = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
 
 /** Ganze Kalendertage von `fromIso` bis `toIso` (beide YYYY-MM-DD), sonst null. */
 export function daysBetween(fromIso, toIso) {
   if (!ISO_DAY.test(fromIso || '') || !ISO_DAY.test(toIso || '')) return null;
-  return Math.round((_dayMs(toIso) - _dayMs(fromIso)) / 86400000);
+  return isoDaysBetween(fromIso, toIso);
 }
 
 /** Kalendertag `weeks` Wochen nach `iso` (YYYY-MM-DD). */
 export function addWeeksIso(iso, weeks) {
   if (!ISO_DAY.test(iso || '')) return '';
-  return new Date(_dayMs(iso) + weeks * 7 * 86400000).toISOString().slice(0, 10);
+  return isoAddDays(iso, weeks * 7);
 }
 
 /** Datumsreihenfolge: Nachfassen und Antwort liegen nicht vor dem Versand.

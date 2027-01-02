@@ -16,6 +16,7 @@
 // Progressive Enhancement — ohne JS kein Merken.
 
 import { headerHeight } from './header-offset.js';
+import { glideWindowTo } from '../utils/glide.js';
 
 // Anschluss für den Review-Link (review-progress.js gleicht die Stelle mit dem
 // Server ab). Ohne Abnehmer bleibt die Stelle lokal.
@@ -69,14 +70,15 @@ export const resume = { onSave: null, saved: () => null, setAt() {}, offer() {} 
     } catch { return null; }
   }
 
+  const targetBlock = (pos) => (pos.bid && article
+    ? [...blocks()].find(x => x.getAttribute('data-bid') === pos.bid) || null
+    : null);
+
   // Ziel-Scrollhöhe einer gemerkten Stelle (null = nicht auflösbar).
-  function targetTop(pos) {
-    if (pos.bid && article) {
-      const b = [...blocks()].find(x => x.getAttribute('data-bid') === pos.bid);
-      if (b) {
-        const r = b.getBoundingClientRect();
-        return window.scrollY + r.top + (Number(pos.off) || 0) * r.height - headerHeight();
-      }
+  function targetTop(pos, b = targetBlock(pos)) {
+    if (b) {
+      const r = b.getBoundingClientRect();
+      return window.scrollY + r.top + (Number(pos.off) || 0) * r.height - headerHeight();
     }
     const f = Number(pos.frac);
     return Number.isFinite(f) ? f * maxScroll() : null;
@@ -150,11 +152,10 @@ export const resume = { onSave: null, saved: () => null, setAt() {}, offer() {} 
       window.removeEventListener('scroll', onScroll);
     }
     closeChip = close;
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     go.addEventListener('click', () => {
-      const top = targetTop(pos);
+      const block = targetBlock(pos);
       close();
-      if (top != null) window.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
+      glideWindowTo(() => targetTop(pos, block));
     });
     dismiss.addEventListener('click', close);
     window.addEventListener('scroll', onScroll, { passive: true });

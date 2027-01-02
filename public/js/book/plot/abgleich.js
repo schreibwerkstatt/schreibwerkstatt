@@ -3,7 +3,7 @@
 // (GET /plot) — hier wird nur gefiltert, sortiert und «so gewollt» umgeschaltet.
 // Beobachtungen, keine Fehler: die Liste kennt darum keine Schweregrade.
 
-import { fetchJson, escHtml } from '../../utils.js';
+import { fetchJson, sendJson, escHtml } from '../../utils.js';
 import { startPoll, runningJobStatus, isCancelledJob } from '../../cards/job-helpers.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 import { jobErrorText } from '../../i18n.js';
@@ -101,29 +101,7 @@ export const abgleichMethods = {
         body: JSON.stringify({ book_id: bookId, geplant }),
       });
       if (!isSelectedBook(bookId)) return;
-      startPoll(this, {
-        timerProp: '_abgleichPollTimer',
-        jobId: resp.jobId,
-        progressProp: 'abgleichProgress',
-        onProgress: (job) => {
-          this.abgleichStatus = runningJobStatus(app.t.bind(app),
-            job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut,
-            job.progress, job.tokensPerSec, job.statusParams);
-        },
-        onDone: () => {
-          ende();
-          this.checksOpen.abgleich = true;
-          return this.loadBoard({ silent: true }); // wartet selbst auf Drag und laufende Mutation
-        },
-        onError: (job) => {
-          ende();
-          // Was vor dem Abbruch fertig war, ist gespeichert.
-          this.loadBoard({ silent: true });
-          if (isCancelledJob(job)) { this.abgleichProgress = 0; this.abgleichStatus = escHtml(app.t('job.cancelled')); return; }
-          this.errorMessage = jobErrorText(job, 'plot.error.abgleich');
-        },
-        onNotFound: ende,
-      });
+      this._pollAbgleich(resp.jobId);
     } catch (e) {
       if (!isSelectedBook(bookId)) return;
       ende();
@@ -131,36 +109,49 @@ export const abgleichMethods = {
     }
   },
 
-  _clearAbgleichJob() {
-    if (this._abgleichPollTimer) { clearInterval(this._abgleichPollTimer); this._abgleichPollTimer = null; }
-    this.abgleichLoading = false;
-    this.abgleichStatus = '';
-    this.abgleichProgress = 0;
+  _pollAbgleich(jobId) {
+    const app = window.__app;
+    const ende = () => { this.abgleichLoading = false; this.abgleichStatus = ''; };
+    startPoll(this, {
+      timerProp: '_abgleichPollTimer',
+      jobId,
+      progressProp: 'abgleichProgress',
+      onProgress: (job) => {
+        this.abgleichStatus = runningJobStatus(app.t.bind(app),
+          job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut,
+          job.progress, job.tokensPerSec, job.statusParams);
+      },
+      onDone: () => {
+        ende();
+        this.checksOpen.abgleich = true;
+        return this.loadBoard({ silent: true }); // wartet selbst auf Drag und laufende Mutation
+      },
+      onError: (job) => {
+        ende();
+        // Was vor dem Abbruch fertig war, ist gespeichert.
+        this.loadBoard({ silent: true });
+        if (isCancelledJob(job)) { this.abgleichProgress = 0; this.abgleichStatus = escHtml(app.t('job.cancelled')); return; }
+        this.errorMessage = jobErrorText(job, 'plot.error.abgleich');
+      },
+      onNotFound: ende,
+    });
   },
 
   // «So gewollt» an/aus. Der Board-Zustand wird aus der Antwort nachgezogen: gewollt
   // zählt am Badge wie «passt» (db/plot/abgleich.js#mergeAbgleich).
   async setAbgleichGewollt(beat, gewollt) {
     if (!beat?.abgleich) return;
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      await fetchJson(`/plot/beats/${beat.id}/abgleich`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gewollt }),
-      });
-      if (!m.ok()) return;
-      this.beats = this.beats.map(b => {
-        if (b.id !== beat.id || !b.abgleich) return b;
-        const geprueft = b.abgleich.veraltet ? b.occ_geprueft : (gewollt ? 'passt' : b.abgleich.ergebnis);
-        return { ...b, abgleich: { ...b.abgleich, gewollt }, occ_geprueft: geprueft };
-      });
-      this._memos = {};
-      if (!this._abgleich().gewollt.length) this.abgleichShowGewollt = false;
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    return this._runMutation({
+      request: () => sendJson(`/plot/beats/${beat.id}/abgleich`, 'PATCH', { gewollt }),
+      apply: () => {
+        this.beats = this.beats.map(b => {
+          if (b.id !== beat.id || !b.abgleich) return b;
+          const geprueft = b.abgleich.veraltet ? b.occ_geprueft : (gewollt ? 'passt' : b.abgleich.ergebnis);
+          return { ...b, abgleich: { ...b.abgleich, gewollt }, occ_geprueft: geprueft };
+        });
+        this._memos = {};
+        if (!this._abgleich().gewollt.length) this.abgleichShowGewollt = false;
+      },
+    });
   },
 };

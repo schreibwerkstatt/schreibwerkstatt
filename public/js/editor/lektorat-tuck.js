@@ -10,6 +10,8 @@
 import { EVT } from '../events.js';
 import { layoutFits } from '../app/layout-mq.js';
 import { moveLayout } from '../app/layout-move.js';
+import { moveAsides } from '../app/aside-change.js';
+import { dialogOpen, focusMainContent } from '../app/pane-focus.js';
 
 // Textkörper, ab dem Text und Befunde nebeneinander lesbar sind (je ~430 px).
 // Ohne Seitenbaum erreicht ihn ein Fenster von 1440 px mit Leiste (887 px).
@@ -73,10 +75,7 @@ export const findingsTuckMethods = {
   },
 
   // Leiste und Ablage räumen die Spalte neben dem Text.
-  closeEditorColumn() {
-    this._setAside(null);
-    if (this.editorColumnOpen) this.ablagePanelOpen = false;
-  },
+  closeEditorColumn() { moveAsides(this, { type: 'clearColumn' }); },
 
   // Zurückgetretene Liste holen: die Leiste macht Platz.
   showTuckedFindings() {
@@ -92,5 +91,21 @@ export const findingsTuckMethods = {
   togglePageComments() {
     if (this.commentsTucked) this.showTuckedComments();
     else window.dispatchEvent(new CustomEvent(EVT.COMMENTS_RAIL_TOGGLE));
+  },
+
+  // ⌘/Strg+Shift+L: Leser-Kommentare ein-/ausblenden, in der Leseansicht des
+  // Notebook-Editors und im Bucheditor. Nur wo der Knopf dafür steht; sonst behält
+  // der Browser die Taste (Edge: «Einfügen und suchen»).
+  handleCommentsHotkey(event) {
+    if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || event.key?.toLowerCase() !== 'l') return;
+    if (event.defaultPrevented || this.focusActive || dialogOpen()) return;
+    const book = this.showBookEditorCard ? window.__bookEditorCard : null;
+    const total = book ? book.commentTotalCount : this.showEditorCard && !this.editMode && this.pageCommentTotal;
+    if (!total) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    const inRail = document.activeElement?.closest?.('.comment-rail');
+    if (book) book.toggleCommentRail(); else this.togglePageComments();
+    if (inRail) focusMainContent();
   },
 };

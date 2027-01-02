@@ -67,6 +67,7 @@ const CLEAR_FIELD = { kapitel: 'chapter_id', figuren: 'figure_ids', orte: 'locat
 // Chat bleibt bei der Auswahl, die auch der Beat-Edit anbietet.
 const { plotConstants } = require('../../lib/esm-bridge');
 const { resolveBeatRefs } = require('./plot/beat-refs');
+const { nameKey } = require('../../public/js/shared/fold-sharp-s.js');
 
 // Board-Stand pro Antwort einmal laden; Vorschläge ändern ihn nicht.
 function _state(ctx) {
@@ -132,7 +133,6 @@ function _resolveFiguren(list, state) {
   const names = [];
   const unknown = [];
   const ambiguous = [];
-  const norm = (s) => String(s || '').trim().toLowerCase();
   const addCat = (f) => { if (!figure_ids.includes(f.fig_id)) { figure_ids.push(f.fig_id); names.push(f.name || f.kurzname || f.fig_id); } };
   const addDraft = (d) => { if (!draft_figure_ids.includes(d.id)) { draft_figure_ids.push(d.id); names.push(d.name); } };
   for (const raw of list) {
@@ -146,9 +146,9 @@ function _resolveFiguren(list, state) {
     }
     const byId = state.figures.find(f => f.fig_id === q);
     if (byId) { addCat(byId); continue; }
-    const key = norm(q);
-    const cats = state.figures.filter(f => norm(f.name) === key || norm(f.kurzname) === key);
-    const drs = state.drafts.filter(d => norm(d.name) === key);
+    const key = nameKey(q);
+    const cats = state.figures.filter(f => nameKey(f.name) === key || nameKey(f.kurzname) === key);
+    const drs = state.drafts.filter(d => nameKey(d.name) === key);
     if (cats.length + drs.length > 1) {
       ambiguous.push(`«${q}» (${[...cats.map(c => `fig_id ${c.fig_id}`), ...drs.map(d => `draft#${d.id}`)].join(', ')})`);
     } else if (cats.length) addCat(cats[0]);
@@ -171,13 +171,12 @@ function _resolveCatalog(list, items, { idOf, isId, what, kennung }) {
   const names = [];
   const unknown = [];
   const ambiguous = [];
-  const norm = (x) => String(x || '').trim().toLowerCase();
   for (const raw of list) {
     const q = String(raw ?? '').trim();
     if (!q) continue;
     let hit = isId(q) ? items.find(it => String(idOf(it)) === q) : null;
     if (!hit) {
-      const byName = items.filter(it => norm(it.name) === norm(q));
+      const byName = items.filter(it => nameKey(it.name) === nameKey(q));
       if (byName.length > 1) { ambiguous.push(`«${q}» (${byName.map(it => `${kennung} ${idOf(it)}`).join(', ')})`); continue; }
       hit = byName[0];
     }

@@ -128,3 +128,25 @@ test('hubspotToAppHtml: Leerzeichen in leerer Auszeichnung trennt weiterhin die 
   assert.equal(hubspotToAppHtml('<p>Hallo<strong> </strong>Welt</p>'), '<p>Hallo Welt</p>');
   assert.equal(hubspotToAppHtml('<p><strong> </strong></p><p>x</p>'), '<p>x</p>');
 });
+
+// Push, Konflikt und Zurückziehen verlangen serverseitig die Rolle «editor».
+test('Sync-Karte: Aktionen nur mit Schreibrecht', async () => {
+  const { createSyncCard } = await import('../../public/js/cards/sync/sync-core.js');
+  const { hubspotCardMethods } = await import('../../public/js/cards/sync/hubspot-actions.js');
+  const prev = globalThis.window;
+  let edit = true;
+  globalThis.window = { __app: { canEdit: () => edit } };
+  try {
+    const factory = createSyncCard({ key: 'hubspot', jobTypes: {}, methods: hubspotCardMethods });
+    const card = typeof factory === 'function' ? factory() : factory;
+    Object.assign(card, { connected: true, statusFor: () => 'conflict', linksMap: { 1: { hubspot_state: 'PUBLISHED' } }, pushBusy: {} });
+    assert.deepEqual([card.canResolve({ id: 1 }), card.remoteActions({ id: 1 }).length], [true, 2]);
+    card.statusFor = () => 'new';
+    assert.equal(card.canPush({ id: 1 }), true);
+    edit = false;
+    assert.equal(card.canPush({ id: 1 }), false);
+    assert.deepEqual(card.remoteActions({ id: 1 }), []);
+    card.statusFor = () => 'conflict';
+    assert.equal(card.canResolve({ id: 1 }), false);
+  } finally { globalThis.window = prev; }
+});

@@ -51,6 +51,7 @@
 // beim naechsten Lauf neu entstehen.
 
 const { db } = require('./connection');
+const { mergeFigureInner } = require('./figure-inner');
 const { NOW_ISO_SQL } = require('./now');
 const { normName } = require('../lib/name-normalize');
 const { parseJsonArray } = require('../lib/json-col');
@@ -382,6 +383,7 @@ function mergeFigures(bookId, userEmail, sourceId, targetId) {
           .run(targetId, sourceId).changes;
       }
     }
+    Object.assign(moved, mergeFigureInner(sourceId, targetId));
     // Schulweg (Autor-Daten, figure_school_paths): das Ziel hat Vorrang, aber nur
     // mit eigenem Schulweg (source gesetzt). Eine Zeile, die bloss einen KI-Lauf
     // trägt, ist keiner — dann ersetzt die Zeile der Quelle sie, sofern die einen

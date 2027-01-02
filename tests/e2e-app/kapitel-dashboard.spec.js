@@ -10,7 +10,7 @@
 // SCOPE des Kapitels rechnen (nicht das Buch) und dass eine ungepruefte Seite
 // KEINE Befund-Plakette bekommt.
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./_helpers/warm-app');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook, json } = require('./_helpers/app');
 

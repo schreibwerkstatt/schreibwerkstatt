@@ -3,6 +3,7 @@
 // Methoden in den Card-Scope gespreadet (gemeinsames `this`).
 
 import { scrollParent } from '../../utils/scroll-parent.js';
+import { glideToSection } from './jump.js';
 
 // Höchstens so viele Frames auf das Layout des Streams warten (_restoreScrollAnchor).
 const RESTORE_SCROLL_MAX_FRAMES = 30;
@@ -135,7 +136,7 @@ export const bookEditorOutlineMethods = {
     scrollToBlock(pageId) {
       const el = this.$root.querySelector(`[data-outline-page-id="${pageId}"]`);
       if (!el) return;
-      el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      glideToSection(el);
       this.visiblePageId = pageId;
       this.outlinePinnedPageId = pageId;
       // Eigene Eingabe des Users (Rad, Touch, Taste, Klick — auch auf die

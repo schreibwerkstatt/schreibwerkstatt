@@ -18,9 +18,21 @@
 // Bearbeiten zwei Tabs denselben Abschnitt, gilt der Marker, solange IRGENDEINER
 // ihn hält: räumt der eine ihn (Schliessen, Abbau), schreibt der andere ihn auf
 // das `storage`-Event hin sofort neu.
+//
+// Ein abgestürzter Tab hinterlässt einen Marker, der bis STALE_MS gilt. Für die
+// Outbox ist das richtig (lieber warten), für «Entwurf des anderen Tabs nicht
+// übernehmen» nicht: sein Entwurf ist dann die einzige Kopie und muss wieder
+// auftauchen. Darum fragt ein Tab beim Öffnen eines Abschnitts nach
+// (`probeLiveEdit`); lebende Halter frischen ihren Marker sofort auf, und
+// `isLiveConfirmedElsewhere` gilt nur mit einem Lebenszeichen seit der Nachfrage.
 import { getTabId } from '../tab-id.js';
 
 const KEY_PREFIX = 'notebook_live_edit:';
+const PING_PREFIX = 'notebook_live_ping:';
+// Zwei gedrosselte Heartbeats (versteckter Tab: einer pro Minute) hätten längst
+// kommen müssen — danach gilt ein bestätigter Tab wieder als unbestätigt.
+const CONFIRMED_MS = 90 * 1000;
+const _probedAt = new Map();
 export const LIVE_EDIT_HEARTBEAT_MS = 30 * 1000;
 export const LIVE_EDIT_STALE_MS = 5 * 60 * 1000;
 
@@ -79,7 +91,13 @@ function sync() {
     // (`storage` feuert nur in den übrigen Tabs), statt den Abschnitt bis zum
     // nächsten Heartbeat frei zu lassen.
     _onStorage = (e) => {
-      if (!e || e.newValue != null || typeof e.key !== 'string' || !e.key.startsWith(KEY_PREFIX)) return;
+      if (!e || typeof e.key !== 'string') return;
+      if (e.key.startsWith(PING_PREFIX)) {
+        const asked = norm(e.key.slice(PING_PREFIX.length));
+        if (e.newValue != null && _marked.has(asked)) write(asked);
+        return;
+      }
+      if (e.newValue != null || !e.key.startsWith(KEY_PREFIX)) return;
       const id = norm(e.key.slice(KEY_PREFIX.length));
       if (_marked.has(id)) write(id);
     };
@@ -134,4 +152,25 @@ export function isLiveEditedElsewhere(pageId, now = Date.now()) {
   const cur = read(pageId);
   if (!cur || cur.tab === getTabId() || typeof cur.at !== 'number') return false;
   return now - cur.at < LIVE_EDIT_STALE_MS;
+}
+
+// Beim Öffnen eines Abschnitts: andere Tabs nach einem Lebenszeichen fragen.
+// Die Antwort trifft nach wenigen Millisekunden als frischer Marker ein.
+export function probeLiveEdit(pageId, now = Date.now()) {
+  if (pageId == null) return;
+  _probedAt.set(norm(pageId), now);
+  if (!isLiveEditedElsewhere(pageId, now)) return;
+  try {
+    localStorage.setItem(PING_PREFIX + pageId, String(now));
+    localStorage.removeItem(PING_PREFIX + pageId);
+  } catch { /* gesperrt/voll: bleibt unbestätigt */ }
+}
+
+// true nur, wenn ein ANDERER Tab den Abschnitt seit der Nachfrage dieses Tabs
+// nachweislich hält. Im Zweifel false.
+export function isLiveConfirmedElsewhere(pageId, now = Date.now()) {
+  const asked = _probedAt.get(norm(pageId));
+  if (asked == null || !isLiveEditedElsewhere(pageId, now)) return false;
+  const { at } = read(pageId);
+  return at >= asked && now - at < CONFIRMED_MS;
 }

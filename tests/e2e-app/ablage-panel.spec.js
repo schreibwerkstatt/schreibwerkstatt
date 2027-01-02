@@ -33,8 +33,16 @@ test.afterEach(async ({ page }) => {
   }).catch(() => {});
 });
 
-// Endlage: laufende Bewegungen der Spalten (app/layout-move.js) zu Ende bringen.
-const settled = (page) => page.evaluate(() => { for (const a of document.getAnimations()) if (!a.animationName && !a.transitionProperty) a.finish(); });
+// Endlage: Bewegungen der Spalten (app/layout-move.js) zu Ende bringen. Erst wenn
+// mehrere Frames lang keine mehr beginnt: unter Last startet sie Frames nach dem Klick.
+const settled = (page) => page.evaluate(async () => {
+  for (let quiet = 0; quiet < 4; quiet++) {
+    await new Promise((r) => requestAnimationFrame(r));
+    const moves = document.getAnimations().filter((a) => !a.animationName && !a.transitionProperty);
+    if (moves.length) quiet = -1;
+    for (const a of moves) a.finish();
+  }
+});
 
 test('Recherche-Chat: Knopf im Kopf öffnet die Ablage über dem Chat, Einfügen landet im Eingabefeld', async ({ page }) => {
   await openResearchChat(page);
@@ -256,6 +264,10 @@ test('Notebook: allein in der Spalte, unter dem danach geöffneten Chat, bei Ide
   await expect(panel).toBeHidden();
   await ideen.locator('.ideen-input-row .ideen-input').fill('Halbe Idee');
   await settled(page);
+  // Ein Klick davor kann die Seite gescrollt haben; der nächste holt den Kopf zurück.
+  // Verglichen wird der Platz in der Leiste, also beide Male ganz oben.
+  const toTop = () => page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await toTop();
   const slot = await ideen.boundingBox();
   await page.locator('.header-ablage-btn').click();
   await expect(panel).toBeVisible();
@@ -263,6 +275,7 @@ test('Notebook: allein in der Spalte, unter dem danach geöffneten Chat, bei Ide
   await expect(chat).toBeVisible();
   expect(await host()).toBe('notebook');
   await settled(page);
+  await toTop();
   const there = await panel.boundingBox();
   for (const k of ['x', 'y', 'width', 'height']) expect(Math.abs(there[k] - slot[k]), k).toBeLessThan(2);
   await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('#ablage-panel')), 'Fokus nicht verloren').toBe(true);
@@ -306,4 +319,14 @@ test('Kapitelbewertung: über den Kapitel-Ideen', async ({ page }) => {
   expect(a.x).toBe(i.x);
   expect(i.y + i.height - a.y, 'zusammen höchstens fensterhoch').toBeLessThanOrEqual(900);
   await shot(page, 'kapitel');
+  const width = async () => (await page.locator('#ablage-panel').boundingBox()).width;
+  const before = await width();
+  await page.keyboard.press(`${mod}+Shift+Period`);
+  await expect.poll(width, '«kurz gross» auch hier').toBeGreaterThan(before + 100);
+  await page.keyboard.press(`${mod}+Shift+Period`);
+  await expect.poll(async () => Math.abs(await width() - before)).toBeLessThan(2);
+  const y = async (sel) => (await page.locator(sel).boundingBox()).y;
+  const ablageFirst = await y('#ablage-panel') < await y('#ideen-card');
+  await page.evaluate(() => window.__app.swapAsides());
+  await expect.poll(async () => await y('#ablage-panel') < await y('#ideen-card'), 'getauscht').toBe(!ablageFirst);
 });

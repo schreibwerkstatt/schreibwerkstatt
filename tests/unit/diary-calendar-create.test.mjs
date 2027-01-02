@@ -98,6 +98,21 @@ test('Anlage: zwei leere Tage kurz nacheinander legen das Jahr-Kapitel einmal an
   assert.deepEqual(nav.pages.map(p => p.name).sort(), ['2025-03-03', '2025-03-05']);
 });
 
+test('Anlage: bringt ein Nachzug das neue Jahr-Kapitel schon mit, steht es nur einmal im Baum', async () => {
+  nav.selectedBookId = '7';
+  nav.tree = [];
+  nav.pages = [];
+  await withRepo({
+    createChapter: async (b) => {
+      nav.tree = [chapter(101, b.name, { priority: 1 })]; // leiser Nachzug während des Roundtrips
+      return { id: 101, name: b.name, position: 1 };
+    },
+    createPage: async (b) => ({ id: 601, name: b.name, chapter_id: b.chapter_id }),
+  }, async () => { await ctx()._createDiaryEntry('2025-03-03'); });
+  assert.deepEqual(nav.tree.map(i => i.id), [101]);
+  assert.deepEqual(nav.tree[0].pages.map(p => p.id), [601]);
+});
+
 test('diaryDayKey: nur echte Kalendertage', () => {
   assert.equal(diaryDayKey('2024-02-29'), '2024-02-29');
   assert.equal(diaryDayKey('2025-02-29'), null);

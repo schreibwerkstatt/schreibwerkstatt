@@ -117,7 +117,8 @@ export function registerPdfExportCard() {
         // view:reset (Logout / User-Settings-Danger-Reset) räumt ALLES inkl.
         // Profile-Liste — könnte anderer User sein nach Re-Login.
         onViewReset: async () => {
-          this._resetExportRun();
+          // Startseite: ein laufender Export geht weiter, sonst käme sein Download nie.
+          if (!this.exporting) this._resetExportRun();
           this.exportSnapshots = [];
           this.exportSnapshotId = '';
           await this._unmountFormThen(() => {

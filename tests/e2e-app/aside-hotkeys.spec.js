@@ -155,3 +155,34 @@ test('Palette: «Ideen zum Abschnitt» öffnet die Leiste, nur mit offenem Absch
   await expect.poll(() => page.evaluate(() => window.__app.showIdeenCard)).toBe(true);
   await expect(page.locator(IDEEN_INPUT)).toBeFocused({ timeout: 15000 });
 });
+
+test('Kapitelbewertung: ⌘/Strg+Shift+2 öffnet die Kapitel-Ideen und schliesst sie aus dem Feld, der Klick nennt das Kürzel', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(async () => {
+    const a = window.__app;
+    a.kapitelReviewChapterId = String(window.Alpine.store('nav').pages.find(p => p.chapter_id).chapter_id);
+    if (!a.showKapitelReviewCard) await a.toggleKapitelReviewCard();
+  });
+  const input = page.locator('#kapitel-ideen-slot .ideen-input-row .ideen-input');
+  await page.keyboard.press('Control+Shift+Digit2');
+  await expect(input).toBeFocused({ timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await expect(input).not.toBeFocused();
+  await page.keyboard.press('Control+Shift+Digit2');
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Control+Shift+Digit2');
+  await expect(input).toBeHidden();
+
+  // Mit der Maus: Hinweis aufs Kürzel.
+  await page.locator('.card--kapitel .card-actions .action-overflow [aria-haspopup="menu"]').first().click();
+  await page.locator('.card--kapitel [data-hotkey="pageIdeen"]').click();
+  await expect(page.locator('.shortcut-hint kbd')).toContainText('2');
+  await expect(input).toBeVisible();
+
+  // Ohne Menü geöffnet (Plakette im Seitenbaum): Cursor im Feld.
+  await page.evaluate(() => window.__app.closeAside('ideen-chapter'));
+  await expect(input).toBeHidden();
+  await page.evaluate(() => window.__app.openIdeenForChapter(window.__app.kapitelReviewChapterId));
+  await expect(input).toBeFocused();
+});

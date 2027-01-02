@@ -17,8 +17,8 @@ const DISMISS_KEY = 'sw_share_name_dismissed';
 // Adresse, die er ablehnt, darf hier nicht gespeichert werden — sie ginge mit
 // jedem Beitrag mit und jeder Beitrag scheiterte an INVALID_EMAIL.
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-export const EMAIL_MAX = 200;
-export function isValidEmail(e) { return !e || (e.length <= EMAIL_MAX && EMAIL_RE.test(e)); }
+const EMAIL_MAX = 200;
+function isValidEmail(e) { return !e || (e.length <= EMAIL_MAX && EMAIL_RE.test(e)); }
 
 // Gesperrter Speicher (Privatmodus, Cookies blockiert, Quota): der Wert lebt dann
 // nur im Speicher dieses Tabs. Ohne das bekäme jeder Aufruf von readerToken() ein
@@ -85,6 +85,33 @@ export async function ensureIdentity() {
   });
 }
 
+// Optionale Mail für Antwort-Hinweise: Feld, Fehlerzeile und Erklärung, geteilt
+// vom Namens-Dialog und vom Reviewer-Wähler (review.js). `read()` liefert die
+// getrimmte Adresse ('' = keine) oder null und zeigt dann den Fehler am Feld.
+export function emailField(t) {
+  const input = el('input', 'share-composer__name');
+  input.type = 'email';
+  input.maxLength = EMAIL_MAX;
+  input.autocomplete = 'email';
+  input.placeholder = t('name_modal_email');
+  input.setAttribute('aria-label', t('name_modal_email'));
+  input.value = savedEmail();
+  const error = el('p', 'share-name-modal__error');
+  error.setAttribute('role', 'alert');
+  error.hidden = true;
+  input.addEventListener('input', () => { error.hidden = true; input.removeAttribute('aria-invalid'); });
+  function read() {
+    const email = (input.value || '').trim();
+    if (isValidEmail(email)) return email;
+    error.textContent = t('email_invalid');
+    error.hidden = false;
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+    return null;
+  }
+  return { input, nodes: [input, error, el('p', 'share-name-modal__hint', t('email_optional_hint'))], read };
+}
+
 // Identitäts-Chip (in den Optionen-Menü-Cluster via menuSection) + Identitäts-
 // Modal (Name + optionale Mail). `onIdentityChange(name, email)` wird bei
 // tatsächlicher Änderung aufgerufen, damit die Facade die bisherigen eigenen
@@ -132,16 +159,7 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
     input.placeholder = t('your_name');
     input.setAttribute('aria-label', t('your_name'));
     input.value = savedName();
-    const emailInput = el('input', 'share-composer__name');
-    emailInput.type = 'email';
-    emailInput.maxLength = 200;
-    emailInput.placeholder = t('name_modal_email');
-    emailInput.setAttribute('aria-label', t('name_modal_email'));
-    emailInput.value = read(local, EMAIL_KEY);
-    const emailHint = el('p', 'share-name-modal__hint', t('email_optional_hint'));
-    const emailError = el('p', 'share-name-modal__error');
-    emailError.setAttribute('role', 'alert');
-    emailError.hidden = true;
+    const mail = emailField(t);
     const actions = el('div', 'share-composer__actions');
     const save = el('button', 'share-composer__submit', t('name_modal_save'));
     save.type = 'button';
@@ -150,9 +168,7 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
     actions.appendChild(save);
     actions.appendChild(skip);
     card.appendChild(input);
-    card.appendChild(emailInput);
-    card.appendChild(emailError);
-    card.appendChild(emailHint);
+    card.append(...mail.nodes);
     card.appendChild(actions);
     overlay.appendChild(card);
     document.body.appendChild(overlay);
@@ -161,15 +177,8 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
 
     function commit() {
       const n = (input.value || '').trim();
-      const e = (emailInput.value || '').trim();
-      if (!isValidEmail(e)) {
-        emailError.textContent = t('email_invalid');
-        emailError.hidden = false;
-        emailInput.setAttribute('aria-invalid', 'true');
-        emailInput.focus();
-        return;
-      }
-      apply(n, e);
+      const e = mail.read();
+      if (e != null) apply(n, e);
     }
     function apply(n, e) {
       const prevN = savedName();
@@ -191,9 +200,8 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
     save.addEventListener('click', commit);
     // Enter während einer IME-Komposition bestätigt die Zeichenwahl, nicht das Feld.
     const isEnter = (e) => e.key === 'Enter' && !e.isComposing && e.keyCode !== 229;
-    input.addEventListener('keydown', (e) => { if (isEnter(e)) { e.preventDefault(); emailInput.focus(); } });
-    emailInput.addEventListener('keydown', (e) => { if (isEnter(e)) { e.preventDefault(); commit(); } });
-    emailInput.addEventListener('input', () => { emailError.hidden = true; emailInput.removeAttribute('aria-invalid'); });
+    input.addEventListener('keydown', (e) => { if (isEnter(e)) { e.preventDefault(); mail.input.focus(); } });
+    mail.input.addEventListener('keydown', (e) => { if (isEnter(e)) { e.preventDefault(); commit(); } });
     // „Anonym bleiben": Verzicht für die Session merken, ein früher gesetzter
     // Name samt Mail fällt weg (wie mit leeren Feldern gespeichert), ein
     // wartender Beitrag geht anonym raus. Klick daneben schliesst nur (ein wartender Beitrag bleibt

@@ -78,6 +78,18 @@ export const BOOK_CHAT_OUTPUT_TOOLS = bookChatOutputTools();
 export const BOOK_CHAT_IDEEN_CHAT_RULE = 'IDEEN ÄNDERN: Bestehende Ideen umhängen, umformulieren, zusammenführen oder abhaken kannst du nicht. Will der Autor das, sag es kurz und verweise auf den Ideen-Chat beim Ideen-Board, der solche Änderungen als einzeln übernehmbare Vorschläge macht. Deine inhaltliche Einschätzung (welche Idee wohin, welche doppelt) gibst du trotzdem.';
 
 /**
+ * Planungsantworten («wie geht es weiter?»): empfohlene Schritte gleich als Ideen abgeben.
+ * Die Nachfrage im Loop (agentic-chat/proposal-followup.js) greift nur bei angekündigten
+ * Vorschlägen; ohne die Regel bleibt ein Plan reiner Text, den der Autor von Hand überträgt.
+ */
+export function planIdeasRule(m) {
+  if (!m.has('propose_idee')) return [];
+  return ['PLANUNG FESTHALTEN: Fragt der Autor nach dem weiteren Verlauf (kommende Kapitel, Reihenfolge, Übergänge, offene Handlungsfragen) und empfiehlst du konkrete Schritte, gib die tragenden in derselben Antwort mit `propose_idee` ab, ohne dass er darum bittet: je Schritt eine Idee, an dem Kapitel oder Abschnitt, in den er gehört, auch wenn dort noch nichts steht.'
+    + (m.has('list_chapters') ? ' Kennst du dessen ID nicht, hol sie mit `list_chapters`.' : '')
+    + ' Nur, was du selbst beiträgst und empfiehlst; nicht, was der Autor in seiner Frage schon festgelegt hat, und bei mehreren Möglichkeiten nur die, die du empfiehlst. Lob, Einschätzungen und Antworten auf Faktenfragen sind keine Idee.'];
+}
+
+/**
  * Regel für Fragen zur Aussenwelt — hängt der Job (routes/jobs/chat/book-chat-agent.js)
  * an den stabilen System-Block 1. Der Buch-Chat hat KEINE Web-Suche; ohne diese
  * Regel beantwortet das Modell reale Fakten aus seinem Trainingswissen, und die

@@ -22,7 +22,7 @@
 
 /* Akzentkante je Kennzahl: offen = Karte, Zusage grün, Absage rot. */
 .overview-tile.submissions-kpi {
-  border-top: 3px solid var(--kpi-accent, var(--color-border));
+  border-top: var(--border-accent) solid var(--kpi-accent, var(--color-border));
   padding: var(--space-sm) var(--space-md);
   gap: var(--space-xs);
 }

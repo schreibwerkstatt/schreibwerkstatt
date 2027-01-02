@@ -14,16 +14,16 @@
 // derselbe wie der des Orts. Liefert ein Modell doch einen Klarnamen, bleibt er als Name
 // stehen (Rettungsweg wie bisher: Remap-Rescue).
 
+const { nameKey } = require('../../../public/js/shared/fold-sharp-s.js');
+
 const KNOWN_PREFIX = 'bek_';
 const REF_RE = /^(?:ort|bek)_\d+$/i;
-
-const _key = (r) => String(r ?? '').trim().toLowerCase();
 
 /** Kennungen der Orte einer Antwort: Map(id → Name). */
 function answerOrtRefMap(orte) {
   const map = new Map();
   for (const o of orte || []) {
-    if (o?.id && o?.name) map.set(_key(o.id), o.name);
+    if (o?.id && o?.name) map.set(nameKey(o.id), o.name);
   }
   return map;
 }
@@ -36,8 +36,8 @@ function knownOrtRefs(orte) {
   const seen = new Set();
   for (const o of orte || []) {
     const name = typeof o === 'string' ? o : o?.name;
-    if (!name || seen.has(_key(name))) continue;
-    seen.add(_key(name));
+    if (!name || seen.has(nameKey(name))) continue;
+    seen.add(nameKey(name));
     const ref = `${KNOWN_PREFIX}${lines.length + 1}`;
     lines.push(`${ref}: ${name}`);
     map.set(ref, name);
@@ -62,13 +62,13 @@ function resolveSzenenOrtRefs(szenen, ...refMaps) {
       const str = typeof r === 'string' ? r.trim() : (r?.name || r?.id || '');
       if (!str) continue;
       let name = null;
-      for (const m of refMaps) { if (m?.has(_key(str))) { name = m.get(_key(str)); break; } }
+      for (const m of refMaps) { if (m?.has(nameKey(str))) { name = m.get(nameKey(str)); break; } }
       if (!name) {
         if (REF_RE.test(str)) { dropped++; continue; }
         name = str;
       }
-      if (seen.has(_key(name))) continue;
-      seen.add(_key(name));
+      if (seen.has(nameKey(name))) continue;
+      seen.add(nameKey(name));
       names.push(name);
     }
     s.orte_namen = names;
@@ -88,14 +88,14 @@ function resolveOrtTeilVon(orte, ...refMaps) {
     delete o.teil_von;
     if (!raw) continue;
     let name = null;
-    for (const m of refMaps) { if (m?.has(_key(raw))) { name = m.get(_key(raw)); break; } }
+    for (const m of refMaps) { if (m?.has(nameKey(raw))) { name = m.get(nameKey(raw)); break; } }
     if (!name && !REF_RE.test(raw)) name = raw;
-    if (name && _key(name) !== _key(o.name)) o.teil_von_name = name;
+    if (name && nameKey(name) !== nameKey(o.name)) o.teil_von_name = name;
   }
   return orte;
 }
 
-const _norm = (k) => String(k || '').replace(/^#{1,6}\s+/, '').trim().toLowerCase();
+const _norm = (k) => nameKey(String(k || '').replace(/^#{1,6}\s+/, ''));
 
 /** Übersetzt `nach` (Nummer in der Liste, die der Gap-Prompt zeigte; 0 = vor allen
  *  Szenen des Kapitels) in einen stabilen Anker: `nach_titel` = Titel der genannten Szene,

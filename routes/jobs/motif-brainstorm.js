@@ -20,6 +20,7 @@ const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 const searchIndex = require('../../lib/search');
 const { _triggerQuery, SCAN_KINDS } = require('./motif-scan');
+const { nameKey } = require('../../public/js/shared/fold-sharp-s.js');
 
 const VALID_TYP = new Set(['thema', 'motiv']);
 
@@ -48,13 +49,6 @@ function _verifyTriggers(v, bookId, userEmail, logger) {
     logger.warn(`Motiv-Brainstorm: Trigger-Prüfung für «${v.name}» fehlgeschlagen: ${e.message}`);
     return v;
   }
-}
-
-// Vergleichsschlüssel für die Dublettenprüfung: Unicode-NFC, Kleinschreibung,
-// ß ≡ ss (Schweizer Texte schreiben «Strasse», die KI gern «Straße»), Leerraum
-// zusammengefasst. Sonst kämen «Straße» und «Strasse» als zwei Vorschläge.
-function _nameKey(name) {
-  return String(name || '').normalize('NFC').toLowerCase().replace(/ß/g, 'ss').replace(/\s+/g, ' ').trim();
 }
 
 // Ein KI-Vorschlag → Katalog-Eintrag normalisieren (Feld-Trim + Typ-Whitelist).
@@ -90,7 +84,7 @@ async function runMotifBrainstormJob(jobId, bookId, userEmail, { force = false }
     // für die Dedup als auch als „NICHT wiederholen"-Kontext an die KI (chunk-übergreifend).
     const existingThemes = motifsDb.listThemes(bookId, userEmail).map(t => t.name);
     const existingMotifs = motifsDb.listMotifs(bookId, userEmail).map(m => m.name);
-    const seen = new Set([...existingThemes, ...existingMotifs].map(_nameKey));
+    const seen = new Set([...existingThemes, ...existingMotifs].map(nameKey));
 
     // Cache-Signatur pro Chunk: Modell + Prompt-Schema-Version. Buchtyp/-Kontext
     // fliessen über bookSettingsSigPart in die pages_sig (wie die Komplettanalyse) —
@@ -176,7 +170,7 @@ async function runMotifBrainstormJob(jobId, bookId, userEmail, { force = false }
       for (const item of raw) {
         if (!item || typeof item.name !== 'string' || !item.name.trim()) continue;
         const v = _normalizeSuggestion(item);
-        const key = _nameKey(v.name);
+        const key = nameKey(v.name);
         if (seen.has(key)) continue;
         seen.add(key);
         (v.typ === 'thema' ? existingThemes : existingMotifs).push(v.name);

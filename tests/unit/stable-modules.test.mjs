@@ -56,6 +56,10 @@ test('Kerndateien liegen im richtigen Modul', () => {
   assert.deepEqual(moduleOf('public/js/cards/plot-card.js'), []);
 });
 
+test('Umfang nimmt Tests mit, die nur eine Themendatei der aufgeteilten Modul-Doku verlinkt', () => {
+  assert.ok(moduleOf('tests/e2e-app/passage-links.spec.js').includes('komplett'));
+});
+
 test('Komplett-Umfang nimmt Tests mit, die ein Modul des Ordners laden, auch ohne Modulnamen', () => {
   const { tests } = listModuleFiles('komplett');
   assert.ok(tests.includes('tests/unit/pruef-jobs-order.test.mjs'));

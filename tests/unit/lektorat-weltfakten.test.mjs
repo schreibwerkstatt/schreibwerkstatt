@@ -109,3 +109,9 @@ test('Mehrdeutiger oder unbekannter Abschnittsname: Fundstelle ohne Lage', () =>
 test('Ohne Seitenliste bleibt die Form unverändert', () => {
   assert.deepEqual(waehle([auto()], null), [{ kategorie: 'objekt', subjekt: 'Auto', fakt: 'Ford Fiesta' }]);
 });
+
+test('Schreibvariante ß/ss und zerlegter Umlaut: Subjekt im Text und eigener Abschnitt werden erkannt', () => {
+  const facts = [F({ subjekt: 'Bahnhofstraße', fakt: 'a' }), F({ subjekt: 'Turm', fakt: 'b', seite: 'Auf der Straße' })];
+  const { welt } = selectPageWorldFacts({ facts, text: 'Der Turm an der Bahnhofstrasse.', pageName: 'Auf der Strasse' });
+  assert.deepEqual(welt.map(f => f.fakt), ['a']);
+});

@@ -90,3 +90,11 @@ test('Anker-IDs des Aufrufers gelten bei gleichnamigen Kapiteln', () => {
   const chapters = db.prepare('SELECT chapter_id FROM zeitstrahl_event_chapters WHERE event_id = ?').all(ev.id);
   assert.deepEqual(chapters.map(c => c.chapter_id), [9202]);
 });
+
+test('Figur in Schreibvariante ß/ss wird verknüpft, an der gepflegten Zeile nicht doppelt', () => {
+  const figId = Number(db.prepare("INSERT INTO figures (book_id, user_email, fig_id, name, updated_at) VALUES (?, ?, 'fig_s', 'Hans Strauss', ?)")
+    .run(BOOK, USER, new Date().toISOString()).lastInsertRowid);
+  _lauf([{ datum_label: '1990', datum_year: 1990, ereignis: 'Hochzeit', typ: 'persoenlich', figuren: ['Hans Strauß', 'Hans Strauss'] }]);
+  const ev = _rows().find(r => r.ereignis === 'Hochzeit');
+  assert.deepEqual(db.prepare('SELECT figure_id FROM zeitstrahl_event_figures WHERE event_id = ?').pluck().all(ev.id), [figId]);
+});

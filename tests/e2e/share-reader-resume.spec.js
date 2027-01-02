@@ -61,3 +61,73 @@ test('Sprung hinter die gemerkte Stelle schliesst den Chip, neue Stelle wird gem
   await hide(page);
   expect(Number((await saved(page)).bid.slice(1))).toBeGreaterThan(40);
 });
+
+// Weite Sprünge rasen nicht durch das ganze Buch (utils/glide.js): sie setzen
+// höchstens zwei Fensterhöhen vor dem Ziel an und gleiten das letzte Stück.
+test('weite Sprünge gleiten nur das letzte Stück', async ({ page }) => {
+  await page.addInitScript((k) => { localStorage.setItem(k, JSON.stringify({ bid: 'b50', off: 0 })); }, KEY);
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => document.fonts.ready);
+  const jump = (selector) => page.evaluate(async (sel) => {
+    const from = window.scrollY;
+    document.querySelector(sel).click();
+    const path = [];
+    for (let still = 0; still < 20 && path.length < 400;) {
+      await new Promise((r) => requestAnimationFrame(r));
+      still = window.scrollY === path.at(-1) ? still + 1 : 0;
+      path.push(window.scrollY);
+    }
+    const end = path.at(-1);
+    return { way: Math.abs(end - from), glide: Math.abs(end - path[0]), steps: new Set(path).size, end, screen: window.innerHeight };
+  }, selector);
+
+  const down = await jump('.share-resume__btn');
+  expect(await topBid(page)).toBe('b50');
+  const up = await jump('.share-back-to-top');
+  expect(up.end).toBe(0);
+  for (const r of [down, up]) {
+    expect(r.way).toBeGreaterThan(3 * r.screen);
+    expect(r.glide).toBeLessThanOrEqual(2 * r.screen + 1);
+    expect(r.steps, 'gleitet statt zu springen').toBeGreaterThan(5);
+  }
+});
+
+// Kommt die Leseschrift erst unterwegs an (font-display: swap) oder wächst Text über
+// dem Ziel, bricht der Browser das Gleiten ab bzw. zielt daneben (utils/glide.js).
+for (const fall of ['Schrift lädt unterwegs', 'Text über dem Ziel wächst']) {
+  test(`der Sprung kommt an, auch wenn sich das Layout verschiebt: ${fall}`, async ({ page }) => {
+    const font = fall.startsWith('Schrift');
+    if (font) {
+      await page.route('**/*.woff2', async (route) => {
+        await new Promise((r) => setTimeout(r, 300));
+        await route.continue();
+      });
+    }
+    await page.addInitScript((k) => { localStorage.setItem(k, JSON.stringify({ bid: 'b50', off: 0 })); }, KEY);
+    await page.goto(URL, { waitUntil: 'domcontentloaded' });
+    await page.evaluate((grow) => {
+      document.querySelector('.share-resume__btn').click();
+      if (!grow) return;
+      setTimeout(() => {
+        const d = document.createElement('div');
+        d.style.height = '400px';
+        document.getElementById('share-article').prepend(d);
+      }, 150);
+    }, !font);
+    await expect.poll(() => topBid(page), { timeout: 4000 }).toBe('b50');
+  });
+}
+
+test('wer während des Sprungs selbst scrollt, wird nicht zurückgeholt', async ({ page }) => {
+  await page.addInitScript((k) => { localStorage.setItem(k, JSON.stringify({ bid: 'b50', off: 0 })); }, KEY);
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(async () => {
+    document.querySelector('.share-resume__btn').click();
+    await new Promise((r) => setTimeout(r, 100));
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+    window.scrollTo({ top: 3000, behavior: 'instant' });
+  });
+  await page.waitForTimeout(1200);
+  expect(Math.abs(await page.evaluate(() => window.scrollY) - 3000)).toBeLessThan(400);
+});

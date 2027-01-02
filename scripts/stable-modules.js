@@ -166,9 +166,18 @@ function importClosure({ from, within }, files) {
   return [...seen];
 }
 
+// Modul-Doku samt ihrer Themendateien: docs/<name>.md ist bei grossen Docs nur noch
+// Verzeichnis, die verlinkten Tests stehen dann in docs/<name>/*.md.
+function docFiles(mod) {
+  return mod.docs.flatMap((doc) => {
+    const dir = doc.replace(/\.md$/, '/');
+    return [doc, ...allFiles().filter((f) => f.startsWith(dir) && f.endsWith('.md'))];
+  });
+}
+
 function docLinkedTests(mod) {
   const out = new Set();
-  for (const doc of mod.docs) {
+  for (const doc of docFiles(mod)) {
     for (const m of read(doc).matchAll(/tests\/(?:unit|integration|e2e|e2e-app)\/[A-Za-z0-9._-]+/g)) {
       if (TEST_FILE.test(m[0]) && fs.existsSync(path.join(ROOT, m[0]))) out.add(m[0]);
     }

@@ -1,4 +1,4 @@
-// Layer-Gate (DESIGN.md „CSS-File-Inventar" → „Zwei Regeln, die jede Datei
+// Layer-Gate (docs/design/css-inventar.md → „Zwei Regeln, die jede Datei
 // betreffen", Regel 1): jede CSS-Datei legt ihre Regeln in einen Cascade-Layer.
 //
 // WARUM: tokens.css etabliert `@layer base, components, utilities`. Unlayerte

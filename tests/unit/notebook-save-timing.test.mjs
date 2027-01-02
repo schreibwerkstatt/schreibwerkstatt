@@ -76,10 +76,11 @@ test('saveRetryDelay verdoppelt ab der Basis und deckelt', () => {
   assert.equal(saveRetryDelay(-3), SAVE_RETRY_BASE_MS);
 });
 
-test('wantsTimedRetry: nur Netz und Server', () => {
+test('wantsTimedRetry: Netz, Server und Sperre', () => {
   assert.equal(wantsTimedRetry('network'), true);
   assert.equal(wantsTimedRetry('server'), true);
-  for (const k of ['auth', 'conflict', 'rejected', 'locked', 'forbidden', 'notFound', null]) {
+  assert.equal(wantsTimedRetry('locked'), true);
+  for (const k of ['auth', 'conflict', 'rejected', 'forbidden', 'notFound', null]) {
     assert.equal(wantsTimedRetry(k), false, k);
   }
 });
@@ -123,6 +124,24 @@ test('5xx plant ebenfalls, 4xx und 401 nicht', (t) => {
     t.mock.timers.tick(SAVE_RETRY_MAX_MS);
     assert.deepEqual(k.calls, [], String(status));
   }
+});
+
+// Eine Lektorats-Sperre löst sich von selbst: der Timer versucht es weiter, der
+// Autosave nach jeder Tipp-Pause nicht.
+test('423 plant einen neuen Versuch, sperrt aber den Autosave', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const app = setApp();
+  const { c, calls } = card();
+  c._noteSaveFailure({ status: 423 });
+  c._fireAutosave(5);
+  assert.deepEqual(calls, []);
+  t.mock.timers.tick(SAVE_RETRY_BASE_MS);
+  assert.deepEqual(calls, ['retry']);
+  c._noteSaveFailure({ status: 423 });
+  app.conflictResolution = { pageId: 5 };
+  t.mock.timers.tick(SAVE_RETRY_MAX_MS);
+  assert.deepEqual(calls, ['retry'], 'offenes Modal sperrt auch den Timer');
+  c._clearSaveRetry();
 });
 
 test('ein späterer nicht wiederholbarer Fehler hebt den geplanten Versuch auf', (t) => {

@@ -39,8 +39,9 @@
   flex-wrap: wrap;
   column-gap: var(--space-6);
   row-gap: var(--space-2xs);
-  /* Name und Umfang auf einer Grundlinie; der Pfeil bleibt oben. */
-  align-items: baseline;
+  /* Umfang und Zähler mittig zum Namen, auch wenn er umbricht (Feinausgleich:
+     page-list.css); der Pfeil bleibt an der ersten Zeile. */
+  align-items: center;
   padding: var(--space-6) var(--space-10) var(--space-6) var(--space-2xs);
   border: var(--border-thin) solid transparent;
   border-radius: var(--radius-md);
@@ -216,7 +217,7 @@
 /* Delta-Tag: Zeichen-Unterschied zur Vorgaengerversion. */
 .revision-delta--pos { background: var(--color-ok-bg); color: var(--color-ok-text); }
 .revision-delta--neg { background: var(--color-err-bg); color: var(--color-err-text); }
-.revision-delta--zero { opacity: var(--opacity-disabled); }
+.revision-delta--zero { opacity: var(--opacity-dimmed); }
 
 /* Teilen-Verweis: Richtung + Entitäts-Referenz auf die andere Haelfte. */
 .revision-split { display: inline-flex; align-items: center; gap: var(--space-2xs); }
@@ -322,7 +323,7 @@
   padding-top: var(--space-xs);
   padding-bottom: var(--space-xs);
   border-color: transparent;
-  border-left: 2px solid var(--color-border);
+  border-left: var(--border-thick) solid var(--color-border);
   border-radius: 0;
 }
 

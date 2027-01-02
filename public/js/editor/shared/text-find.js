@@ -16,6 +16,8 @@
 import { isWordChar } from '../utils.js';
 import { highlightRegistry, registerHighlight } from './highlights.js';
 import { isImeComposing } from '../../utils/keys.js';
+import { scrollMotion } from '../../utils/glide.js';
+import { nameFinder } from '../../shared/text-search/words.js';
 
 const isFindWordChar = (ch) => !!ch && (isWordChar(ch) || ch === '_');
 
@@ -107,7 +109,8 @@ function textRuns(root) {
 // plus Genitiv-/Possessivendung («Annas», «Anna’s», «Hans’»). Der Treffer deckt
 // die Endung mit ab und trägt sie als `suffix` — das Ersetzen bildet daraus die
 // Form des neuen Namens (nameFormReplacement). Dieselbe Endung wie der
-// Erwähnungs-Index auf dem Server (lib/figure-name-patterns.js#NAME_AFTER).
+// Erwähnungs-Index auf dem Server (lib/figure-name-patterns.js#NAME_AFTER); ß und ss
+// gelten wie dort als gleich, `name` trägt die Schreibung im Text.
 // `withContext`: jeder Treffer trägt `before`/`text`/`after` aus seinem Absatz
 // (für die Vorschau vor dem Ersetzen).
 export function collectMatches(root, term, { caseSensitive = false, wholeWord = false, nameForms = false, withContext = false } = {}) {
@@ -116,22 +119,25 @@ export function collectMatches(root, term, { caseSensitive = false, wholeWord = 
   const hay = caseSensitive ? full : full.toLowerCase();
   const needle = caseSensitive ? term : term.toLowerCase();
 
+  const findName = nameForms ? nameFinder(needle) : null;
+
   const matches = [];
   let from = 0;
-  while (from <= hay.length - needle.length) {
-    const idx = hay.indexOf(needle, from);
-    if (idx === -1) break;
-    let len = needle.length;
+  while (from < hay.length) {
+    const hit = findName ? findName(hay, from) : { idx: hay.indexOf(needle, from), len: needle.length };
+    if (!hit || hit.idx === -1) break;
+    const { idx } = hit;
+    let { len } = hit;
     let suffix = '';
     if (nameForms) {
-      const end = idx + needle.length;
+      const end = idx + len;
       suffix = full.slice(end).match(NAME_SUFFIX_RE)?.[0] || '';
       // Endung nur, wenn das Wort danach endet; sonst die nackte Form prüfen.
       if (suffix && isFindWordChar(full[end + suffix.length] || '')) suffix = '';
       // Apostroph allein ist nur hinter s/ß/x/z ein Genitiv («Hans’»); sonst
       // schliesst er ein Zitat («‘Komm, Anna’») und gehört nicht zum Namen.
       if (APOSTROPHE_RE.test(suffix) && !/[sßxz]$/i.test(full.slice(idx, end))) suffix = '';
-      len = needle.length + suffix.length;
+      len += suffix.length;
     }
     if (wholeWord || nameForms) {
       const before = idx > 0 ? hay[idx - 1] : '';
@@ -142,7 +148,7 @@ export function collectMatches(root, term, { caseSensitive = false, wholeWord = 
       if (bound(before) || bound(after)) { from = idx + 1; continue; }
     }
     const m = mapOffset(nodes, starts, idx, len);
-    if (nameForms) m.suffix = suffix;
+    if (nameForms) { m.suffix = suffix; m.name = full.slice(idx, idx + hit.len); }
     if (withContext) Object.assign(m, contextAt(full, idx, len));
     matches.push(m);
     from = idx + Math.max(1, len);
@@ -202,7 +208,7 @@ export function matchStillValid(m, term, caseSensitive) {
   try {
     const text = rangeOf(m).toString();
     // Namensform-Treffer decken die Endung mit ab (collectMatches#nameForms).
-    const want = String(term) + (m.suffix || '');
+    const want = (m.name ?? String(term)) + (m.suffix || '');
     return caseSensitive ? text === want : text.toLowerCase() === want.toLowerCase();
   } catch {
     return false;
@@ -219,24 +225,29 @@ function scrollContainerOf(node) {
   return null;
 }
 
-// Scrollt den Treffer selbst in die Mitte seines Scroll-Containers, falls er
-// ausserhalb des Bandes [Rand, Höhe − Rand] liegt. Rand = max(minMargin,
-// Höhe × marginRatio). Bewusst die Range, nicht ihr Absatz: `scrollIntoView`
-// auf einem Absatz, der fast so hoch ist wie der sichtbare Bereich oder höher,
-// zentriert dessen Mitte — ein Treffer in der ersten Zeile landet dann über
-// der Oberkante. Geteilt von Notebook-Finder (editor/find.js; dort scrollt
-// das contenteditable selbst) und Bucheditor (cards/book-editor/find.js; dort
-// das Fenster).
-export function revealRange(range, { minMargin = 120, marginRatio = 0.25 } = {}) {
+// Weg, um den Treffer in die Mitte seines Scroll-Containers zu bringen; 0, wenn
+// er schon im Band [Rand, Höhe − Rand] liegt oder keine Lage hat. Rand =
+// max(minMargin, Höhe × marginRatio). Bewusst die Range, nicht ihr Absatz:
+// `scrollIntoView` auf einem Absatz, der fast so hoch ist wie der sichtbare
+// Bereich oder höher, zentriert dessen Mitte — ein Treffer in der ersten Zeile
+// landet dann über der Oberkante.
+export function revealDelta(range, { minMargin = 120, marginRatio = 0.25 } = {}) {
   const rect = range.getBoundingClientRect();
-  if (!rect || (rect.top === 0 && rect.bottom === 0 && rect.width === 0)) return;
+  if (!rect || (rect.top === 0 && rect.bottom === 0 && rect.width === 0)) return 0;
   const scroller = scrollContainerOf(range.startContainer);
   const box = scroller ? scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
   const h = box.bottom - box.top;
   const margin = Math.min(h / 2 - rect.height / 2, Math.max(minMargin, h * marginRatio));
-  if (rect.top >= box.top + margin && rect.bottom <= box.bottom - margin) return;
-  const delta = (rect.top + rect.bottom) / 2 - (box.top + box.bottom) / 2;
-  (scroller || window).scrollBy({ top: delta, behavior: 'smooth' });
+  if (rect.top >= box.top + margin && rect.bottom <= box.bottom - margin) return 0;
+  return (rect.top + rect.bottom) / 2 - (box.top + box.bottom) / 2;
+}
+
+// Scrollt um diesen Weg. Geteilt von Notebook-Finder (editor/find.js; dort
+// scrollt das contenteditable selbst) und Bucheditor (cards/book-editor/jump.js;
+// dort das Fenster, im Vollbild die Karte).
+export function revealRange(range, { behavior = scrollMotion(), ...band } = {}) {
+  const top = revealDelta(range, band);
+  if (top) (scrollContainerOf(range.startContainer) || window).scrollBy({ top, behavior });
 }
 
 // Index des ersten Treffers in `matches[from..to)`, der an oder hinter

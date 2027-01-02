@@ -8,6 +8,7 @@
 //   edit   das Werkzeug nennt seine Datei: sicher
 //   named  Bash, der Befehl nennt den Dateinamen
 //   bash   Bash, nur geschlossen: geaendert, waehrend der Aufruf lief (_touched.js)
+//   read   Aufruf, der nichts schreiben konnte (_bash-writes.js); ran: er konnte, ohne Fund
 // Ein langer Bash-Aufruf (Testlauf) faengt so auch alles ein, was die Nachbarn derweil
 // schreiben. Wem eine Fassung gehoert, entscheidet sich darum erst beim Lesen, wenn die
 // Meldungen aller Sitzungen vorliegen: die sicherste Art gewinnt, bei gleicher Art der
@@ -55,6 +56,28 @@ function record(root, sessionId, files, { command = null, ms = 0 } = {}) {
   fs.appendFileSync(path.join(dirOf(root), safe(sessionId)), lines.join(''));
 }
 
+/** Arten der bisherigen Eintraege einer Sitzung; leer, wenn es kein Protokoll gibt. */
+function kindsOf(root, sessionId) {
+  try {
+    return new Set(fs.readFileSync(path.join(dirOf(root), safe(sessionId)), 'utf8').split('\n').filter(Boolean).map((l) => l.split('\t')[1]));
+  } catch { return new Set(); }
+}
+
+/** Vermerkt einen Bash-Aufruf ohne gemeldete Datei, sofern er am Bild der Sitzung etwas aendert. */
+function noteCall(root, sessionId, kind) {
+  if (!sessionId) return;
+  const kinds = kindsOf(root, sessionId);
+  if (kind === 'read' ? kinds.size : [...kinds].some((k) => k !== 'read')) return;
+  fs.mkdirSync(dirOf(root), { recursive: true });
+  fs.appendFileSync(path.join(dirOf(root), safe(sessionId)), `${Date.now()}\t${kind}\t0\t-\n`);
+}
+
+/** true, wenn die Sitzung nachweislich nur gelesen hat; ohne Protokoll ist das unbekannt. */
+function onlyRead(root, sessionId) {
+  const kinds = kindsOf(root, sessionId || '');
+  return kinds.size === 1 && kinds.has('read');
+}
+
 /** Sitzungen, denen eine Fassung gehoert; `claims`: [{ id, kind, ms }]. */
 function winners(claims) {
   const top = Math.max(...claims.map((c) => RANK[c.kind]));
@@ -95,4 +118,4 @@ function splitByOwner(root, sessionId, files, since) {
   };
 }
 
-module.exports = { record, splitByOwner, sessionKey: safe };
+module.exports = { record, noteCall, onlyRead, splitByOwner, sessionKey: safe };

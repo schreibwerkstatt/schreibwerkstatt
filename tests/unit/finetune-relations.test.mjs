@@ -1,4 +1,4 @@
-// Unit: Finetune-Export, Beziehungen (docs/finetuning.md#qualität-des-sets,
+// Unit: Finetune-Export, Beziehungen (docs/finetuning/qualitaet.md#qualität-des-sets,
 // #kernwissen): Beziehungsprüfung mit jeder Regel (Fall Adrian/Peter/Gisela/
 // Stefan), betroffene Paare fallen aus allen Fakten-Aufgaben; Beziehungen in
 // beiden Richtungen mit ausgeschriebener Rolle, widersprüchliche Paare fallen

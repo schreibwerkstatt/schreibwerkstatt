@@ -26,6 +26,7 @@ const { refreshLink } = require('./jobs/sync/reconcile');
 const { serializedSync } = require('./jobs/sync/push');
 const { syncBusy } = require('./jobs/sync/routes');
 const logger = require('../logger');
+const { toIntId } = require('../lib/validate');
 
 const jsonBody = express.json();
 
@@ -49,7 +50,7 @@ function sendRemoteError(res, e, prefix) {
 class StaleResolve extends Error {}
 
 function _pageId(req, res) {
-  const pageId = parseInt(req.params.page_id, 10);
+  const pageId = toIntId(req.params.page_id);
   if (!Number.isInteger(pageId) || pageId <= 0) {
     res.status(400).json({ error_code: 'PAGE_ID_REQUIRED' });
     return null;

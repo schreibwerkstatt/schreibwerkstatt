@@ -210,3 +210,27 @@ test('Übernahme kopiert gepflegt, überspringt Vorhandenes, Analyse lässt die 
   // Band 2 ist kein Vorband von Band 1.
   assert.equal((await srv.api('GET', `/book-series/${b1}/carryover/${b2}`)).json.error_code, 'NOT_A_PREQUEL');
 });
+
+test('Übernahme: Schreibvarianten eines Namens gelten als vorhanden, eine andere Anrede nicht', async () => {
+  const b1 = newBook('Variante eins');
+  const b2 = newBook('Variante zwei');
+  const s = await srv.api('POST', `/book-series/${b1}`, { name: 'Varianten' });
+  await srv.api('POST', `/book-series/${b2}/join`, { series_id: s.json.series.id });
+  dbSchema.saveFigurenToDb(b1, [
+    { id: 'fig_1', name: 'Emil Strauß' }, { id: 'fig_2', name: 'Zoë Keller'.normalize('NFD') }, { id: 'fig_3', name: 'Herr Brunner' },
+  ], USER, idMaps(b1), FIG_ANALYSE);
+  dbSchema.saveFigurenToDb(b2, [
+    { id: 'fig_1', name: 'Emil  Strauss' }, { id: 'fig_2', name: 'Zoë Keller'.normalize('NFC') }, { id: 'fig_3', name: 'Frau Brunner' },
+  ], USER, idMaps(b2), FIG_ANALYSE);
+  dbSchema.saveOrteToDb(b1, [{ id: 'ort_1', name: 'Bahnhofstraße' }], USER, {}, {});
+  dbSchema.saveOrteToDb(b2, [{ id: 'ort_1', name: 'Bahnhofstrasse' }], USER, {}, {});
+
+  const cand = (await srv.api('GET', `/book-series/${b2}/carryover/${b1}`)).json;
+  assert.deepEqual(cand.figuren.map(f => f.vorhanden), [true, true, false]);
+  assert.deepEqual(cand.orte.map(o => o.vorhanden), [true]);
+
+  const r = await srv.api('POST', `/book-series/${b2}/carryover`, {
+    source_book_id: b1, figuren: cand.figuren.map(f => f.id), orte: cand.orte.map(o => o.id), fakten: [],
+  });
+  assert.deepEqual([r.json.figuren, r.json.orte], [1, 0]);
+});

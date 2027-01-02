@@ -36,6 +36,7 @@ const MAX_PAGE_READS = 6;
 const MAX_FETCH_BYTES = 30 * 1024 * 1024;
 // Grösstes einzelne Dokument: so viel reserviert ein Abruf vom Budget, solange er läuft.
 const { MAX_PDF_BYTES: MAX_DOC_BYTES } = require('../../lib/url-scrape');
+const { clipText } = require('../../lib/esm-bridge').textClip();
 const PAGE_TEXT_MAX = 12000;
 // Platz im Tool-Result neben dem Seitentext (Titel, URLs, Hinweise, JSON-Hülle) —
 // Richtwert für den Seitendeckel des Jobs; der Handler misst die Hülle selbst.
@@ -60,10 +61,6 @@ function webState(ctx) {
   return ctx.web;
 }
 
-function _clip(s, max) {
-  const t = String(s || '');
-  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
-}
 
 function _trimUrlEnd(u) {
   let out = u;
@@ -229,7 +226,7 @@ async function tool_read_web_page(input, ctx) {
     // unlesbares PDF) — lib/url-scrape gibt die Bytes am Fehler mit.
     if (!cached) web.bytes += Number(e?.bytes) || 0;
     ctx.logger?.info?.(`[research-chat] Seite nicht lesbar (${e.code || e.message}): ${knownUrl}`);
-    return { url: _clip(knownUrl, URL_MAX), error: `Seite nicht lesbar (${e.code || 'Fehler'}). Stütze dich auf das Snippet oder eine andere Quelle.`, errorKey: 'chat.toolError.serviceUnavailable' };
+    return { url: clipText(knownUrl, URL_MAX), error: `Seite nicht lesbar (${e.code || 'Fehler'}). Stütze dich auf das Snippet oder eine andere Quelle.`, errorKey: 'chat.toolError.serviceUnavailable' };
   }
   // Ab hier zählt die gespeicherte Fassung — sie steht in web.pages und im Ergebnis.
   const url = knownUrl;
@@ -240,9 +237,9 @@ async function tool_read_web_page(input, ctx) {
     web.pages.push({ url: finalUrl, title: page.title || finalUrl });
   }
   const head = {
-    url: _clip(url, URL_MAX),
-    ...(finalUrl !== url ? { final_url: _clip(finalUrl, URL_MAX) } : {}),
-    titel: _clip(page.title, PAGE_HEAD_TITLE_MAX),
+    url: clipText(url, URL_MAX),
+    ...(finalUrl !== url ? { final_url: clipText(finalUrl, URL_MAX) } : {}),
+    titel: clipText(page.title, PAGE_HEAD_TITLE_MAX),
   };
 
   // PDF: Fundstellen statt Text (`suche`) bzw. Text ab einer Seite (`seite`) —

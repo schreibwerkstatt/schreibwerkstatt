@@ -1,5 +1,5 @@
 // Bildplatzhalter im Notebook-Editor (Markup-SSoT figure/img-placeholder-html.js,
-// Doku docs/notebook-editor.md#bildplatzhalter). Nur Buchtyp journalismus/blog:
+// Doku docs/notebook-editor/toolbar.md#bildplatzhalter-nur-journalismusblog). Nur Buchtyp journalismus/blog:
 // der Platzhalter ist ein Hinweis fuer den Blog-Entwurf, wo das echte Bild erst
 // eingesetzt wird (z.B. ein SVG, das die App nicht hochladen kann).
 //

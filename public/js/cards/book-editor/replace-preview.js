@@ -57,7 +57,9 @@ export const bookEditorReplacePreviewMethods = {
     });
     this.listWindowSizes = {};
     this.replacePreview = items;
-    this.selectedIds = items.map(it => it.id);
+    // «Strauß» → «Strauss»: die Namenssuche trifft beide Schreibungen, was schon stimmt,
+    // ist nicht angehakt.
+    this.selectedIds = items.filter(it => it.newText !== it.text).map(it => it.id);
   },
 
   // Ersetzen-Feld geändert, Vorschau offen: «neu» je Zeile nachziehen, die

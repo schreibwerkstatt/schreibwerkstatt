@@ -2,6 +2,7 @@
 // Wörtliches Belegzitat aus einer Stellenangabe der Kontinuitätsprüfung. Rein.
 const { _refToString } = require('../namen');
 const { citedSpans } = require('../../../../lib/dialog-quotes');
+const { nameKey } = require('../../../../public/js/shared/fold-sharp-s.js');
 
 // Mindestgrösse eines Belegzitats. Kürzere «Zitate» (ein Kapitelname, ein Begriff,
 // «Ja») taugen weder als Beleg noch als Fabrikations-Nachweis — sie gelten als «kein
@@ -15,10 +16,6 @@ const STELLE_QUOTE_MIN_WORDS = 3;
 // «Marek lag reglos …»» ohne Doppelpunkt ist ebenso denkbar.
 const _TITLE_LEAD = /(?:kapitel|kap\.|abschnitt|unterkapitel|teil|chapter|ch\.|section|part)(?:\s+\d+)?\s*$/i;
 
-function _normTitle(s) {
-  return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
-}
-
 /** Extrahiert das wörtliche Zitat aus einem stelle_a/stelle_b-String.
  *  Sammelt alle Zitat-Paare («…», »…«, „…“, “…”, "…", ‹…›, ›…‹, ‚…‘), verwirft
  *  Kapitel-Titel (direkt hinter «Kapitel …» bzw. gleich einem Namen aus `kapitel`) und
@@ -30,12 +27,12 @@ function _normTitle(s) {
  *  @param {{kapitel?: string[]}} [opts]  Kapitelnamen des Befunds (Titel-Ausschluss) */
 function _stelleQuote(stelle, { kapitel = null } = {}) {
   if (!stelle) return '';
-  const titles = new Set((kapitel || []).map(k => _normTitle(_refToString(k))).filter(Boolean));
+  const titles = new Set((kapitel || []).map(k => nameKey(_refToString(k))).filter(Boolean));
   const quotes = [];
   const titleLike = [];
   for (const { quote, before } of citedSpans(stelle)) {
     // Exakter Kapitelname des Befunds: nie ein Beleg.
-    if (!titles.has(_normTitle(quote))) (_TITLE_LEAD.test(before) ? titleLike : quotes).push(quote);
+    if (!titles.has(nameKey(quote))) (_TITLE_LEAD.test(before) ? titleLike : quotes).push(quote);
   }
   const longest = (list) => {
     let best = '';

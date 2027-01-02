@@ -67,7 +67,7 @@
   cursor: pointer;
 }
 .confirm-dialog-btn:hover:not(:disabled) { background: var(--color-hover-light); }
-.confirm-dialog-btn:disabled { opacity: var(--opacity-hint); cursor: not-allowed; }
+.confirm-dialog-btn:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; }
 .confirm-dialog-btn--primary {
   background: var(--color-primary);
   color: var(--color-on-primary);

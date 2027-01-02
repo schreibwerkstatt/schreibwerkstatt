@@ -13,6 +13,7 @@ import { JOB_TYPE_LABELS } from '../job-type-labels.js';
 import { KATALOG_JOB_TYPES } from '../komplett-scope.js';
 import { KONTINUITAET_JOB_TYPES, TEXT_JOB_TYPES } from '../cards/job-refresh-types.js';
 import { jobToastMethods } from './job-toast.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 // Bei offenem Job-Stream kommt die Queue-Liste per Push; der 5-s-Poll läuft
 // dann nur noch jeden n-ten Tick als Sicherheitsnetz (alle 30 s).
@@ -59,6 +60,7 @@ const JOB_NAV_CARD = {
   'book-map':          'buchlandkarte',
   'book-map-label':    'buchlandkarte',
   'figur-alter':       'figures',
+  'figur-innenleben':  'figures',
   'schulweg-vorschlag': 'figures',
   'stationen-vorschlag': 'figures',
   'figur-anchor':      'figurWerkstatt',
@@ -395,7 +397,7 @@ export const appJobsCoreMethods = {
     // Stand die Zielkarte schon offen, hat nichts die Adresse auf das neue Buch gesetzt.
     if (left !== this.$store.nav.selectedBookId) this._updateHash();
     // Buch-Lektorat: Fortschritt und Abbrechen stehen im Seitenbaum.
-    if (job.type === 'batch-check' && this.sidebarIsDrawer?.()) this._setSidebarDrawer(true);
+    if (job.type === 'batch-check' && this.sidebarAway?.()) this._setSidebarDrawer(true);
   },
 
   async _openJobTarget(job) {
@@ -522,7 +524,7 @@ export const appJobsCoreMethods = {
     // damit Tab-Reopen bei vielen Kapiteln nicht N serielle Roundtrips kostet.
     const chapterCandidates = [];
     for (const [index, item] of (this.$store.nav.tree || []).entries()) {
-      if (item.type !== 'chapter' || item.solo) continue;
+      if (!isChapterItem(item)) continue;
       const lsKey = `lektorat_chapter_review_job_${bookId}_${item.id}`;
       const jobIdLs = lsGet(lsKey);
       if (!jobIdLs) continue;

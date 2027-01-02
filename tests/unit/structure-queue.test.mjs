@@ -186,6 +186,28 @@ test('Outbox: nach dem Neuladen ohne Netz liegt Vorgemerktes über dem Baum', ()
   assert.equal(inserted.length, 1, 'ein zweites Overlay (Reload) legt den Abschnitt nicht doppelt an');
 });
 
+test('Overlay: offline umbenanntes Kapitel trägt den neuen Namen auch an seinen Abschnitten', () => {
+  Q.queueRename('chapter', 3, 'Neu', { bookId: 7 });
+  Q.queueRename('page', 9, 'Vorwort neu', { bookId: 7 });
+  const inside = { id: 5, name: 'A', chapter_id: 3, chapterName: 'Alt' };
+  const solo = { id: 9, name: 'Vorwort', chapter_id: null, chapterName: null };
+  const tree = [
+    { type: 'chapter', id: 'solo-9', name: 'Vorwort', solo: true, pages: [solo] },
+    { type: 'chapter', id: 3, name: 'Alt', solo: false, pages: [inside] },
+  ];
+  const root = {
+    ...appOutboxMethods,
+    $store: { nav: { pages: [solo, inside], tree } },
+    _findTreeChapter: (id) => tree.find((i) => i.id === id),
+    _bumpTreeRev() {}, _rebuildTreeOrderMaps() {},
+  };
+  root._overlayPendingStructure(7);
+  assert.equal(tree[1].name, 'Neu');
+  assert.equal(inside.chapterName, 'Neu');
+  assert.equal(solo.name, 'Vorwort neu');
+  assert.equal(tree[0].name, 'Vorwort neu');
+});
+
 test('401 hält das Abspielen an, nichts fällt, nichts bleibt hängen', async () => {
   Q.queueCreatePage({ chapter_id: 3, name: 'N' }, { bookId: 7 });
   Q.queueRename('page', 5, 'R', { bookId: 7 });

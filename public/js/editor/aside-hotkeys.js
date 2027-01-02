@@ -9,6 +9,8 @@
 // Bearbeiten-Ansicht des Notebook-Editors, nicht im Focus-Editor (dort ist die
 // Leiste ausgeblendet) und nicht im Bucheditor.
 //
+// Neben der Kapitelbewertung öffnet ⌘/Strg+Shift+2 die Ideen zum Kapitel.
+//
 // Ein Druck auf das Kürzel:
 //   - Leiste zu            → öffnen, Eingabefeld fokussieren
 //   - Leiste offen, Fokus im Text → ins Eingabefeld springen
@@ -28,9 +30,10 @@ import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 import { NORMAL_SELECTOR } from './shared/active-editor.js';
 import { passageFromRange } from '../book/idee-passage.js';
 import { focusWhenVisible } from '../utils/focus-when-visible.js';
-import { moveLayout } from '../app/layout-move.js';
-import { dialogOpen, focusMainContent, leaveSplitHandle } from '../app/pane-focus.js';
-import { ASIDE_MODULES, asideModule } from '../app/aside-modules.js';
+import { changeAsides, moveAsides } from '../app/aside-change.js';
+import { atAsideInput, focusAsideInput, focusMainContent, hotkeyBlocked, leaveSplitHandle, takeHotkey } from '../app/pane-focus.js';
+import { ASIDE_MODULES, CHAPTER_IDEEN, asideModule } from '../app/aside-modules.js';
+import { layoutOf, zoomedIn } from '../app/window-layout.js';
 
 // Textstelle, an die Esc und F6 zurückführen: die letzte Auswahl im Abschnittstext
 // (selectionchange). So findet auch der Weg über die Palette zurück, bei dem die
@@ -88,74 +91,74 @@ export function applyQuoteToInput(component, field, inputEl, selected) {
   });
 }
 
-const _focusInput = (slot) => focusWhenVisible(asideModule(slot).focus);
+const _focusInput = (slot) => focusWhenVisible(asideModule(slot).focus, 2000, { focus: focusAsideInput });
 
 export const asideHotkeyMethods = {
   // Darf die Leiste `slot` gerade per Tastatur/Palette auf? Dieselben
   // Bedingungen wie die Knöpfe in editor-page-actions.html.
   canOpenPageAside(slot) {
-    if (!this.showEditorCard || !this.currentPage || this.focusActive) return false;
-    return !!asideModule(slot)?.canOpen?.(this);
-  },
-
-  _asideOpen(slot) {
-    return [this.asideSlot, this.asideSecond].includes(slot) && slot !== this.asideBehindAblage
-      && (slot !== 'ideen' || this.ideenScope === 'page');
+    const m = asideModule(slot);
+    if (this.focusActive || (m?.view !== 'kapitel' && (!this.showEditorCard || !this.currentPage))) return false;
+    return !!m?.canOpen?.(this);
   },
 
   // Per Tastatur hinkommen (und schliessen) darf man auch zu einer Leiste, die schon
-  // steht, hier aber nicht neu aufginge: «Kontinuität» ohne Befund, Chat neben leerem Text.
+  // steht (auch hinter der Ablage), hier aber nicht neu aufginge: «Kontinuität» ohne Befund,
+  // Chat neben leerem Text.
   _canReachAside(slot) {
-    return this.canOpenPageAside(slot) || (this.showEditorCard && !this.focusActive && this._asideOpen(slot));
+    return this.canOpenPageAside(slot)
+      || (this.showEditorCard && !this.focusActive && (this.asideShown(slot) || this.asideBehindAblage === slot));
   },
 
   focusPageAside(slot) { _focusInput(slot); },
 
   // Zur vorigen Leiste und wieder zurück; ist keine offen, geht die letzte auf.
   // Ohne Vorgeschichte das häufigste Paar: Abschnitts-Chat und Ideen.
-  // Stehen zwei zusammen, springt der Fokus zwischen den beiden; hat die
-  // Ablage eine davon verdrängt, kommt sie zurück.
+  // Stehen zwei zusammen (auch Leiste und Ablage), springt der Fokus zwischen den
+  // beiden; hat die Ablage eine Leiste verdrängt, kommt die zurück.
   async goLastAside() {
-    if (this.asideSecond && !this.asideBehindAblage) {
-      const inFirst = document.activeElement?.closest?.('.aside-split-aside')
-        === document.querySelector(asideModule(this.asideSlot).focus)?.closest('.aside-split-aside');
-      const there = inFirst ? this.asideSecond : this.asideSlot;
-      await this.openPageAsideFromKeyboard(there, { fromPalette: true });
+    const behind = this.asideBehindAblage;
+    const { stacked, top, bottom } = layoutOf(this);
+    if (stacked === 'notebook' && !behind) {
+      const there = document.activeElement?.closest?.(asideModule(top).card) ? bottom : top;
+      if (there === 'ablage') this.openAblageAnywhere();
+      else await this.openPageAsideFromKeyboard(there, { fromPalette: true });
       return;
     }
-    const slot = [...this.asideRecent, 'chat', 'ideen'].find(s => !this._asideOpen(s) && this.canOpenPageAside(s));
+    const slot = behind || [...this.asideRecent, 'chat', 'ideen'].find(s => !this.asideShown(s) && this.canOpenPageAside(s));
     if (slot) await this.openPageAsideFromKeyboard(slot, { fromPalette: true });
   },
 
   // Leiste kurz gross und wieder wie vorher, ohne die gewählte Breite anzufassen
-  // (`.aside-split--zoom`). Ist keine offen, geht die letzte gleich gross auf.
+  // (`.aside-split--zoom`): die Spalte der offenen Ansicht, auch neben Boards und
+  // Kapitelbewertung. Neben dem Notebook-Editor geht ohne Spalte die letzte gleich gross auf.
   async toggleAsideZoom() {
-    if (this.editorColumnOpen) moveLayout(() => { this.asideZoom = !this.asideZoom; });
-    else {
+    const side = layoutOf(this).side;
+    const was = !!side && zoomedIn(this, side);
+    if (side) moveAsides(this, { type: 'zoom' });
+    else if (this.showEditorCard) {
       await this.goLastAside();
-      this.asideZoom = this.editorColumnOpen;
+      changeAsides(this, { type: 'zoom', on: true });
     }
-    if (!this.asideZoom) return;
+    const view = layoutOf(this).side;
+    if (!view || was || !zoomedIn(this, view)) return;
     leaveSplitHandle();
-    trackLayout('zoom', 'notebook');
+    trackLayout('zoom', view === 'recherche' ? 'research' : view);
   },
 
   handleAsideHotkey(event) {
     if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return;
-    if (dialogOpen()) return;
-    if (event.defaultPrevented) return; // Markierung abgelegt (ablage/stash-hotkey.js)
+    if (hotkeyBlocked(event)) return; // auch: Markierung abgelegt (ablage/stash-hotkey.js)
     if (event.code === 'Digit7' || event.code === 'Period') {
-      if (!this.canOpenPageAside('ideen')) return;
-      event.preventDefault();
-      if (event.repeat) return;
-      if (event.code === 'Digit7') this.goLastAside(); else this.toggleAsideZoom();
-      return;
+      // Neben einem Board hört dessen Chat selbst auf «kurz gross» (chat/chat-live.js).
+      const kapitel = event.code === 'Period' && this.kapitelAsideOpen;
+      if (!kapitel && !this.canOpenPageAside('ideen')) return;
+      return takeHotkey(this, event, () => (event.code === 'Digit7' ? this.goLastAside() : this.toggleAsideZoom()));
     }
-    const slot = ASIDE_MODULES.find(m => m.code && m.code === event.code)?.slot;
+    const slot = [...ASIDE_MODULES, CHAPTER_IDEEN]
+      .find(m => m.code && m.code === event.code && this._canReachAside(m.slot))?.slot;
     if (!slot) return;
-    if (!this._canReachAside(slot)) return;
-    event.preventDefault();
-    if (!event.repeat) this.openPageAsideFromKeyboard(slot);
+    return takeHotkey(this, event, () => this.openPageAsideFromKeyboard(slot));
   },
 
   // Gemeinsamer Weg für Kürzel und Palette.
@@ -165,19 +168,19 @@ export const asideHotkeyMethods = {
     if (!this._canReachAside(slot)) return;
     const { focus, inside: whole, list } = asideModule(slot);
     const input = document.querySelector(whole || focus);
-    const open = this._asideOpen(slot);
-    const inside = input && (document.activeElement === input || (list && input.contains(document.activeElement)));
+    const open = this.asideShown(slot);
+    const inside = input && (atAsideInput(input) || (list && input.contains(document.activeElement)));
     if (!fromPalette && open && inside) {
       await this.toggleAside(slot);
       this.returnFromAside();
       return;
     }
-    // Zitat nur aus der Auswahl, die JETZT im Text steht.
-    const spot = captureTextSpot();
+    // Zitat nur aus der Auswahl, die JETZT im Text steht (der Editor ist offen).
+    const spot = this.showEditorCard ? captureTextSpot() : null;
     if (spot) _lastTextSpot = spot; // selectionchange kommt erst nach dem Fokuswechsel
     if (list) {
       if (!open) await this.toggleAside(slot);
-      this.focusPageAside(slot);
+      if (open || this._asideOnTop(slot)) this.focusPageAside(slot);
       return;
     }
     const selected = spot?.text?.trim() ? spot.text : '';
@@ -186,8 +189,11 @@ export const asideHotkeyMethods = {
     // frisch getippte Absätze erst hier bekommen.
     const wish = slot === 'ideen' && selected ? { text: selected, ...this._ideePassageAt(spot.range) } : selected;
     await openCardWith(key, wish, open ? null : () => this.toggleAside(slot));
-    if (!selected) _focusInput(slot);
+    if (!selected && (open || this._asideOnTop(slot))) _focusInput(slot);
   },
+
+  // Der Fokus gehört der zuletzt gewählten: eine langsamer ladende kommt unter sie.
+  _asideOnTop(slot) { return this.asideSlot === slot; },
 
   _ideePassageAt(range) {
     try {
@@ -208,8 +214,8 @@ export const asideHotkeyMethods = {
     event?.stopPropagation?.();
     // In der Leseansicht kann der Schreibbereich versteckt im DOM stehen und nimmt keinen Fokus.
     const editEl = this.editMode ? document.querySelector(NORMAL_SELECTOR) : null;
-    // Die Stelle einer früheren Seite ist abgehängt.
-    const at = _lastTextSpot?.range.startContainer;
+    // Die Stelle einer früheren Seite ist abgehängt; neben der Kapitelbewertung ist der Text verdeckt.
+    const at = this.showEditorCard ? _lastTextSpot?.range.startContainer : null;
     const spot = at?.isConnected && _pageContentHost(at) ? _lastTextSpot : null;
     if (spot) {
       if (editEl && editEl.contains(spot.range.startContainer)) editEl.focus({ preventScroll: true });

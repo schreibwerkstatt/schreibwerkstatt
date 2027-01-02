@@ -1,10 +1,12 @@
 // Fokus auf ein Feld, dessen Karte gerade erst aufgeht (Partial lädt nach,
-// `x-show` schaltet frei): je Frame nachsehen, nach `timeoutMs` aufgeben.
-export function focusWhenVisible(selector, timeoutMs = 2000) {
+// `x-show` schaltet frei): je Frame nachsehen, nach `timeoutMs` aufgeben. `root`
+// grenzt die Suche ein, `select` markiert den Inhalt gleich mit, `focus` ersetzt das
+// blosse `el.focus()`.
+export function focusWhenVisible(selector, timeoutMs = 2000, { root = null, select = false, focus = (el) => el.focus() } = {}) {
   const until = performance.now() + timeoutMs;
   const tryFocus = () => {
-    const el = document.querySelector(selector);
-    if (el && el.offsetParent) { el.focus(); return; }
+    const el = (root || document).querySelector(selector);
+    if (el && el.offsetParent) { focus(el); if (select) el.select(); return; }
     if (performance.now() < until) requestAnimationFrame(tryFocus);
   };
   requestAnimationFrame(tryFocus);

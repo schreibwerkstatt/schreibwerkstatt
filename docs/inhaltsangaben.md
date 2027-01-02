@@ -24,11 +24,11 @@ Eine nüchterne Inhaltsangabe pro Abschnitt (≤ 60 Wörter: was geschieht, wer,
 | Such-Karte «Bedeutung» | Angabe unter dem Schnipsel eines Abschnitts-Treffers, gedämpft mit Strich links und Label «Inhaltsangabe», höchstens zwei Zeilen, einmal je Abschnitt unter seinen Stellen (`groupHits`); ein reiner `summary`-Treffer erscheint als Abschnitts-Treffer mit Plakette «über Inhaltsangabe» (ein Abschnitt, ein Treffer — ein Textchunk-Treffer desselben Abschnitts gewinnt) |
 | Abschnitts-Chat | Block «Umfeld des Abschnitts»: Angaben der drei Abschnitte davor, zwei danach (Block 2, Deckel `KONTEXT_CAPS.nachbarn`) |
 | Buch-Chat | agentisch über `list_chapters`/`search_similar`; klassisch hängt die Gliederung je Abschnitt « — Inhalt: …» an, wenn es ins Budget passt, sonst die blosse Gliederung |
-| Erst-Kontext (Buch-, Plot-, Ideen-, Abschnitts-Chat) | Attribut `inhalt` an jedem Abschnitts-Treffer: sagt, wann und wo der Ausschnitt spielt ([chat-tools.md](chat-tools.md#erst-kontext--kosten-leiter)) |
+| Erst-Kontext (Buch-, Plot-, Ideen-, Abschnitts-Chat) | Attribut `inhalt` an jedem Abschnitts-Treffer: sagt, wann und wo der Ausschnitt spielt ([chat-tools.md](chat-tools/kosten.md#erst-kontext--kosten-leiter)) |
 | Recherche-Chat | Kapitel-Chip: Angaben aller Abschnitte des Teilbaums; Abschnitts-Chip: die Nachbarn. Wie der Textauszug nur, wenn `read_web_page` nicht angeboten wird |
 | Plot-Chat | klassisch: Block «Handlungsverlauf» (⅔ des Gliederungsbudgets); agentisch über `list_chapters` |
 | Ideen-Chat | Gliederung mit « — Inhalt: …» je Abschnitt, Fallback ohne |
-| Lektorat | Block «Bisher im Buch» in den bewertenden Pässen (`szenen`/`stilanalyse`/`fazit`): Angaben der Abschnitte davor, nächste zuerst, Deckel 10'000 Zeichen ([lektorat.md](lektorat.md#pflicht-invarianten)) |
+| Lektorat | Block «Bisher im Buch» in den bewertenden Pässen (`szenen`/`stilanalyse`/`fazit`): Angaben der Abschnitte davor, nächste zuerst, Deckel 10'000 Zeichen ([lektorat.md](lektorat/pipeline-invarianten.md#pflicht-invarianten)) |
 | Exposé | erzählendes Profil, wenn der Volltext nicht in einen Call passt **und** jeder Abschnitt eine frische Angabe hat: Pitch aus den Angaben statt aus Kapitel-Synopsen ([expose.md](expose.md)) |
 | Finetune-Export | Kapitelinhalt als Faktenkarte für Kapitel ohne Ereigniskarte, «Bisher:»-Rückblick beim Kapitelanfang, Szenen ohne Ereignis ([finetuning.md](finetuning.md)) |
 

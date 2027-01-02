@@ -7,3 +7,13 @@
 export function foldSharpS(s) {
   return s.replace(/ß/g, 'ss');
 }
+
+// Vergleichsschlüssel eines Namens (Figur, Schauplatz, Abschnitt, Person): NFC, kleingeschrieben,
+// ß → ss, getrimmt, Leerraum zusammengezogen. Anreden und Titel bleiben stehen —
+// «Herr Brunner» und «Frau Brunner» sind zwei Figuren. Gleiche Grundform wie der
+// Abgleich der Analyse (lib/name-normalize.js, der zusätzlich Titel abschneidet).
+// Jeder Vergleich «gleicher Name?» läuft darüber, auf Server und im Browser
+// (Gate: tests/unit/dedup-tripwire.test.mjs).
+export function nameKey(s) {
+  return foldSharpS(String(s || '').normalize('NFC').toLowerCase()).trim().replace(/\s+/g, ' ');
+}

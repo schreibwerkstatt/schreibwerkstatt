@@ -17,6 +17,7 @@ const { VALID_PROVIDERS, contextSafetyMargin } = require('../lib/ai');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
 const { CONFIGURABLE_TIERS, OPENAI_COMPAT_TIER_FIELDS, THINK_MODES } = require('../lib/ai/job-tiers');
+const { toIntId } = require('../lib/validate');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -148,7 +149,7 @@ router.post('/', express.json(), (req, res) => {
 });
 
 router.put('/:id', express.json(), (req, res) => {
-  const id = parseInt(req.params.id, 10);
+  const id = toIntId(req.params.id);
   const existing = _adminProfile(id);
   if (!existing) return res.status(404).json({ error_code: 'PROFILE_NOT_FOUND' });
   const body = { ...req.body };
@@ -172,7 +173,7 @@ router.put('/:id', express.json(), (req, res) => {
 // danach wieder dem globalen Provider. Die Zahl kommt in der Antwort mit, damit die
 // Oberflaeche es sagen kann, statt es stillschweigend geschehen zu lassen.
 router.delete('/:id', (req, res) => {
-  const id = parseInt(req.params.id, 10);
+  const id = toIntId(req.params.id);
   const existing = _adminProfile(id);
   if (!existing) return res.status(404).json({ error_code: 'PROFILE_NOT_FOUND' });
   const { deleted, detachedUsers } = aiProfiles.deleteProfile(id);
@@ -182,7 +183,7 @@ router.delete('/:id', (req, res) => {
 
 // Wer haengt an diesem Profil? Fuer die Loesch-Rueckfrage in der Oberflaeche.
 router.get('/:id/users', (req, res) => {
-  const id = parseInt(req.params.id, 10);
+  const id = toIntId(req.params.id);
   if (!_adminProfile(id)) return res.status(404).json({ error_code: 'PROFILE_NOT_FOUND' });
   const users = appUsers.listUsers().filter(u => u.ai_profile_id === id).map(u => u.email);
   res.json({ users });

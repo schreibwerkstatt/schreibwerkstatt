@@ -23,7 +23,7 @@ import { BEAT_REL_TYPES, STATUSES } from '../book/plot/constants.js';
 import { CHAT_IDEEN_MAX } from './chat-caps.js';
 import { plotMassstabLines, plotBuchrahmenLines, plotWerkstandLine } from './plot-handwerk.js';
 import { outsideWorldRule } from './chat-recherche.js';
-import { toolBudgetRule, finalAnswerRule, announceProposalRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
+import { toolBudgetRule, finalAnswerRule, announceProposalRule, contradictionRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 export const PLOT_CHAT_FORCE_FINAL_INSTRUCTION =
   'Du hast die maximale Zahl an Werkzeug-Iterationen erreicht — keine weiteren Lese-Aufrufe mehr. '
@@ -314,6 +314,7 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
   ];
   if (classic) {
     stable.push(
+      contradictionRule(),
       'Grundlage: das Board und die Figurenliste im Vorspann der Frage, der HANDLUNGSVERLAUF (was in welchem Kapitel geschieht, falls vorhanden) sowie die TEXTPASSAGEN (die semantisch nächsten Stellen des Manuskripts zur Frage, falls vorhanden). Was dort nicht steht, kennst du nicht — sage das, statt zu raten.',
       '',
       'ANTWORTFORMAT: ein JSON-Objekt {"antwort": "…", "vorschlaege": [ … ]}. `antwort` ist deine Antwort an den User (Markdown erlaubt), `vorschlaege` die Liste der Board-Vorschläge (leer, wenn keine). Sprache: die der Userfrage.',
@@ -342,6 +343,7 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
     toolBudgetRule(maxToolIter, { bundle: true, proposals: true }),
     finalAnswerRule(),
     announceProposalRule(),
+    contradictionRule(m),
     ...roundNoteRule(),
     ...completenessRule(),
     ...buchBlock,

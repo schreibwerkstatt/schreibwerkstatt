@@ -113,7 +113,11 @@ export const consistencyMethods = {
       this.errorMessage = window.__app.t('job.error.motivKatalogLeer');
       return;
     }
-    return this._runMotivJob({
+    return this._runMotivJob(this._consistencySpec());
+  },
+
+  _consistencySpec() {
+    return {
       path: '/jobs/motif-consistency',
       busyProp: 'consistencyRunning', progressProp: 'consistencyProgress', statusProp: 'consistencyStatus',
       jobIdProp: 'motivConsistencyJobId', timerProp: '_consistencyPollTimer', errorKey: 'motiv.error.consistency',
@@ -128,7 +132,7 @@ export const consistencyMethods = {
         this.loadConsistencyRuns();
         this.setMotivView('checks');
       },
-    });
+    };
   },
 
   dismissConsistency() {

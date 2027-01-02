@@ -36,3 +36,15 @@ test('Deckel gilt für Liste und Selbsteinträge zusammen; Selbsteinträge bleib
   assert.equal(after.length, review.REVIEWERS_MAX);
   assert.ok(after.includes('Selbst 1') && after.includes('Selbst 2'));
 });
+
+test('geänderte Schreibweise zieht die bisherigen Kommentare mit, fremde und Autor-Beiträge nicht', () => {
+  const t = link(['anna', 'Ben']);
+  const add = (name, rt, isAuthor = 0) => db.prepare(
+    'INSERT INTO share_comments (share_token, reader_name, reader_token, body, is_author) VALUES (?, ?, ?, ?, ?)').run(t, name, rt, 'x', isAuthor);
+  // Zwei Browser derselben Person (Laptop, dann Telefon).
+  add('anna', 'rLaptop'); add('anna', 'rTelefon'); add('Ben', 'rBen'); add('anna', null, 1);
+  review.replaceReviewers(t, ['Anna', 'Ben']);
+  assert.deepEqual(
+    db.prepare('SELECT reader_name AS n FROM share_comments WHERE share_token = ? ORDER BY id').all(t).map(r => r.n),
+    ['Anna', 'Anna', 'Ben', 'anna']);
+});

@@ -6,6 +6,7 @@
 import { fetchJson, sendJson } from '../../utils.js';
 import { bookStill, isSelectedBook } from '../../cards/book-guard.js';
 import { rebaseDraft, changedFields, pickFields, sameField } from '../../utils/draft-base.js';
+import { focusWhenVisible } from '../../utils/focus-when-visible.js';
 import { syncFilterUsage } from '../../filter-usage.js';
 import { THEME_COLOR_KEYS, defaultThemeColorKey } from './graph.js';
 import { splitTriggerInput, mergeTriggerTerms } from './detail.js';
@@ -38,10 +39,7 @@ export const crudMethods = {
   // Namensfeld des Themen-Editors fokussieren (nach Anlegen) — der Editor ist erst
   // nach dem Reflow (selectTheme → x-if) im DOM; sonst No-Op.
   _focusThemeNameInput() {
-    this.$nextTick(() => {
-      const el = this._motivRootEl?.querySelector('.motiv-theme-name-input');
-      if (el) { el.focus(); el.select(); }
-    });
+    if (this._motivRootEl) focusWhenVisible('.motiv-theme-name-input', 2000, { root: this._motivRootEl, select: true });
   },
   async addTheme() {
     const still = bookStill();
@@ -197,11 +195,7 @@ export const crudMethods = {
   // hinter einem anderen Reiter nähme es keinen Fokus an.
   _focusMotifName({ select = false } = {}) {
     if (this.motivView === 'outline') this.motivDetailTab = 'details';
-    this.$nextTick(() => {
-      const el = this._motivRootEl?.querySelector('.motiv-name-input');
-      el?.focus();
-      if (select) el?.select();
-    });
+    if (this._motivRootEl) focusWhenVisible('.motiv-name-input', 2000, { root: this._motivRootEl, select });
   },
   async addMotif() {
     const still = bookStill();

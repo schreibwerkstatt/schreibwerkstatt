@@ -11,3 +11,5 @@ Gilt zusaetzlich zur Root-[CLAUDE.md](../CLAUDE.md). KI-Jobs: [jobs/CLAUDE.md](j
   - **Why:** Worker-Logs zeigten Buch-ID; HTTP-Routes nicht → inkonsistente Tags. Sucht man Logs zu einem Buch, fehlt sonst die halbe Lifecycle-Spur (POST + Job + Sync).
 
 - **Fehlerantworten** — fehlende Parameter → `400 JSON`, unauthentifiziert → `401 JSON` (liefert der Auth-Guard bzw. `guardBook`), unbehandelt → `500 INTERNAL` im finalen Fehler-Handler ([lib/async-routes.js](../lib/async-routes.js)). DB-Fehler werden geloggt und blockieren den Request nicht. Jobs: `try/catch` → `failJob(id, err)` setzt `'error'` bzw. bei `AbortError` `'cancelled'`, Fehler steht in `job.error`.
+
+- **IDs aus Params/Query/Body nur über `toIntId`** ([lib/validate.js](../lib/validate.js)), nie `parseInt`: `parseInt('42abc')` ist 42 und träfe still einen fremden Datensatz. Ungültig → `null` → 400 mit dem Code der Route. Gate: [dedup-tripwire.test.mjs](../tests/unit/dedup-tripwire.test.mjs).

@@ -20,50 +20,8 @@ function safeDecode(s) {
   try { return decodeURIComponent(s); } catch { return s; }
 }
 
-// Hash-Views, deren Anwendung mechanisch identisch ist: „Karte oeffnen, falls sie
-// nicht offen ist". Nur die Zuordnung Hash-Name → Registry-Key steht hier; Flag und
-// Toggle-Methode kommen aus EXCLUSIVE_CARDS (SSoT) — sie werden bewusst NICHT
-// zusaetzlich aufgelistet, sonst driftet diese Datei gegen die Registry.
-// Views mit Eigenlogik (Argument, Store-Spiegel, Event, Scroll-bei-offen) bleiben
-// als eigener `case` im switch stehen.
-const SIMPLE_HASH_VIEWS = {
-  // 'ereignisse' fehlt hier bewusst: die Karte kennt seit dem Einzel-Permalink
-  // (`ereignis/<id>`) einen Auswahl-Zustand und braucht darum denselben
-  // Zwei-Fall-Zweig wie szenen/orte — Liste ohne Argument nullt die Auswahl.
-  'kontinuitaet': 'kontinuitaet',
-  'erzaehlprofil':'erzaehlprofil',
-  'chat':         'bookChat',
-  'uebersicht':   'bookOverview',
-  'stats':        'bookStats',
-  'stil':         'stil',
-  'fehler':       'fehlerHeatmap',
-  'redundanz':    'buchlandkarte',
-  'landkarte':    'buchlandkarte',
-  'buchverlauf':  'buchlandkarte',
-  'wortschatz':   'wortschatz',
-  'struktur':     'struktur',
-  'titel':        'titelwerkstatt',
-  'einstellungen':'bookSettings',
-  'finetune':     'finetuneExport',
-  'fassungen':    'snapshots',
-  'export':       'export',
-  'pdf':          'pdfExport',
-  'epub':         'epubExport',
-  'docx':         'docxExport',
-  'organize':     'bookOrganizer',
-  'bucheditor':   'bookEditor',
-  'share':        'shareLinks',
-  'einreichungen':'submissions',
-  'druckreife':   'druckreife',
-};
-
-// Hash-Views, die denselben Karten-Key mit einem anderen Tab oeffnen: der Tab
-// (Root-Feld → Wert) wird vor dem Oeffnen gesetzt.
-const HASH_VIEW_TABS = {
-  'landkarte': ['buchlandkarteTab', 'map'],
-  'redundanz': ['buchlandkarteTab', 'redundanz'],
-  'buchverlauf': ['buchlandkarteTab', 'matrix'],
-};
+// Diese Karten scrollen an ihren Kopf, auch wenn sie schon offen sind.
+const SCROLL_WHEN_OPEN = new Set(['weltfakten', 'autorenprofil']);
 
 // Einzel-Permalinks der Katalog-Karten: `open` öffnet Karte + Zeile, `load` holt
 // die Liste, `list` ist ihr Schlüssel im Katalog-Store, `row` die Listenzeile.
@@ -112,6 +70,12 @@ export const hashApplyMethods = {
     // ohne reale Orte): die URL auf den echten Stand ziehen.
     if (tab) this._resyncAfterApply(target);
     return opened;
+  },
+
+  // Karte ohne Eigenlogik im Router: öffnen, mit Reiter-Permalink auf ihrem Reiter.
+  async _applyCardHash(card, arg) {
+    if (URL_TABS[card.key] || SCROLL_WHEN_OPEN.has(card.key)) await this._openCardOnUrlTab(card.key, arg);
+    else if (!this[card.flag]) await this[card.toggle]();
   },
 
   // Dasselbe für eine Karte mit Unter-Reiter (URL_SUB_TABS): sein Wunsch liegt
@@ -303,29 +267,9 @@ export const hashApplyMethods = {
     }
     const parts = hash.split('/').filter(Boolean);
 
-    if (parts[0] === 'profil') {
-      await this._openCardOnUrlTab('userSettings', parts[1]);
-      return;
-    }
-
-    if (parts[0] === 'meine-buecher') {
-      await this._openCardOnUrlTab('myBooks', parts[1]);
-      return;
-    }
-
-    if (parts[0] === 'meine-statistik') {
-      if (!this.showMyStatsCard) await this.toggleMyStatsCard();
-      return;
-    }
-
-    if (parts[0] === 'autorenprofil') {
-      if (!this.showAutorenprofilCard) await this.toggleAutorenprofilCard();
-      else this._scrollToCardByKey('autorenprofil');
-      return;
-    }
-
-    if (parts[0] === 'hilfe') {
-      await this._openCardOnUrlTab('help', parts[1]);
+    const topCard = EXCLUSIVE_CARDS.find(c => c.topHash && c.topHash === parts[0]);
+    if (topCard) {
+      await this._applyCardHash(topCard, parts[1]);
       return;
     }
 
@@ -335,16 +279,6 @@ export const hashApplyMethods = {
       // sofort auf #book/:id/suche zurück.
       this.$store.nav.searchScope = 'all';
       if (!this.showSearchCard) await this.toggleSearchCard();
-      return;
-    }
-
-    if (parts[0] === 'erste-schritte') {
-      if (!this.showOnboardingCard) await this.toggleOnboardingCard();
-      return;
-    }
-
-    if (parts[0] === 'import') {
-      if (!this.showFolderImportCard) await this.toggleFolderImportCard();
       return;
     }
 
@@ -425,15 +359,6 @@ export const hashApplyMethods = {
       return;
     }
 
-    const simpleKey = SIMPLE_HASH_VIEWS[view];
-    if (simpleKey) {
-      const tab = HASH_VIEW_TABS[view];
-      if (tab) this[tab[0]] = tab[1];
-      if (URL_TABS[simpleKey]) { await this._openCardOnUrlTab(simpleKey, arg); return; }
-      const entry = EXCLUSIVE_CARDS.find(c => c.key === simpleKey);
-      if (entry && !this[entry.flag]) await this[entry.toggle]();
-      return;
-    }
     switch (view) {
       case 'page':
         if (arg) return await this._applyPageHash(arg, start);
@@ -496,13 +421,6 @@ export const hashApplyMethods = {
       }
       case 'motiv':
         await this._applyMotivHash(parts.slice(3));
-        break;
-      case 'ideen':
-        await this._openCardOnUrlTab('ideenBoard', arg);
-        break;
-      case 'fakten':
-        if (!this.showWorldFactsCard) await this.toggleWorldFactsCard();
-        else { this._closeOtherMainCards('weltfakten'); this._scrollToCardByKey('weltfakten'); }
         break;
       case 'recherche': {
         // Reiter-Permalink (#…/recherche/status) oder Fundstück (#…/recherche/<itemId>).
@@ -571,6 +489,17 @@ export const hashApplyMethods = {
         if (!this.showSearchCard) await this.toggleSearchCard();
         else { this._closeOtherMainCards('search'); this._scrollToCardByKey('search'); }
         break;
+      case 'landkarte':
+      case 'redundanz':
+      case 'buchverlauf':
+        this.buchlandkarteTab = { redundanz: 'redundanz', buchverlauf: 'matrix' }[view] || 'map';
+        if (!this.showBuchlandkarteCard) await this.toggleBuchlandkarteCard();
+        break;
+      // Alle übrigen Karten: Name aus der Registry (`hash`).
+      default: {
+        const card = EXCLUSIVE_CARDS.find(c => c.hash === view);
+        if (card) await this._applyCardHash(card, arg);
+      }
     }
     // Die Karte steht, bevor ihre Nebenlisten geladen sind (`loadDeps`): eine
     // Zeile, die der User in dieser Zeit wählt, bekommt ihre Adresse hier.

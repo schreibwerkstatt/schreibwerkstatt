@@ -38,7 +38,9 @@ export function createJobRuns(ctx, specs = [], isOpen = () => true) {
   const attach = () => {
     if (!isOpen()) return;
     for (const run of specs) {
-      if (!run.attach || ctx[run.timer]) continue;
+      // Auch nicht, solange die eigene Startanfrage unterwegs ist: die Warteschlange
+      // meldet den Job oft vor der Antwort, der Start hängt seinen Poller selbst an.
+      if (!run.attach || running(run)) continue;
       const job = queued(run);
       if (job) run.attach(job);
     }

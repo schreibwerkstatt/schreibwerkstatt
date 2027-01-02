@@ -12,6 +12,8 @@
 
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
+const { medianOf } = require('../lib/percentile');
+const { parseJsonCol } = require('../lib/json-col');
 
 const _stmtDelStats = db.prepare('DELETE FROM book_lexicon WHERE book_id = ?');
 const _stmtDelTerms = db.prepare('DELETE FROM lexicon_terms WHERE book_id = ?');
@@ -402,9 +404,9 @@ function loadReferenceCorpus(bookId, version, language) {
   let absentBound = 0;
   let books = 0;
   for (const r of rows) {
-    let obj;
-    try { obj = JSON.parse(r.freq_json); } catch { continue; }
-    const entries = Object.entries(obj || {});
+    const obj = parseJsonCol(r.freq_json);
+    if (!obj) continue;
+    const entries = Object.entries(obj);
     let bookMin = Infinity;
     for (const [, count] of entries) if (count < bookMin) bookMin = count;
     const bound = Number.isFinite(bookMin) ? bookMin : 0;
@@ -466,12 +468,6 @@ const _stmtPeerRows = db.prepare(`
 const PEER_KEYS = ['mattr', 'mtld', 'hapax_ratio', 'yule_k', 'heaps_beta', 'lex_density'];
 // Im Fenster gerechnet (lib/lexicon/measures.js) — nur mit vollem Fenster vergleichbar.
 const WINDOWED_KEYS = new Set(['mattr', 'hapax_ratio']);
-function _median(nums) {
-  if (!nums.length) return null;
-  const s = [...nums].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
 // Nur Bücher derselben Analyse-Version: nach einer Regeländerung (z.B. einer
 // vollständigeren Funktionswortliste) sind alte und neue Werte nicht vergleichbar.
 // Nur Bücher derselben Sprache: Englisch hat systematisch andere Werte
@@ -497,7 +493,7 @@ function loadPeerStats(bookId, version, language, mattrWindow = 1000) {
       .filter(r => (!WINDOWED_KEYS.has(key) || (r.mattr_window || 0) >= mattrWindow))
       .map(r => r[key])
       .filter(v => typeof v === 'number' && Number.isFinite(v));
-    out[key] = _median(vals);
+    out[key] = medianOf(vals);
     out.counts[key] = vals.length;
   }
   return out;

@@ -5,7 +5,7 @@
   align-items: flex-start;
   gap: var(--space-6);
   cursor: pointer;
-  border-left: 2px solid var(--color-border);
+  border-left: var(--border-thick) solid var(--color-border);
   padding: var(--space-sm) var(--space-md);
   margin: var(--space-sm) 0;
   font-size: var(--font-size-base);
@@ -18,7 +18,7 @@
    Aussage — eigene, wertfreie Kante statt Fehlerrot/Stilorange. */
 .finding.editorial { border-color: var(--color-mark-border); }
 .finding.ok    { border-color: var(--color-ok-border); }
-.finding.finding--deselected { opacity: var(--opacity-disabled); }
+.finding.finding--deselected { opacity: var(--opacity-dimmed); }
 /* Erledigt (übernommen oder selbst umgeschrieben, editor/lektorat-live.js):
    tritt hinter die offenen Befunde zurück — neutrale Kante, keine Tönung,
    farbloses Badge, knapper. Die Farbe gehört allein den offenen. */
@@ -150,7 +150,7 @@
 .finding-evidence-panel {
   display: block;
   margin-top: var(--space-sm);
-  border-left: 2px solid var(--color-border);
+  border-left: var(--border-thick) solid var(--color-border);
   padding-left: var(--space-sm);
 }
 .finding-evidence-error {

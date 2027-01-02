@@ -23,7 +23,7 @@
           @click.stop="toggleChapter(ch.id)"
           :aria-expanded="!!(organizerSearch || chapterOpen[ch.id])"
           :aria-label="$app.t(chapterOpen[ch.id] ? 'bookOrganizer.collapseChapter' : 'bookOrganizer.expandChapter', { name: ch.name })">
-    <span class="history-chevron" :class="{ open: organizerSearch ? true : chapterOpen[ch.id] }"></span>
+    <span class="history-chevron" aria-hidden="true" :class="{ open: organizerSearch ? true : chapterOpen[ch.id] }"></span>
   </button>
   <input type="text" class="organizer-name organizer-name--chapter" :value="ch.name"
          @blur="onRenameChapter(ch.id, $event)"

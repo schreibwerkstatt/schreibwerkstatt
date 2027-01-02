@@ -290,7 +290,7 @@
   inset: var(--space-3) var(--space-3) auto auto;
   margin: 0;
 }
-@media (min-width: 701px) {
+@media (min-width: 700.02px) {
   .figur-presence-table--roomy td.figur-presence-cell {
     padding: var(--space-3);
     width: 7.5rem;

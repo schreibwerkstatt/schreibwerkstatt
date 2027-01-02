@@ -119,6 +119,27 @@ test('get_plot_board: unbekannte act_id → Hinweis mit vorhandenen Akten statt 
   assert.equal(tool_get_plot_board({ act_id: a.id }, { bookId: B, userEmail: USER }).acts.length, 1);
 });
 
+test('get_plot_board: zu grosses Board behält jeden Akt — gekürzt werden Beschreibungen, dann Beats je Akt', () => {
+  const B = freshBook();
+  const acts = Array.from({ length: 8 }, (_, i) => plot.createAct(B, USER, { name: `Akt ${i + 1}` }));
+  for (const a of acts) {
+    for (let i = 0; i < 12; i++) plot.createBeat(B, a.id, USER, { titel: `Beat ${a.id}-${i}`, beschreibung: 'Die Tat knapp, keine Szene. '.repeat(20) });
+  }
+  const at = (resultCapChars, input = {}) => tool_get_plot_board(input, { bookId: B, userEmail: USER, resultCapChars });
+  for (const [cap, alleBeats] of [[30000, true], [6000, false]]) {
+    const res = at(cap);
+    assert.ok(JSON.stringify(res).length <= cap, `Deckel ${cap}`);
+    assert.deepEqual(res.acts.map(a => a.name), acts.map(a => a.name), `alle Akte bei ${cap}`);
+    assert.ok(res.acts.every(a => a.beat_count === 12));
+    assert.equal(res.acts.every(a => a.beats.length === 12), alleBeats, `Beats bei ${cap}`);
+    assert.equal(res.truncated, true);
+    assert.match(res.hint, /act_id/);
+  }
+  const einer = at(30000, { act_id: acts[7].id });
+  assert.equal(einer.truncated, undefined, 'ein Akt einzeln kommt ungekürzt');
+  assert.ok(einer.acts[0].beats[0].beschreibung.length > 500);
+});
+
 test('loadChapterPlanContext: eigenes oder vom Strang geerbtes Kapitel, Ist nur nach Verankerung', () => {
   const B = freshBook();
   const k1 = seedKapitel(B, 'Eins');

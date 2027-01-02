@@ -4,7 +4,7 @@
   <button type="button" class="btn-compact book-editor-review-mark" x-show="_canEdit() && !isBlockReviewed(block)"
           :disabled="reviewBusyId != null" @click="markReviewed(block)">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
-    <span x-text="$app.t('bookEditor.review.mark', { status: $app.editStatusLabel(currentReviewGoal()) })"></span>
+    <span x-text="$app.t('bookEditor.review.mark', { status: $app.editStatusLabel(reviewMarkStatus(block)) })"></span>
   </button>
   <template x-if="isBlockReviewed(block)">
     <span class="badge badge--sm" :class="$app.editStatusBadgeClass($app.pageEditStatus(block.pageId))"

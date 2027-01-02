@@ -1,6 +1,6 @@
 'use strict';
 
-// Wissen, was das Buch NICHT erzählt (docs/finetuning.md#ablehnen-lernen),
+// Wissen, was das Buch NICHT erzählt (docs/finetuning/leser-modell.md#ablehnen-lernen),
 // und beim Nachhaken bei der Sache bleiben. Ohne diese Samples lernt das
 // Modell: echter Name ⇒ es gibt eine Antwort; Ablehnungen kennt es nur für
 // erfundene Namen. Und «Stimmt das wirklich?» beantwortet es mit der

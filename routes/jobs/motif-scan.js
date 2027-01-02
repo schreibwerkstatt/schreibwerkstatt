@@ -13,7 +13,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob,
-  createJob, enqueueJob, findActiveJobId, jsonBody, startBookJob, i18nError, setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
+  jsonBody, startBookJob, i18nError, setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
 const motifsDb = require('../../db/motifs');
 const embed = require('../../lib/embed');
 const retrieval = require('../../lib/semantic-retrieval');
@@ -21,12 +21,11 @@ const { getSceneTitleForUser } = require('../../db/book-chat/figures');
 const searchIndex = require('../../lib/search');
 const contentStore = require('../../lib/content-store');
 const { plainSnippet: _plainSnippet, makeLiveSnippets, pickSnippets } = require('../../lib/anchor-snippet');
-const { ALL_PASSAGES, bestPerEntity } = require('../../lib/anchor-passages');
+const { occKey, toOcc, ALL_PASSAGES, bestPerEntity } = require('../../lib/anchor-passages');
 const logger = require('../../logger');
 const { toIntId } = require('../../lib/validate');
-const { hasBookRole } = require('../../db/book-access');
 const { decorateSemanticHits, learningPayload } = require('../../lib/semantic-learning/runtime');
-const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
+const { scanAnchorItems, enqueueAnchorScopes } = require('./anchor-run');
 
 const motifScanRouter = express.Router();
 
@@ -74,12 +73,6 @@ function _triggerQuery(term) {
 // die Hürde 240 → 447 Fundstellen, das Mehr fast nur Themen-Rauschen unter 0.1.
 const EXTRA_PASSAGE_MIN_RERANK = 0.1;
 
-function _occKey(kind, entityId) { return `${kind}:${entityId}`; }
-function _toOcc(kind, entityId, score, snippet, source, rerankScore = null, learning = null) {
-  const isPage = kind === 'page';
-  return { kind, pageId: isPage ? entityId : null, sceneId: isPage ? null : entityId, score, snippet, source, rerankScore, learning };
-}
-
 // Fundstellen eines Motivs sammeln. Dedup pro (kind, entity) — semantischer Treffer
 // gewinnt gegen wörtlichen (höhere Vertrauensstufe); ein Ort zählt einmal (Ist-Dichte).
 // Szenen sind Analyse-Daten pro User, beide Indizes hängen nur am Buch: Szenen
@@ -99,9 +92,9 @@ async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail 
     if (query) {
       const search = (opts) => retrieval.semanticQuery(bookId, query, { kinds: SCAN_KINDS, signal: signalFn(), strictRerank: true, user: userEmail, background: true, ...opts });
       const single = await search({ topK });
-      const known = new Set(single.map(h => _occKey(h.kind, h.entity_id)));
+      const known = new Set(single.map(h => occKey(h.kind, h.entity_id)));
       const extra = (await search(ALL_PASSAGES))
-        .filter(h => known.has(_occKey(h.kind, h.entity_id)) || (h.rerankScore != null && h.rerankScore >= EXTRA_PASSAGE_MIN_RERANK));
+        .filter(h => known.has(occKey(h.kind, h.entity_id)) || (h.rerankScore != null && h.rerankScore >= EXTRA_PASSAGE_MIN_RERANK));
       // Als Konfidenz zählt der rohe Cosinus (0–1, absolut interpretierbar für
       // %-Anzeige + Score-Floor). Reine FTS-Fusions-Kandidaten (kein Cosinus)
       // sind semantisch nicht belegt → hier überspringen; die wörtliche Erkennung
@@ -117,8 +110,8 @@ async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail 
         // Vom Lernmodell verworfen = ausgeblendet gespeichert (Motiv-Detail zeigt
         // sie auf Wunsch zum Korrigieren), zählt nirgends als Beleg.
         const hidden = h.learningAccepted === false && h.feedback?.label !== 1;
-        found.set(_occKey(h.kind, h.entity_id), {
-          ..._toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic', h.rerankScore ?? null, learningPayload(h)),
+        found.set(occKey(h.kind, h.entity_id), {
+          ...toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic', h.rerankScore ?? null, learningPayload(h)),
           ...(hidden ? { hidden: true } : {}),
         });
       }
@@ -136,11 +129,11 @@ async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail 
     const r = searchIndex.query(q, { bookId, kinds: SCAN_KINDS, limit: topK, user: userEmail, strict: true });
     for (const h of (r.hits || [])) {
       if (!own(h)) continue;
-      const key = _occKey(h.kind, h.entity_id);
+      const key = occKey(h.kind, h.entity_id);
       // Semantischer Treffer behält Vorrang — ausser das Lernmodell hat ihn
       // ausgeblendet: der wörtliche Trigger ist ungegatet und belegt die Stelle.
       if (found.has(key) && !found.get(key).hidden) continue;
-      found.set(key, _toOcc(h.kind, h.entity_id, null, _plainSnippet(h.snippet || h.title), 'trigger'));
+      found.set(key, toOcc(h.kind, h.entity_id, null, _plainSnippet(h.snippet || h.title), 'trigger'));
     }
   }
 
@@ -154,9 +147,6 @@ async function runMotifScanJob(jobId, bookId, userEmail, onlyMotifId = null) {
   const log = makeJobLogger(jobId);
   try {
     const signal = () => jobAbortSignal(jobId);
-    const throwIfAborted = () => {
-      throwIfSignalAborted(signal());
-    };
 
     const useSemantic = embed.isEnabled();
     setJobModel(jobId, useSemantic ? EMBED_PROVIDER : null, useSemantic ? embed.getConfig().model : null);
@@ -175,40 +165,22 @@ async function runMotifScanJob(jobId, bookId, userEmail, onlyMotifId = null) {
     // Fundstellen-Cap einmal pro Lauf aus der Buchgrösse ableiten (Seiten + Szenen
     // im FTS-Index), damit dichte Motive in grossen Büchern nicht bei 40 plateauen.
     const topK = _computeTopK(searchIndex.countEntities(bookId, SCAN_KINDS));
-    updateJob(jobId, { statusText: 'job.phase.motivScan', statusParams: { done: 0, total: motifs.length }, progress: 5 });
 
-    let totalOcc = 0, totalHidden = 0;
-    let failed = 0;
     const snippetFor = makeLiveSnippets(bookId);
-    for (let i = 0; i < motifs.length; i++) {
-      throwIfAborted();
-      // Frisch lesen: ändert der User während eines langen Laufs Trigger oder
-      // Beschreibung, sucht der Scan schon mit der neuen Definition. Gelöscht →
-      // nichts zu tun (replaceOccurrences meldete das ohnehin mit false).
-      const motif = motifsDb.getMotif(motifs[i].id);
-      if (!motif) continue;
-      // Ein Fehler (Embedding-/Rerank-Endpunkt weg) kostet nur dieses Motiv:
-      // seine bisherigen Fundstellen bleiben stehen — ein Full-Replace mit dem,
-      // was ohne Semantik/Rerank-Tor übrig bliebe, wäre keine Aussage über den Text.
-      // Auch der Schreibschritt gehört dazu: verschwindet eine Seite/Szene zwischen
-      // Suche und Write (FK-Fehler), kostet das nur dieses Motiv, nicht den Lauf.
-      try {
+    const { occurrences: totalOcc, hidden: totalHidden, failed } = await scanAnchorItems({
+      jobId, log, signal, items: motifs,
+      phase: 'job.phase.motivScan',
+      label: m => `Motiv-Scan: Motiv ${m.id}`,
+      scan: async ({ id }) => {
+        // Frisch lesen: ändert der User während eines langen Laufs Trigger oder
+        // Beschreibung, sucht der Scan schon mit der neuen Definition.
+        const motif = motifsDb.getMotif(id);
+        if (!motif) return null;
         const rows = await _scanMotif(bookId, motif, useSemantic, signal, topK, userEmail, snippetFor);
         // false = Motiv während des Laufs gelöscht → nichts zu schreiben.
-        if (motifsDb.replaceOccurrences(motif.id, bookId, rows)) {
-          totalOcc += rows.filter(r => !r.hidden).length;
-          totalHidden += rows.filter(r => r.hidden).length;
-        }
-      } catch (e) {
-        if (e.name === 'AbortError') throw e;
-        failed++;
-        log.warn(`Motiv-Scan: Motiv ${motif.id} übersprungen: ${e.message}`);
-      }
-      updateJob(jobId, {
-        statusText: 'job.phase.motivScan', statusParams: { done: i + 1, total: motifs.length },
-        progress: 5 + Math.round(((i + 1) / Math.max(motifs.length, 1)) * 90),
-      });
-    }
+        return motifsDb.replaceOccurrences(motif.id, bookId, rows) ? rows : null;
+      },
+    });
 
     log.info(`Motiv-Scan ${bookId}: ${motifs.length} Motive, ${totalOcc} Fundstellen, ${totalHidden} vom Lernmodell ausgeblendet, ${failed} fehlgeschlagen (semantisch=${useSemantic}, topK=${topK}).`);
     if (motifs.length && failed === motifs.length) throw i18nError('job.error.anchorSearchDown');
@@ -224,21 +196,11 @@ async function runMotifScanJob(jobId, bookId, userEmail, onlyMotifId = null) {
 // Ein Scan pro (Buch, User) mit katalogisierten Motiven; Dedup gegen laufende Jobs.
 const { db } = require('../../db/schema');
 async function scanAllBooks() {
-  const scopes = db.prepare('SELECT DISTINCT book_id, user_email FROM motifs').all();
-  let enqueued = 0, skipped = 0;
-  const semantic = embed.isEnabled();
-  for (const { book_id, user_email } of scopes) {
-    // Wer das Buch nicht mehr sehen darf (Zugriff entzogen), bekommt keinen Scan:
-    // sonst schriebe der Cron Auszüge des Buchs in dessen Zeilen weiter. Gleiche
-    // Mindestrolle wie der manuelle Start.
-    if (!hasBookRole(book_id, user_email, 'lektor')) { skipped++; continue; }
-    // Ohne fertigen Index endete der Lauf ohnehin als Skip.
-    if (semantic && !retrieval.indexReady(book_id)) { skipped++; continue; }
-    if (findActiveJobId('motif-scan', book_id, user_email)) { skipped++; continue; }
-    const jobId = createJob('motif-scan', book_id, user_email, 'job.label.motivScan', null, book_id);
-    enqueueJob(jobId, () => runMotifScanJob(jobId, book_id, user_email));
-    enqueued++;
-  }
+  const { enqueued, skipped } = enqueueAnchorScopes({
+    type: 'motif-scan', label: 'job.label.motivScan', minRole: 'lektor',
+    scopes: db.prepare('SELECT DISTINCT book_id, user_email FROM motifs').all(),
+    run: runMotifScanJob,
+  });
   logger.info(`Motiv-Scan (Cron): ${enqueued} Scope(s) eingereiht, ${skipped} übersprungen (läuft bereits, kein Index oder kein Zugriff).`);
   return { enqueued, skipped };
 }

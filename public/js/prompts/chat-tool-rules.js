@@ -40,6 +40,16 @@ export function proposalFollowupInstruction({ idee = false, tools = [] } = {}) {
   return `HINWEIS DER APP: Deine Antwort kündigt ${was} an, in diesem Durchgang wurde aber nichts davon abgegeben. Der Autor sieht darunter nichts. Hol es jetzt nach: ${how} Formuliere jeden Punkt eigenständig verständlich und häng ihn an die Stelle, die deine Antwort nennt (IDs nur aus Werkzeug-Ergebnissen oder dem Gespräch). Nichts Neues suchen oder lesen, keine weiteren Punkte erfinden, die Antwort nicht nochmals schreiben. Hast du keinen neuen Vorschlag gemeint, sondern zum Beispiel einen aus einer früheren Antwort, antworte nur mit dem Wort KEINE.`;
 }
 
+/** Widerspruch erst im Zusammenhang prüfen — alle fünf Chats. Die Belegprüfung des Servers
+ *  deckt nur den Wortlaut der Zitate, nicht die Behauptung. `m`: toolMentions; ohne
+ *  Lese-Werkzeug (Abschnitts-Chat: am Passagen-Block; klassische Pfade) bleibt nur die Frage an den Autor. */
+export function contradictionRule(m = null) {
+  const read = m ? m.list(['get_pages', 'quote_passage'], '` oder `') : '';
+  return 'WIDERSPRUCH ERST PRÜFEN: Was sich in einem Ausschnitt beisst, kann zwei verschiedene Gegenstände, Sprecher oder Zeitpunkte meinen; das steht oft einige Sätze davor. Melde einen Widerspruch nur, wenn du die Umgebung beider Stellen gelesen hast.'
+    + (read ? ` Fehlt sie dir, lies sie zuerst mit \`${read}\`.` : '')
+    + ' Geht das nicht, stell es als Frage zum Nachprüfen, ohne eine Textänderung vorzugeben.';
+}
+
 /** Buch-Chat (beide Pfade): eine schmale Faktenfrage bekommt eine kurze Antwort. Der
  *  Abschluss ist die längste Runde — ungefragter Rat verlängert genau sie. */
 export function shortFactAnswerRule() {

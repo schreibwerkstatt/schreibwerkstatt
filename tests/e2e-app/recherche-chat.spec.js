@@ -13,7 +13,7 @@
 // false-branches pruefte, waere von der lokalen .env abhaengig und darum nicht
 // tragfaehig. Wir setzen den Store-Wert explizit auf true, um die
 // Frontend-Invariante isoliert zu testen.
-const { test, expect } = require('../e2e/_helpers/fixtures');
+const { test, expect } = require('./_helpers/warm-app');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
 
 test('recherche-chat: Toggle schaltet das Panel, Eingabefeld + Close arbeiten nach Render-Refactoring', async ({ page }) => {

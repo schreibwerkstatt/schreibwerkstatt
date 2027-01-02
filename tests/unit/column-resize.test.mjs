@@ -14,7 +14,7 @@ const ev = (type, props) => Object.assign(new Event(type, { cancelable: true }),
 function makeHandle() {
   const el = Object.assign(new EventTarget(), { dataset: { tip: 'Breite ziehen' }, classList: classList(), attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } });
   const seen = { width: 300, persisted: 0, reset: 0 };
-  bindColumnResize(el, { min: 100, max: 900, measure: () => seen.width, apply: (w) => { seen.width = w; }, persist: () => { seen.persisted++; }, reset() { seen.reset++; seen.width = 280; } });
+  bindColumnResize(el, { min: 100, max: 900, measure: () => seen.width, apply: (w) => { seen.width = w; }, persist: () => { seen.persisted++; }, cancel: () => { seen.width = 300; }, reset() { seen.reset++; seen.width = 280; } });
   return { el, seen };
 }
 
@@ -32,6 +32,25 @@ for (const end of ['pointerup', 'pointercancel']) {
     assert.equal(seen.width, 350, 'danach folgt die Spalte dem Zeiger nicht mehr');
   });
 }
+
+test('Esc bricht das Ziehen ab: alte Breite, nichts gespeichert, und niemand sonst bekommt die Taste', () => {
+  const { el, seen } = makeHandle();
+  el.dispatchEvent(ev('pointerdown', { button: 0, clientX: 10 }));
+  window.dispatchEvent(ev('pointermove', { clientX: 60 }));
+  let others = 0;
+  const other = () => { others++; };
+  window.addEventListener('keydown', other);
+  const esc = ev('keydown', { key: 'Escape' });
+  window.dispatchEvent(esc);
+  assert.deepEqual([seen.width, seen.persisted, others, esc.defaultPrevented], [300, 0, 0, true]);
+  assert.equal(document.body.classList.has('col-resizing'), false);
+  window.dispatchEvent(ev('pointermove', { clientX: 200 }));
+  window.dispatchEvent(ev('pointerup', {}));
+  assert.deepEqual([seen.width, seen.persisted], [300, 0], 'Loslassen übernimmt nichts mehr');
+  window.dispatchEvent(ev('keydown', { key: 'Escape' }));
+  assert.equal(others, 1, 'danach gehört Esc wieder den anderen');
+  window.removeEventListener('keydown', other);
+});
 
 test('ein zweiter Finger auf dem Griff nimmt den Tooltip nicht weg', () => {
   const { el } = makeHandle();

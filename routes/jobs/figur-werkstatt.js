@@ -27,6 +27,7 @@ const { htmlToPlainText } = require('../../lib/html-text');
 const { bestLivePassage } = require('../../lib/live-passage');
 const { getUser } = require('../../db/app-users');
 const { resolveI18n, resolveI18nTree } = require('../../lib/i18n-server');
+const { nameKey } = require('../../public/js/shared/fold-sharp-s.js');
 
 const figurWerkstattRouter = express.Router();
 
@@ -82,10 +83,10 @@ function _loadBookFiguren(draft, userEmail) {
   // Zweiter Filter neben source_figure_id: Drafts ohne Import-Referenz haben
   // keine id zum Ausschliessen, und der User darf den Werkstatt-Namen aendern.
   // Beide Jobs brauchen beide Filter — darum hier, nicht je Job-Runner.
-  const nameNorm = (draft.name || '').trim().toLowerCase();
+  const draftKey = nameKey(draft.name);
   return _stmtBookFiguren
     .all(parseInt(draft.book_id), userEmail, exclude, exclude)
-    .filter(f => (f.name || '').trim().toLowerCase() !== nameNorm)
+    .filter(f => nameKey(f.name) !== draftKey)
     .map(({ auftritte, ...f }) => f);
 }
 

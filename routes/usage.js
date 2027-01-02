@@ -11,77 +11,20 @@ const { db } = require('../db/schema');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const { pageBookGuard } = require('../lib/page-guard');
 const { isEvent, recordUsageEvent, clientEventTime, SOURCES } = require('../lib/usage-events');
+const { featureRegistry } = require('../lib/esm-bridge');
 const logger = require('../logger');
+const { toIntId } = require('../lib/validate');
 
 const router = express.Router();
 const jsonBody = express.json();
 
-// Erlaubte Feature-Keys — synchron mit public/js/cards/feature-registry.js.
-// Erweitern bei neuen Features; unbekannte Keys werden 400-abgelehnt.
-const ALLOWED_KEYS = new Set([
-  'overview',
-  'review',
-  'stil',
-  'fehlerHeatmap',
-  'buchlandkarte',
-  'wortschatz',
-  'struktur',
-  'titelwerkstatt',
-  'kontinuitaet',
-  'erzaehlprofil',
-  'tagebuchRueckblick',
-  'figuren',
-  'werkstatt',
-  'szenen',
-  'orte',
-  'songs',
-  'ereignisse',
-  'plot',
-  'motiv',
-  'weltfakten',
-  'recherche',
-  'ideenBoard',
-  'sources',
-  'bookchat',
-  'stats',
-  'bookSettings',
-  'finetuneExport',
-  'snapshots',
-  'export',
-  'pdfExport',
-  'epubExport',
-  'docxExport',
-  'folderImport',
-  'bookOrganizer',
-  'bookEditor',
-  'search',
-  'shareLinks',
-  'submissions',
-  'druckreife',
-  'help',
-  'onboarding',
-]);
+// Erlaubte Feature-Keys aus der Feature-Registry; unbekannte Keys werden 400-abgelehnt.
+const { FEATURES, CARD_ONLY_USAGE } = featureRegistry();
+const ALLOWED_KEYS = new Set(FEATURES.filter(f => f.kind === 'toggle').map(f => f.key));
 
-// Hauptkarten ohne Palette-Eintrag (Avatar-Menu, Seitenbaum, Admin) — synchron mit
-// CARD_ONLY_USAGE in public/js/cards/feature-registry.js. Sie zaehlen nur als
-// `card.open` in usage_events, nicht in der Recency-Liste der Palette.
-const CARD_ONLY_KEYS = new Set([
-  'kapitelReview',
-  'userSettings',
-  'myStats',
-  'myBooks',
-  'autorenprofil',
-  'adminUsers',
-  'adminSettings',
-  'adminUsage',
-  'adminCategories',
-  'adminBooks',
-  'adminLogs',
-  'adminParseFails',
-  'adminJsErrors',
-  'adminDevices',
-  'adminBackup',
-]);
+// Hauptkarten ohne Palette-Eintrag (Avatar-Menu, Seitenbaum, Admin). Sie zaehlen nur
+// als `card.open` in usage_events, nicht in der Recency-Liste der Palette.
+const CARD_ONLY_KEYS = new Set(CARD_ONLY_USAGE.map(c => c.key));
 
 router.post('/track', jsonBody, (req, res) => {
   const userEmail = sessionEmail(req);
@@ -93,7 +36,7 @@ router.post('/track', jsonBody, (req, res) => {
   }
   const rawSource = (req.body?.source || '').toString();
   const source = SOURCES.has(rawSource) ? rawSource : null;
-  const bookId = parseInt(req.body?.book_id, 10);
+  const bookId = toIntId(req.body?.book_id);
   if (bookId && !guardBook(req, res, bookId, 'viewer')) return;
   const now = Date.now();
   try {
@@ -122,7 +65,7 @@ router.post('/event', jsonBody, (req, res) => {
   if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   const event = String(req.body?.event || '');
   if (!isEvent(event, 'client')) return res.status(400).json({ error_code: 'INVALID_EVENT' });
-  const bookId = parseInt(req.body?.book_id, 10) || null;
+  const bookId = toIntId(req.body?.book_id) || null;
   if (bookId) {
     if (!guardBook(req, res, bookId, 'viewer')) return;
   }
@@ -191,7 +134,7 @@ function listRecentPages(userEmail, bookId, limit) {
 
 // Letzte N Seiten des aktuellen Buchs für Command-Palette-Sektion „Zuletzt".
 router.get('/page/recent', (req, res) => {
-  const bookId = parseInt(req.query.book_id, 10);
+  const bookId = toIntId(req.query.book_id);
   if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
   if (!guardBook(req, res, bookId, 'viewer')) return;
   const userEmail = sessionEmail(req);

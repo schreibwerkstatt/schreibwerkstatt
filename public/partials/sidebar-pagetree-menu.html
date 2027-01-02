@@ -31,28 +31,6 @@
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
           <span x-text="t('pagetreeCtx.edit')"></span>
         </button>
-        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                x-show="canReview() && actionMenuTarget.kind === 'page'"
-                @click="pagetreeCtxLektorieren()">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
-          <span x-text="t('pagetreeCtx.lektorieren')"></span>
-        </button>
-        <!-- Bei einer Ein-Abschnitt-Zeile wäre das Kapitel-Lektorat dasselbe wie
-             «Lektorieren» darüber — nur am echten Kapitelkopf zeigen. -->
-        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                x-show="canReview() && actionMenuTarget.kind === 'chapter'"
-                :disabled="batchLoading || !!actionMenuTarget.empty"
-                @click="pagetreeCtxLektorierenChapter()">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
-          <span x-text="t('pagetreeCtx.lektorierenChapter')"></span>
-        </button>
-        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                x-show="_pagetreeCtxChapterId() != null"
-                :disabled="!_pagetreeCtxCanReviewChapter()"
-                @click="pagetreeCtxReviewChapter()">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#scale"/></svg>
-          <span x-text="t('pagetreeCtx.reviewChapter')"></span>
-        </button>
         <!-- Tastatur-Zugang zu den Plaketten der Zeile: die sind ausserhalb der
              Tab-Folge (ein Tab-Stopp im Baum, keine Bedienelemente im Link). -->
         <template x-for="b in _pagetreeCtxBadges()" :key="b.kind">
@@ -77,6 +55,31 @@
                 @click="pagetreeCtxExport()">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg>
           <span x-text="t('pagetreeCtx.export')"></span>
+        </button>
+        <!-- Prüfen und Bewerten mit Abstand zu «Bearbeiten»: «Lektorieren» startet
+             sofort einen KI-Lauf, ein verrutschter Klick kostet. -->
+        <div class="context-menu-sep" role="separator" x-show="canReview() || _pagetreeCtxChapterId() != null"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                x-show="canReview() && actionMenuTarget.kind === 'page'"
+                @click="pagetreeCtxLektorieren()">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
+          <span x-text="t('pagetreeCtx.lektorieren')"></span>
+        </button>
+        <!-- Bei einer Ein-Abschnitt-Zeile wäre das Kapitel-Lektorat dasselbe wie
+             «Lektorieren» darüber — nur am echten Kapitelkopf zeigen. -->
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                x-show="canReview() && actionMenuTarget.kind === 'chapter'"
+                :disabled="batchLoading || !!actionMenuTarget.empty"
+                @click="pagetreeCtxLektorierenChapter()">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
+          <span x-text="t('pagetreeCtx.lektorierenChapter')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                x-show="_pagetreeCtxChapterId() != null"
+                :disabled="!_pagetreeCtxCanReviewChapter()"
+                @click="pagetreeCtxReviewChapter()">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#scale"/></svg>
+          <span x-text="t('pagetreeCtx.reviewChapter')"></span>
         </button>
         <!-- Schreibende Eintraege nur mit Schreibrecht. Ein viewer/lektor sah sie
              bisher und lief in den Server-403; das Loeschen war als einziges

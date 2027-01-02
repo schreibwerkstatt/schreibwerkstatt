@@ -7,7 +7,8 @@ import { clearDraft, editorHost, isNoChange, localeTag, readDraft, tzOpts, write
 import { syncLiveBlockIds } from '../../shared/block-ids.js';
 import { classifySaveError, isRetryableSaveError } from '../save-errors.js';
 import { noteSaveOutage } from '../save-outage.js';
-import { getTabId } from '../../../tab-id.js';
+import { wantsTimedRetry } from '../save-timing.js';
+import { isForeignDraft } from '../../draft-storage.js';
 import { trackUsageEvent } from '../../../usage-event.js';
 
 // Läuft die Verwerfen-Rückfrage von cancelEdit? Solange speichert nichts im
@@ -28,15 +29,16 @@ export const saveGuardMethods = {
   //    gilt — ein stiller Save darunter liefe in den Merge, öffnete das Modal
   //    neu und setzte die getroffenen Entscheidungen zurück,
   //  - auf einer anderen Seite als der, für die er geplant wurde (`pageId`),
-  //  - nach einem Fehler, den Wiederholen nicht behebt (423/403/404/4xx) — nur
-  //    der ausdrückliche Save versucht es dann erneut,
+  //  - nach einem Fehler, den Wiederholen nicht behebt (403/404/4xx) — nur der
+  //    ausdrückliche Save versucht es dann erneut; bei einer Sperre (423) auch
+  //    der Retry-Timer (`timed`),
   //  - solange die Verwerfen-Rückfrage (cancelEdit) offen ist.
-  _canBackgroundSave(pageId = null) {
+  _canBackgroundSave(pageId = null, { timed = false } = {}) {
     const app = editorHost();
     if (!app?.editMode || app.editSaving || app.conflictResolution || !app.currentPage) return false;
     if (_discardAsking) return false;
     if (pageId != null && app.currentPage.id !== pageId) return false;
-    return isRetryableSaveError(app.saveFailKind);
+    return isRetryableSaveError(app.saveFailKind) || (timed && wantsTimedRetry(app.saveFailKind));
   },
 
 
@@ -59,7 +61,7 @@ export const saveGuardMethods = {
   _clearDraftIfSent(pageId, html) {
     if (pageId == null) return false;
     const draft = readDraft(pageId);
-    if (draft?.html && draft.tab && draft.tab !== getTabId() && !isNoChange(draft.html, html)) return false;
+    if (isForeignDraft(draft) && !isNoChange(draft.html, html)) return false;
     clearDraft(pageId);
     return true;
   },
@@ -108,7 +110,7 @@ export const saveGuardMethods = {
     editorHost()?._flushLektoratLiveApplied?.(typeof saved?.html === 'string' ? saved.html : html, pageId);
     const draft = readDraft(pageId);
     if (!draft?.html || isNoChange(draft.html, html)) { clearDraft(pageId); return; }
-    if (draft.tab && draft.tab !== getTabId()) return;
+    if (isForeignDraft(draft)) return;
     const base = typeof saved?.html === 'string' ? saved.html : html;
     writeDraft(pageId, draft.html, base, saved?.updated_at || draft.originalUpdatedAt);
   },

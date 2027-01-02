@@ -18,6 +18,7 @@ const { unionAbschnitte } = require('../../../../lib/entity-match/merge-fields')
 const { updateJob, retryOnTransientAi, settledAll, i18nError, i18nErrText } = require('../../shared');
 const { rebindBeziehungenByName, relationDescKey, nameFitsFigure } = require('../figuren-merge');
 const { COST_LABEL, costTier } = require('../cost-labels');
+const { nameKey } = require('../../../../public/js/shared/fold-sharp-s.js');
 
 /** Anteil des Output-Caps, den das JSON einer Konsolidierung höchstens belegen darf.
  *  Der Rest gehört dem adaptiven Denken (gleiches Budget) und der Schätz-Unschärfe. */
@@ -197,7 +198,7 @@ function restoreOmittedFiguren(input, figuren) {
         if (g.abschnitte?.length) f.abschnitte = unionAbschnitte(f.abschnitte, g.abschnitte);
         if (g.weitere_namen?.length) {
           const all = [...(f.weitere_namen || []), ...g.weitere_namen].filter(n => typeof n === 'string' && n.trim());
-          f.weitere_namen = [...new Map(all.map(n => [n.trim().toLowerCase(), n.trim()])).values()];
+          f.weitere_namen = [...new Map(all.map(n => [nameKey(n), n.trim()])).values()];
         }
       }
     }

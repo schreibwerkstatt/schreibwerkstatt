@@ -13,7 +13,7 @@ const { buildChapterSummaryCore } = require('./chapter-summaries');
 const { nameInfo } = require('./naming');
 const { figureTier } = require('./words');
 
-// Kernwissen (docs/finetuning.md#kernwissen): Grundfakten als eigene,
+// Kernwissen (docs/finetuning/kernwissen.md#kernwissen): Grundfakten als eigene,
 // paraphrasierte Aufgaben — «Wer ist X?», Beziehungen in beiden Richtungen,
 // Einzelattribute, Ereignis-Facetten, Warum-Fragen (why.js), Zeitstrahl
 // rückwärts (timeline.js), Kapitelinhalt (aus Ereignissen, sonst aus den

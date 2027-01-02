@@ -65,7 +65,7 @@ test('Leiste schliessen bringt die Befunde zurück', async ({ page }) => {
   await openWithFindings(page, 1366);
   await openIdeen(page);
   await expect(list(page)).toBeHidden();
-  await page.evaluate(() => window.__app.closeAside());
+  await page.evaluate(() => window.__app.closeAside('ideen'));
   await expect(list(page)).toBeVisible();
 });
 

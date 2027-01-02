@@ -93,9 +93,11 @@ test('abgelöste Namen bleiben abgelöst', () => {
   }
 });
 
-test('jedes Katalog-Werkzeug steht in docs/chat-tools.md', () => {
-  const doc = readFileSync(join(ROOT, 'docs/chat-tools.md'), 'utf8');
-  for (const name of NAMES) assert.ok(doc.includes(`| \`${name}\``), `docs/chat-tools.md: Zeile für ${name} fehlt`);
+test('jedes Katalog-Werkzeug steht in docs/chat-tools/', () => {
+  const dir = join(ROOT, 'docs/chat-tools');
+  const doc = [join(ROOT, 'docs/chat-tools.md'), ...readdirSync(dir).map((f) => join(dir, f))]
+    .map((f) => readFileSync(f, 'utf8')).join('\n');
+  for (const name of NAMES) assert.ok(doc.includes(`| \`${name}\``), `docs/chat-tools/werkzeuge-*.md: Zeile für ${name} fehlt`);
 });
 
 // ── Form und Budgets ─────────────────────────────────────────────────────────

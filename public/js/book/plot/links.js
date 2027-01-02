@@ -21,6 +21,7 @@ import { linkPickState, linkPickMethods } from './links-pick.js';
 import { linkChainState, linkChainMethods } from './links-chain.js';
 import { sameBeatRelation } from './constants.js';
 import { scrollParent } from '../../utils/scroll-parent.js';
+import { scrollToWhenReady } from '../../utils/scroll-when-ready.js';
 
 const DRAG_SLOP_PX = 4;
 const CLICK_AFTER_DRAG_MS = 350;
@@ -220,7 +221,7 @@ export const linksMethods = {
       for (const b of beats) this._unhideBeat(b);
     }
     this.linkPinnedRelId = rel.id;
-    this.$nextTick(() => this._linkNodeEl(rel.from_beat_id)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' }));
+    this.$nextTick(() => scrollToWhenReady(() => this._linkNodeEl(rel.from_beat_id), { inline: 'center' }));
   },
 
   // ── Pfeile rechnen ────────────────────────────────────────────────────────

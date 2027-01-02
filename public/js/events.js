@@ -63,7 +63,7 @@ export const EVT = {
   STRUCTURE_WRITTEN: 'structure:written',       // detail: { bookId }
   // Seite oder Kapitel wurde ausserhalb des Buchorganizers umbenannt und in
   // nav.tree/nav.pages gespiegelt (Editor-Kopf, Seitenbaum-Kontextmenü,
-  // app-view/page.js#renamePageById, tree-context-menu.js#renameChapterById).
+  // app-view/page.js#renamePageById, tree/structure.js#renameChapterById).
   // Der Organizer zieht seinen Workstate nach — sonst zeigte er den alten Namen.
   TREE_RENAMED: 'tree:renamed',                 // detail: { kind: 'page'|'chapter', id }
 

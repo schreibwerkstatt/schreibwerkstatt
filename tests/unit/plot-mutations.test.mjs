@@ -14,6 +14,7 @@
 //   - Fehlertext aus error_code (plot.error.<CODE> → error.<CODE> → Fallback)
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mergeBeatRow } from '../../public/js/book/plot/constants.js';
 import { changedFields } from '../../public/js/utils/draft-base.js';
 import { historyMethods } from '../../public/js/book/plot/history.js';
@@ -25,6 +26,8 @@ import { linksMethods } from '../../public/js/book/plot/links.js';
 import { beatRestoreMethods } from '../../public/js/book/plot/beat-restore.js';
 import { mutationMethods } from '../../public/js/book/plot/mutation.js';
 import { coverageMethods } from '../../public/js/book/plot/derived/coverage.js';
+import { boardUiMethods } from '../../public/js/book/plot/board-ui.js';
+import { linkPickMethods } from '../../public/js/book/plot/links-pick.js';
 import { beatMoveMethods } from '../../public/js/book/plot/beat-move.js';
 
 // Browser-Globals, die die Methoden direkt ansprechen.
@@ -294,13 +297,13 @@ test('Mutations-Guard: Buchwechsel während POST → kein Beat, kein Record im n
   nav.selectedBookId = 1;
   const d = deferred();
   fetchQueue.push({ ok: true, body: { ...fullBeat(5, 'Neu') }, gate: d.gate });
-  const p = ctx.saveNewBeat(1, { keepAdding: false });
+  const p = ctx.saveNewBeat(1, null, { keepAdding: false });
   assert.equal(ctx.busy, true);
   // Buchwechsel: Karte wird zurückgesetzt, neues Buch.
   nav.selectedBookId = 2;
   ctx.resetPlot = lifecycleMethods.resetPlot;
   Object.assign(ctx, linksMethods);
-  ctx._clearJobs = () => {}; ctx.closeActionMenu = () => {};
+  ctx.closeActionMenu = () => {};
   ctx.resetPlot();
   d.release();
   await p;
@@ -470,7 +473,62 @@ test('Mutations-Guard hält unter Alpine-Proxy: end() gibt busy frei', async () 
     set(t, k, v) { t[k] = (v && typeof v === 'object') ? new Proxy(v, {}) : v; return true; },
   });
   fetchQueue.push({ ok: true, body: { ...fullBeat(7, 'X') } });
-  await ctx.saveNewBeat(1, { keepAdding: false });
+  await ctx.saveNewBeat(1, null, { keepAdding: false });
   assert.equal(raw.busy, false);
   assert.deepEqual(raw.beats.map(b => b.id), [7]);
+});
+
+test('Speichern mit leerem Titel: Panel bleibt offen, übrige Änderungen bleiben (Enter, Cmd+S)', async () => {
+  const b = fullBeat(1, 'Titel');
+  const ctx = makeCtx({ beats: [b] });
+  await ctx.startEditBeat(b);
+  ctx.beatDraft.titel = ' ';
+  ctx.beatDraft.beschreibung = 'neu';
+  assert.equal(await ctx.saveEditBeat(b), false);
+  assert.equal(ctx.editingBeatId, 1);
+  assert.equal(ctx.beatDraft.beschreibung, 'neu');
+  // Das Template hängt Enter und Cmd+S an saveEditBeat, nur der Klick daneben verwirft.
+  const html = readFileSync(new URL('../../public/partials/plot-beat-edit.html', import.meta.url), 'utf8');
+  assert.match(html, /\$editKeys\(\$event, \{ save: \(\) => saveEditBeat\(beat\)/);
+  assert.match(html, /\$enter\(\$event, \(\) => saveEditBeat\(beat\)\)/);
+});
+
+test('Neuer Beat: eine inzwischen geöffnete andere Zelle behält ihren Text', async () => {
+  const ctx = makeCtx({ addingCell: '1:null', newBeatTitel: 'A' });
+  fetchQueue.push({ ok: true, body: fullBeat(5, 'A') });
+  const p = ctx.saveNewBeat(1, null, { keepAdding: false });
+  ctx.startAddBeat(2, 7);
+  ctx.newBeatTitel = 'B halb getippt';
+  await p;
+  assert.deepEqual(ctx.beats.map(b => b.id), [5]);
+  assert.equal(ctx.addingCell, '2:7');
+  assert.equal(ctx.newBeatTitel, 'B halb getippt');
+});
+
+test('Archiv-Schalter bleibt erreichbar, solange er eingeschaltet ist', () => {
+  const keys = (show) => boardUiMethods.viewMenuSpec.call({
+    beats: [], plotShowArchived: show, archivedActCount: () => 0,
+  }).items.map(i => i.key);
+  assert.deepEqual(keys(true), ['archived']);
+  assert.deepEqual(keys(false), []);
+});
+
+test('Neuer Beat mit Verknüpfung: Buchwechsel mitten im Anlegen lässt keinen losen Beat zurück', async () => {
+  const place = { titel: 'N', act_id: 1, thread_id: null, sort_order: null };
+  const relOf = (id) => ({ from_beat_id: 9, to_beat_id: id, typ: 'fuehrt_zu' });
+  const ctx = makeCtx({ ...linkPickMethods });
+  fetchQueue.push({ ok: true, body: fullBeat(5, 'N') }, { ok: true, body: { id: 3 } });
+  let p = ctx._createBeatAt(place, relOf);
+  nav.selectedBookId = 2;
+  assert.equal(await p, null);
+  assert.deepEqual(fetchLog.map(f => f.url), ['/plot/beats', '/plot/beat-relations']);
+  assert.equal(fetchLog[1].body.book_id, 1, 'Verknüpfung gehört ins alte Buch');
+  // Scheitert die Verknüpfung, geht der Beat auch nach dem Wechsel wieder weg.
+  nav.selectedBookId = 1; fetchLog = [];
+  fetchQueue.push({ ok: true, body: fullBeat(6, 'N') }, { ok: false, body: {} });
+  p = ctx._createBeatAt(place, relOf);
+  nav.selectedBookId = 2;
+  assert.equal(await p, null);
+  assert.deepEqual(fetchLog.at(-1), { url: '/plot/beats/6', method: 'DELETE', body: null });
+  nav.selectedBookId = 1;
 });

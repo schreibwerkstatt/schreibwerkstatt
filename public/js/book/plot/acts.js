@@ -1,7 +1,7 @@
 // Plot-Werkstatt: Akt-CRUD, Reihenfolge, Farb-Picker, scoped Anlegen (geteilt
 // vs. strang-eigen) und Hybrid-Akt-Fork/Unfork.
 
-import { fetchJson } from '../../utils.js';
+import { sendJson } from '../../utils.js';
 import { ACT_PALETTE } from './constants.js';
 import { afterUnsaved } from '../../unsaved.js';
 
@@ -9,49 +9,11 @@ export const actsMethods = {
   async setActColor(act, key) {
     const farbe = ACT_PALETTE.includes(key) ? key : null;
     if (farbe === (act.farbe || null)) return;
-    // Kein Schreiben während Undo/Redo/anderer Mutation (Record-Verlust).
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const updated = await fetchJson(`/plot/acts/${act.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ farbe }),
-      });
-      if (!m.ok()) return;
-      this.acts = this.acts.map(a => (a.id === updated.id ? updated : a));
-      this._memos = {};
-      this._recordActFields(act.id, { farbe: act.farbe || null }, { farbe });
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    return this._runMutation(this._rowPatch('acts', act.id, { farbe },
+      () => this._recordActFields(act.id, { farbe: act.farbe || null }, { farbe })));
   },
 
   // ── Akte ─────────────────────────────────────────────────────────────────
-  async addAct() {
-    const app = window.__app;
-    const name = (this.newActName || '').trim();
-    if (!name) { this.errorMessage = app.t('plot.error.nameRequired'); return; }
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const act = await fetchJson('/plot/acts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: m.bookId, name }),
-      });
-      if (!m.ok()) return;
-      this.acts = [...this.acts, act];
-      this._recordCreate('act', act?.id);
-      this.newActName = '';
-      this.addingAct = false;
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
-  },
-
   // Ein anderer offener Akt/Strang/Beat wird zuerst gespeichert (unsaved.js):
   // alle Akte teilen sich `actDraft`, und das Speichern beim Blur kommt erst
   // einen Frame später.
@@ -98,22 +60,10 @@ export const actsMethods = {
     // Undo/Redo im Flight (Blur-Save kommt per rAF erst nach dem Klick an):
     // Entwurf offen lassen statt zwischen Pop und Gegen-Push zu schreiben —
     // der Record ginge sonst verloren und `busy` fiele mitten im Flight.
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const updated = await fetchJson(`/plot/acts/${act.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name }),
-      });
-      if (!m.ok()) return;
-      this.acts = this.acts.map(a => (a.id === updated.id ? updated : a));
+    return this._runMutation(this._rowPatch('acts', act.id, { name }, () => {
       this._recordActFields(act.id, { name: act.name }, { name });
       if (this.editingActId === act.id) this.cancelEditAct();
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    }));
   },
 
   // ── Archiv ─────────────────────────────────────────────────────────────────
@@ -124,17 +74,7 @@ export const actsMethods = {
   // ist derselbe Knopf (und Undo trägt es ohnehin).
   async toggleActArchive(act) {
     const next = act.archiviert ? 0 : 1;
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const updated = await fetchJson(`/plot/acts/${act.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ archiviert: next }),
-      });
-      if (!m.ok()) return;
-      this.acts = this.acts.map(a => (a.id === updated.id ? updated : a));
-      this._memos = {};
+    return this._runMutation(this._rowPatch('acts', act.id, { archiviert: next }, () => {
       this._recordActFields(act.id, { archiviert: next ? 0 : 1 }, { archiviert: next });
       // Ein offener Beat-Edit in der gerade archivierten Spalte hätte keinen
       // sichtbaren Träger mehr (die Spalte verschwindet, solange das Archiv zu ist).
@@ -142,10 +82,7 @@ export const actsMethods = {
           && this.beats.some(b => b.id === this.editingBeatId && b.act_id === act.id)) {
         this.cancelEditBeat();
       }
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    }));
   },
 
   async deleteAct(act) {
@@ -157,24 +94,21 @@ export const actsMethods = {
       confirmLabel: app.t('common.delete'),
       danger: true,
     })) return;
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      await fetchJson(`/plot/acts/${act.id}`, { method: 'DELETE' });
-      if (!m.ok()) return;
-      // Hard-Delete samt Beats des Akts: bewusst nicht rückgängig machbar — ein
-      // Snapshot trüge alle kaskadierten Beats samt Kanten und müsste jede ihrer
-      // IDs umschreiben (plot/history.js) → Historie leeren.
-      this._clearHistory();
-      const gone = this.beats.filter(b => b.act_id === act.id).map(b => b.id);
-      this.acts = this.acts.filter(a => a.id !== act.id);
-      if (this.editingActId === act.id) this.cancelEditAct();
-      // Server kaskadiert die Beats des Akts samt ihrer Kanten — lokal nachziehen.
-      this._pruneBeatsLocal(gone);
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
-    } finally { m.end(); }
+    return this._runMutation({
+      errorKey: 'plot.error.delete',
+      request: () => sendJson(`/plot/acts/${act.id}`, 'DELETE'),
+      apply: () => {
+        // Hard-Delete samt Beats des Akts: bewusst nicht rückgängig machbar — ein
+        // Snapshot trüge alle kaskadierten Beats samt Kanten und müsste jede ihrer
+        // IDs umschreiben (plot/history.js) → Historie leeren.
+        this._clearHistory();
+        const gone = this.beats.filter(b => b.act_id === act.id).map(b => b.id);
+        this.acts = this.acts.filter(a => a.id !== act.id);
+        if (this.editingActId === act.id) this.cancelEditAct();
+        // Server kaskadiert die Beats des Akts samt ihrer Kanten — lokal nachziehen.
+        this._pruneBeatsLocal(gone);
+      },
+    });
   },
 
   // Akt-Reihenfolge per Pfeil-Button verschieben (a11y statt Drag der Spalten).
@@ -202,71 +136,38 @@ export const actsMethods = {
     const orderBefore = ordered.map(a => a.id); // Undo-Ziel (Reihenfolge dieses Scopes)
     const orderAfter = [...orderBefore];
     [orderAfter[idx], orderAfter[swap]] = [orderAfter[swap], orderAfter[idx]];
-    // Kein Umsortieren während Undo/Redo oder einer anderen Mutation.
-    const m = this._beginMutation();
-    if (!m) return;
-    // Unveränderlich umbauen (neue Objekte statt In-place-position), damit der
-    // Snapshot bei einem PUT-Fehler den alten Stand unversehrt zurückgeben kann.
-    const snapshot = this.acts;
-    const pos = new Map(orderAfter.map((id, i) => [id, i]));
-    this.acts = (this.acts || []).map(a => (pos.has(a.id) ? { ...a, position: pos.get(a.id) } : a));
-    this._memos = {};
-    try {
-      await fetchJson('/plot/acts/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: m.bookId, order: orderAfter }),
-      });
-      if (!m.ok()) return;
-      this._recordActOrder(orderBefore, orderAfter);
-      this.errorMessage = '';
-    } catch (e) {
-      if (!m.ok()) return;
-      this.acts = snapshot;
-      this._memos = {};
-      this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    return this._runMutation(this._rowOrder('acts', orderAfter,
+      () => this._recordActOrder(orderBefore, orderAfter)));
   },
 
-  // ── Akt scoped hinzufügen (Grid: geteilt ODER strang-eigen) ─────────────────
+  // ── Akt hinzufügen (geteilt oder strang-eigen; flaches Board: immer geteilt) ──
   // addingActScope: false = aus, null = geteilter Akt, <threadId> = strang-eigen.
   // Datenattribut-Schlüssel fürs Fokussieren: 'shared' bzw. die Strang-ID.
-  _addActScopeKey(threadId) { return threadId == null ? 'shared' : String(threadId); },
-
   startAddAct(threadId = null) {
     this.addingActScope = threadId;
     this.newActName = '';
     this.$nextTick(() => {
-      const sel = `[data-add-act-scope="${this._addActScopeKey(threadId)}"] .plot-new-act-input`;
+      const sel = `[data-add-act-scope="${threadId == null ? 'shared' : threadId}"] .plot-new-act-input`;
       this._plotRoot()?.querySelector(sel)?.focus();
     });
   },
-  // Schliesst beide Hinzufügen-Zeilen (flach: addingAct, Grid: addingActScope).
-  cancelAddAct() { this.addingAct = false; this.addingActScope = false; this.newActName = ''; },
+  cancelAddAct() { this.addingActScope = false; this.newActName = ''; },
 
-  async addActScoped() {
-    const app = window.__app;
-    const threadId = this.addingActScope; // false darf hier nicht ankommen
+  async addAct() {
+    const threadId = this.addingActScope || null;
     const name = (this.newActName || '').trim();
-    if (!name) { this.errorMessage = app.t('plot.error.nameRequired'); return; }
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      const act = await fetchJson('/plot/acts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: m.bookId, name, thread_id: threadId == null ? null : threadId }),
-      });
-      if (!m.ok()) return;
-      this.acts = [...this.acts, act];
-      this._memos = {};
-      this._recordCreate('act', act?.id);
-      this.newActName = '';
-      this.addingActScope = false;
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    if (!name) { this.errorMessage = window.__app.t('plot.error.nameRequired'); return; }
+    return this._runMutation({
+      request: (bookId) => sendJson('/plot/acts', 'POST', { book_id: bookId, name, thread_id: threadId }),
+      apply: (act) => {
+        this.acts = [...this.acts, act];
+        this._memos = {};
+        this._recordCreate('act', act?.id);
+        this.cancelAddAct();
+        // Die neue Spalte steht am Ende des Boards, oft ausserhalb des Bildes.
+        this._revealAct?.(act?.id, { scroll: true });
+      },
+    });
   },
 
   // ── Hybrid-Akte: eigene Aktstruktur eines Strangs an-/ausschalten ───────────
@@ -281,16 +182,10 @@ export const actsMethods = {
       message: app.t('plot.thread.confirmFork', { name: thread.name }),
       confirmLabel: app.t('plot.thread.ownActs'),
     })) return;
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      await fetchJson(`/plot/threads/${thread.id}/fork-acts`, { method: 'POST' });
-      if (!m.ok()) return;
-      await this.loadBoard();
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    return this._runMutation({
+      request: () => sendJson(`/plot/threads/${thread.id}/fork-acts`, 'POST'),
+      apply: () => this.loadBoard(),
+    });
   },
 
   // Auflösen: Beats positionsweise zurück auf die geteilten Akte, eigene Akte weg.
@@ -302,15 +197,9 @@ export const actsMethods = {
       confirmLabel: app.t('plot.thread.sharedActs'),
       danger: true,
     })) return;
-    const m = this._beginMutation();
-    if (!m) return;
-    try {
-      await fetchJson(`/plot/threads/${thread.id}/fork-acts`, { method: 'DELETE' });
-      if (!m.ok()) return;
-      await this.loadBoard();
-      this.errorMessage = '';
-    } catch (e) {
-      if (m.ok()) this.errorMessage = this._plotErrorText(e);
-    } finally { m.end(); }
+    return this._runMutation({
+      request: () => sendJson(`/plot/threads/${thread.id}/fork-acts`, 'DELETE'),
+      apply: () => this.loadBoard(),
+    });
   },
 };

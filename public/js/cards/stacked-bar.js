@@ -1,7 +1,7 @@
 // Segmente des gestapelten Balkens mit Legende (Szenen-Wertung, Plot- und
 // Ideen-Stufen, Bearbeitungsstand) für Buch-Übersicht und Kapitel-Dashboard.
 // Pure. Markup: partials/tile-stacked-bar.html, Farben: book-overview/domain.css
-// bzw. components/stage.css. Gegated: tests/unit/stacked-bar-single-place.test.mjs.
+// bzw. components/stage.css.
 //
 // Ein Segment: { key, n, label, segCls, keyCls }. Leere Segmente fallen weg.
 import { WERTUNGEN } from '../book/szenen-stats.js';

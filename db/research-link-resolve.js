@@ -8,6 +8,7 @@
 
 const { db } = require('./connection');
 const { linkTarget, worldEntityStmt } = require('./research-items');
+const { nameKey } = require('../public/js/shared/fold-sharp-s.js');
 
 // «art» (Vokabular der Werkzeuge) → research_item_links.target_kind.
 const ART_TO_KIND = Object.freeze(Object.assign(Object.create(null), {
@@ -24,8 +25,6 @@ const _worldStmts = {
   thread: worldEntityStmt('thread'),
 };
 
-const _norm = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
-
 /** Auflöser für ein Buch und einen User; lädt jede Kategorie höchstens einmal. */
 function _resolver(bookId, userEmail) {
   const cache = new Map();
@@ -37,11 +36,11 @@ function _resolver(bookId, userEmail) {
     target_kind: kind, target_id: r.id, label: r.label || '', ...(r.ref_id ? { ref_id: r.ref_id } : {}),
   });
   const byName = (kind, name) => {
-    const n = _norm(name);
+    const n = nameKey(name);
     if (!n || !_worldStmts[kind]) return null;
     // Der volle Name geht vor: eine Kurzform darf ihm nicht die Eindeutigkeit nehmen.
     for (const field of ['label', 'kurzname']) {
-      const hits = rows(kind).filter(r => _norm(r[field]) === n);
+      const hits = rows(kind).filter(r => nameKey(r[field]) === n);
       if (hits.length) return hits.length === 1 ? shape(kind, hits[0]) : null;
     }
     return null;

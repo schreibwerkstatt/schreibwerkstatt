@@ -184,7 +184,7 @@ button.heatmap-tree-toggle:active { transform: none; }
 }
 .heatmap-cell--empty {
   background: var(--hatch-empty);
-  opacity: var(--opacity-disabled);
+  opacity: var(--opacity-dimmed);
 }
 .heatmap-cell:hover {
   outline: 1px solid var(--color-primary);

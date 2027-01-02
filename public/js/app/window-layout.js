@@ -1,10 +1,11 @@
 // Aufteilung des Fensters, abgeleitet an einem Ort: wo Seitenbaum, Leisten und Ablage
 // stehen. Zwei reine Funktionen (`asideLayout`, `treeMode`) und je ein Leser für die
 // Wurzel (`layoutOf`, `treeOf`). Kein Aufrufer setzt die Bedingungen selbst zusammen.
+// Geändert wird der Zustand nur in aside-change.js.
 // Zustand: `asideSlot`/`asideSecond`/`ablagePanelOpen`/`ablageOnTop` (app-state.js),
 // `boardChats` und die Fensterbreiten in `$store.shell` (layout-mq.js).
 // Regeln: DESIGN.md «Spalten je Ansicht». Durchgespielt: aside-states.test.mjs.
-import { ASIDE_YIELDS } from './aside-modules.js';
+import { ASIDE_YIELDS, CHAPTER_IDEEN } from './aside-modules.js';
 
 // Ansichten mit Leiste → Flag der Karte. Reihenfolge = Vorrang.
 const VIEW_FLAGS = [
@@ -17,7 +18,6 @@ const VIEW_FLAGS = [
  * @param {string|null} s.view          Ansicht mit Leiste ('notebook' | 'kapitel' | Board) oder null
  * @param {string|null} s.slot          zuletzt geöffnete Leiste
  * @param {string|null} s.second        die zweite
- * @param {string} s.ideenScope         'page' | 'chapter'
  * @param {boolean} s.chatOpen          Chat neben dem Board `view` offen
  * @param {boolean} s.ablageOpen        Ablage offen
  * @param {boolean} s.ablageShown       … und hier zu sehen (nicht im Focus-Editor)
@@ -31,9 +31,9 @@ const VIEW_FLAGS = [
 export function asideLayout(s) {
   const { slot, second } = s;
   const notebook = s.view === 'notebook';
-  // Ideen stehen je nach Scope neben dem Editor oder neben der Kapitelbewertung.
-  const notebookAside = notebook && !!slot && (slot !== 'ideen' || s.ideenScope === 'page');
-  const kapitelAside = s.view === 'kapitel' && slot === 'ideen' && s.ideenScope === 'chapter';
+  // Die Kapitel-Ideen gehören neben die Kapitelbewertung, jede andere Leiste neben den Editor.
+  const notebookAside = notebook && !!slot && slot !== CHAPTER_IDEEN.slot;
+  const kapitelAside = s.view === 'kapitel' && slot === CHAPTER_IDEEN.slot;
   const open = notebookAside || kapitelAside || (!notebook && s.view !== 'kapitel' && !!s.view && !!s.chatOpen);
 
   // Ablage: zweiter Abschnitt einer offenen Spalte, neben dem Notebook-Editor auch
@@ -61,6 +61,7 @@ export function asideLayout(s) {
 
   return {
     notebookAside, kapitelAside,
+    side: open || column ? s.view : null,          // Ansicht, die eine Spalte hat, daneben oder darunter
     column,                                        // neben dem Notebook-Editor steht eine Spalte
     ablage, behind, top, bottom,
     stacked: (docked ? open : notebook && !!second) ? s.view : null, // Ansicht, in der zwei übereinander stehen
@@ -80,19 +81,43 @@ export function treeMode({ has, narrow, bookEditor, away, hidden }) {
   return hidden ? 'hidden' : 'column';
 }
 
-const shellOf = (root) => root.$store?.shell || globalThis.window?.Alpine?.store?.('shell');
+export const shellOf = (root) => root.$store?.shell || globalThis.window?.Alpine?.store?.('shell');
 
-export function layoutOf(root) {
+/** Zustand der Wurzel, wie ihn `asideLayout` und `asideStep` (aside-change.js) nehmen. */
+export function layoutInput(root) {
   const shell = shellOf(root);
   const view = VIEW_FLAGS.find(([, flag]) => root[flag])?.[0] || null;
-  return asideLayout({
-    view, slot: root.asideSlot, second: root.asideSecond, ideenScope: root.ideenScope,
+  return {
+    view, slot: root.asideSlot, second: root.asideSecond,
     chatOpen: !!shell?.boardChats?.[view]?.open,
     ablageOpen: !!root.ablagePanelOpen, ablageShown: !!root.ablagePanelShown?.(), ablageOnTop: !!root.ablageOnTop,
     pairFits: !!shell?.asidePairFits, ablageColumnFits: !!shell?.ablageColumnFits,
     besideFits: !!shell?.asideBeside,
     findings: !!root.checkDone, findingsNeedTree: !!root.findingsNeedTree,
-  });
+  };
+}
+
+export const layoutOf = (root) => asideLayout(layoutInput(root));
+
+/** Ist die Leiste zu sehen? Belegt ist sie auch, während die Ablage vor ihr steht. */
+export const asideShownIn = (root, slot) => !!slot && (root.asideSlot === slot || root.asideSecond === slot)
+  && layoutOf(root).behind !== slot;
+
+/** Steht die Spalte der Ansicht `view` «kurz gross»? */
+export const zoomedIn = (root, view) => (['notebook', 'kapitel'].includes(view)
+  ? !!root.asideZoom : !!shellOf(root)?.boardChats?.[view]?.zoom);
+
+/** Klassen am `.aside-split` der Ansicht `view`. `open`: Spalte einer Ansicht, die ihre
+ *  Leiste selbst führt und nie teilt (Tagebuch-Rückblick). */
+export function splitClassOf(root, view, open = null) {
+  const shell = shellOf(root);
+  const l = layoutOf(root);
+  const notebook = view === 'notebook';
+  return {
+    'aside-split--beside': open === null ? l.beside === view : open && !!shell.asideBeside,
+    'aside-split--solo': notebook && l.solo,
+    'aside-split--zoom': zoomedIn(root, view),
+  };
 }
 
 export function treeOf(root) {
@@ -102,3 +127,9 @@ export function treeOf(root) {
     away: layoutOf(root).treeAway, hidden: shell.sidebarHidden,
   });
 }
+
+/** Gemeinsame Oberkante der Spalten (layout/twocolumn.css): überall, wo der Baum Spalte
+ *  ist oder nur gerade gewichen. */
+export const topEdgeOf = (root) => ['column', 'hidden'].includes(treeMode({
+  has: root.hasSidebar, narrow: shellOf(root).narrowLayout, bookEditor: root.showBookEditorCard,
+}));

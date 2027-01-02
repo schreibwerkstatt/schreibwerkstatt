@@ -76,7 +76,7 @@ test('Deckel: Anteil am Budget mit Boden und Decke', () => {
   const winzig = pageChatKontextCaps({ inputBudgetChars: 1000 });
   assert.equal(winzig.ideen, 1500);
   const gross = pageChatKontextCaps({ inputBudgetChars: 3_000_000 });
-  assert.deepEqual(gross, { zeitstrahl: 30000, kontinuitaet: 12000, ideen: 30000, szenen: 30000, nachbarn: 6000, lektorat: 16000, recherche: 12000, quellen: 4000 });
+  assert.deepEqual(gross, { zeitstrahl: 30000, kontinuitaet: 12000, ideen: 30000, szenen: 30000, innenleben: 12000, nachbarn: 6000, lektorat: 16000, recherche: 12000, quellen: 4000 });
 });
 
 test('Frühere Szenen: Lesereihenfolge, nahe zuerst beim Kappen', () => {

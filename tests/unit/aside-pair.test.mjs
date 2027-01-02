@@ -11,6 +11,7 @@ globalThis.matchMedia = () => mq;
 globalThis.document = { querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {}, createElement: () => ({ style: {} }) };
 
 const { asideMethods } = await import('../../public/js/app/app-view/aside.js');
+const { changeAsides } = await import('../../public/js/app/aside-change.js');
 const { mirrorLayoutMq } = await import('../../public/js/app/layout-mq.js');
 const { asideFlagDescriptors, rootGetterDescriptors } = await import('../../public/js/app/app-root-getters.js');
 const { rememberPageView, recallPageView, registerAsideMemory, offerAsideRestore, flushAsideRestore } = await import('../../public/js/app/page-view-memory.js');
@@ -24,21 +25,22 @@ const root = (over = {}) => Object.assign(Object.defineProperties({
   showEditorCard: true, ideenScope: 'page', currentPage: { id: 7 }, originalHtml: '<p>x</p>', lektoratFindings: [],
   canReview: () => true, canOpenPageAside: () => true, $nextTick: (fn) => fn(),
 }, asideFlagDescriptors), over);
+const set = (r, slot) => changeAsides(r, slot ? { type: 'open', slot } : { type: 'clear' });
 const open = (r) => [r.asideSlot, r.asideSecond];
 test.beforeEach(() => { data.clear(); mq.matches = true; offerAsideRestore(0, null); });
 
 test('Zwei beliebige Leisten stehen zusammen: die neue oben, die untere weicht', () => {
   const r = root();
-  r._setAside('ideen'); r._setAside('chat');
+  set(r, 'ideen'); set(r, 'chat');
   assert.deepEqual(open(r), ['chat', 'ideen']);
   assert.ok(r.showChatCard && r.showIdeenCard);
-  r._setAside('reference');
+  set(r, 'reference');
   assert.deepEqual(open(r), ['reference', 'chat']);
-  r._setAside('kontinuitaet');
+  set(r, 'kontinuitaet');
   assert.deepEqual(open(r), ['kontinuitaet', 'reference']);
   // Liegen gebliebene Kapitel-Ideen stören ein Paar ohne sie nicht.
-  const k = root({ asideSlot: 'chat', ideenScope: 'chapter' });
-  k._setAside('peek');
+  const k = root({ asideSlot: 'ideen-chapter' });
+  set(k, 'chat'); set(k, 'peek');
   assert.deepEqual(open(k), ['peek', 'chat']);
 });
 
@@ -52,9 +54,9 @@ function areas(over = {}) {
 }
 const shownIn = (r) => [r.asideAt('top'), r.asideAt('bottom')];
 
-test('Menü am Titel: Inhalt einer Fläche wählen, dazu öffnen, tauschen', async () => {
+test('Menü im Kopf: Inhalt einer Fläche wählen, dazu öffnen, tauschen', async () => {
   const r = areas();
-  r._setAside('ideen');
+  set(r, 'ideen');
   await r.placeAside('reference', 'add');
   assert.deepEqual(shownIn(r), ['reference', 'ideen']);
   await r.placeAside('chat', 'bottom');
@@ -69,9 +71,9 @@ test('Menü am Titel: Inhalt einer Fläche wählen, dazu öffnen, tauschen', asy
   assert.deepEqual(shownIn(r), ['reference', 'peek']);
 });
 
-test('Menü am Titel: die Ablage zählt als Inhalt einer Fläche', async () => {
+test('Menü im Kopf: die Ablage zählt als Inhalt einer Fläche', async () => {
   const r = areas();
-  r._setAside('chat');
+  set(r, 'chat');
   await r.placeAside('ablage', 'add');
   assert.deepEqual(shownIn(r), ['ablage', 'chat']);
   r.swapAsides();
@@ -83,7 +85,7 @@ test('Menü am Titel: die Ablage zählt als Inhalt einer Fläche', async () => {
   await r.placeAside('ablage', 'bottom');
   await r.placeAside('ablage', 'bottom');
   assert.deepEqual(shownIn(r), ['kontinuitaet', 'ablage']);
-  r._setAside(null);
+  set(r, null);
   assert.deepEqual(shownIn(r), ['ablage', null]);
   await r.placeAside('ideen', 'top');
   assert.deepEqual([...shownIn(r), r.ablagePanelOpen], ['ideen', null, false]);
@@ -92,10 +94,10 @@ test('Menü am Titel: die Ablage zählt als Inhalt einer Fläche', async () => {
 test('Einträge des Menüs: allein mit «dazu öffnen», zu zweit mit Verschieben, schmal nur wechseln', async () => {
   const r = areas({ canOpenPageAside: (s) => s !== 'kontinuitaet' });
   const keys = (here) => r.asideMenu(here).map(i => i.key + (i.on ? '*' : ''));
-  r._setAside('ideen');
+  set(r, 'ideen');
   assert.deepEqual(keys('ideen'), ['top-ideen*', 'top-chat', 'top-reference', 'top-peek', 'top-ablage',
     'sep', 'head', 'add-chat', 'add-reference', 'add-peek', 'add-ablage', 'sep-zoom', 'zoom']);
-  r._setAside('chat');
+  set(r, 'chat');
   assert.deepEqual(keys('ideen').slice(-4), ['sep-zoom', 'zoom', 'split', 'move']);
   assert.equal(r.asideMenu('ideen').at(-1).label, 'aside.moveUp');
   const zoom = () => r.asideMenu('ideen').find(i => i.key === 'zoom');
@@ -112,10 +114,39 @@ test('Einträge des Menüs: allein mit «dazu öffnen», zu zweit mit Verschiebe
   r.$store.shell.asidePairFits = false;
   assert.deepEqual(keys('ideen').slice(-2), ['sep-zoom', 'zoom']);
   mq.matches = false;
-  r._setAside('ideen');
+  set(r, 'ideen');
   assert.deepEqual(keys('ideen'), ['top-ideen*', 'top-chat', 'top-reference', 'top-peek']);
   await r.placeAside('chat', 'top');
   assert.deepEqual(open(r), ['chat', null]);
+});
+
+test('Zwei Leisten kurz nacheinander gewählt, während sie noch laden: beide gehen auf, die spätere oben', async () => {
+  const late = async (first, second, arrive, over = {}) => {
+    const done = {};
+    const r = areas({ _ensurePartial: (p) => new Promise(res => { done[p] = res; }), ...over });
+    const opens = [r._openAside(first), r._openAside(second)];
+    for (const p of arrive) { done[p](true); for (let i = 0; i < 4; i++) await null; }
+    return [r, await Promise.all(opens)];
+  };
+  for (const arrive of [['chat', 'ideen'], ['ideen', 'chat']]) {
+    const [r, went] = await late('chat', 'ideen', arrive);
+    assert.deepEqual([open(r), went], [['ideen', 'chat'], [true, true]], arrive.join(' vor '));
+  }
+  const [third] = await late('chat', 'ideen', ['ideen', 'chat'], { asideSlot: 'reference' });
+  assert.deepEqual(open(third), ['ideen', 'chat'], 'wie nacheinander geöffnet');
+  const [withAblage] = await late('chat', 'ideen', ['ideen', 'chat'], { ablagePanelOpen: true });
+  assert.deepEqual(open(withAblage), ['ideen', null], 'die Ablage hat die andere Hälfte');
+  mq.matches = false;
+  for (const arrive of [['chat', 'ideen'], ['ideen', 'chat']]) assert.deepEqual(open((await late('chat', 'ideen', arrive))[0]), ['ideen', null], 'kein Platz für zwei');
+  mq.matches = true;
+
+  // Was der User danach ändert, gilt: ein noch ladendes Öffnen kommt nicht dazu.
+  let done;
+  const r = areas({ _ensurePartial: () => new Promise(res => { done = res; }), asideSlot: 'ideen' });
+  const opening = r._openAside('chat');
+  changeAsides(r, { type: 'close', slot: 'ideen' });
+  done(true);
+  assert.deepEqual([await opening, open(r)], [false, [null, null]]);
 });
 
 test('Höhe der beiden Leisten: das Kürzel geht von der nächstliegenden Stufe zur nächsten', () => {
@@ -127,22 +158,23 @@ test('Höhe der beiden Leisten: das Kürzel geht von der nächstliegenden Stufe 
 test('kein Paar im kleinen Fenster und nicht neben der Kapitelbewertung', () => {
   mq.matches = false;
   const r = root({ asideSlot: 'ideen' });
-  r._setAside('chat');
+  set(r, 'chat');
   assert.deepEqual(open(r), ['chat', null]);
   mq.matches = true;
-  const k = root({ asideSlot: 'chat', ideenScope: 'chapter' });
-  k._setAside('ideen');
-  assert.deepEqual(open(k), ['ideen', null]);
+  const k = root({ asideSlot: 'chat', showEditorCard: false, showKapitelReviewCard: true });
+  set(k, 'ideen-chapter');
+  assert.deepEqual(open(k), ['ideen-chapter', null]);
+  assert.ok(k.showIdeenCard && !k.showChatCard);
 });
 
 test('× und Flag schliessen nur die eigene Leiste', () => {
   const r = root({ asideSlot: 'chat', asideSecond: 'ideen' });
   r.closeAside('chat');
   assert.deepEqual(open(r), ['ideen', null]);
-  r._setAside('chat');
+  set(r, 'chat');
   r.closeAside('ideen');
   assert.deepEqual(open(r), ['chat', null]);
-  r._setAside('ideen');
+  set(r, 'ideen');
   r.showChatCard = false;
   assert.deepEqual(open(r), ['ideen', null]);
 });
@@ -150,18 +182,18 @@ test('× und Flag schliessen nur die eigene Leiste', () => {
 test('Die zuletzt geöffnete steht oben, Schliessen ordnet nichts um', () => {
   const r = root({ ablagePanelOpen: false, ablageOnTop: false, focusPageAside: () => {} });
   for (const k of ['editorAsideOpen', 'kapitelAsideOpen', 'asideBehindAblage', 'asideTop']) Object.defineProperty(r, k, rootGetterDescriptors[k]);
-  r._setAside('chat'); r._setAside('ideen');
+  set(r, 'chat'); set(r, 'ideen');
   assert.equal(r.asideTop, 'ideen');
-  r.closeAside('chat'); r._setAside('chat');
+  r.closeAside('chat'); set(r, 'chat');
   assert.equal(r.asideTop, 'chat', 'Chat zu und wieder auf');
-  r.closeAside('ideen'); r._setAside('ideen');
+  r.closeAside('ideen'); set(r, 'ideen');
   assert.equal(r.asideTop, 'ideen');
   // Ablage dazu: oben; was danach aufgeht, steht über ihr.
   Object.assign(r, { ablagePanelOpen: true, ablageOnTop: true });
   assert.equal(r.asideTop, 'ablage');
   r.closeAside('chat');
   assert.equal(r.asideTop, 'ablage');
-  r._setAside('chat');
+  set(r, 'chat');
   assert.equal(r.asideTop, 'chat');
   r._asideFromBehindAblage('ideen');
   assert.deepEqual([r.asideTop, r.asideSecond, r.ablagePanelOpen], ['ideen', 'chat', false], 'hervorgeholt zählt als geöffnet');
@@ -173,23 +205,23 @@ test('Die zuletzt geöffnete steht oben, Schliessen ordnet nichts um', () => {
 
 test('Ablage neben Chat und Ideen: sie steht an der Stelle der Ideen, wer die Ideen holt, schliesst sie', async () => {
   const r = root({ ablagePanelOpen: false, focusPageAside: () => {} });
-  for (const k of ['editorAsideOpen', 'asideBehindAblage', 'ideenCardVisible']) Object.defineProperty(r, k, rootGetterDescriptors[k]);
-  r._setAside('ideen'); r._setAside('chat');
-  assert.equal(r.ideenCardVisible, true);
+  for (const k of ['editorAsideOpen', 'asideBehindAblage']) Object.defineProperty(r, k, rootGetterDescriptors[k]);
+  set(r, 'ideen'); set(r, 'chat');
+  assert.equal(r.asideShown('ideen'), true);
   r.ablagePanelOpen = true;
-  assert.deepEqual([r.ideenCardVisible, r.showIdeenCard, r.showChatCard], [false, true, true], 'verdeckt, aber weiter belegt');
+  assert.deepEqual([r.asideShown('ideen'), r.showIdeenCard, r.showChatCard], [false, true, true], 'verdeckt, aber weiter belegt');
   r.ablagePanelOpen = false;
-  assert.equal(r.ideenCardVisible, true, 'Ablage zu: die Ideen stehen wieder da');
+  assert.equal(r.asideShown('ideen'), true, 'Ablage zu: die Ideen stehen wieder da');
   r.ablagePanelOpen = true;
   r.closeAside('chat');
-  assert.deepEqual([r.ideenCardVisible, r.ablagePanelOpen], [true, true], 'Chat zu: Platz für beide');
-  r._setAside('chat');
-  assert.deepEqual([r.ideenCardVisible, r.ablagePanelOpen], [false, true], 'Chat dazu: die Ablage bleibt');
+  assert.deepEqual([r.asideShown('ideen'), r.ablagePanelOpen], [true, true], 'Chat zu: Platz für beide');
+  set(r, 'chat');
+  assert.deepEqual([r.asideShown('ideen'), r.ablagePanelOpen], [false, true], 'Chat dazu: die Ablage bleibt');
   assert.equal(r._asideFromBehindAblage('ideen'), true);
-  assert.deepEqual([r.ideenCardVisible, r.showChatCard, r.ablagePanelOpen], [true, true, false]);
+  assert.deepEqual([r.asideShown('ideen'), r.showChatCard, r.ablagePanelOpen], [true, true, false]);
   const c = root({ asideSlot: 'chat', ablagePanelOpen: true });
   for (const k of ['editorAsideOpen', 'asideBehindAblage']) Object.defineProperty(c, k, rootGetterDescriptors[k]);
-  c._setAside('ideen');
+  set(c, 'ideen');
   assert.deepEqual([...open(c), c.ablagePanelOpen], ['ideen', 'chat', false], 'neu gewählte Ideen nie unsichtbar');
   for (const [pair, behind] of [[['chat', 'peek'], 'peek'], [['peek', 'ideen'], 'ideen'], [['chat', 'reference'], 'reference'], [['kontinuitaet', 'chat'], 'kontinuitaet']]) {
     Object.assign(c, { asideSlot: pair[0], asideSecond: pair[1], ablagePanelOpen: true });
@@ -199,19 +231,18 @@ test('Ablage neben Chat und Ideen: sie steht an der Stelle der Ideen, wer die Id
 
 test('«Kurz gross» gilt, solange die Spalte steht, auch wenn nur die Ablage darin bleibt', () => {
   const r = root({ asideZoom: true, ablagePanelOpen: true });
-  // Spalte offen: eine Leiste oder die Ablage allein.
-  Object.defineProperty(r, 'editorColumnOpen', { get() { return !!this.asideSlot || this.ablagePanelOpen; } });
-  r._setAside('chat');
+  set(r, 'ideen');
   assert.equal(r.asideZoom, true, 'Leiste kommt zur grossen Ablage dazu');
-  r._setAside('reference');
-  assert.equal(r.asideZoom, true, 'Wechsel');
-  r._setAside(null);
+  set(r, 'chat');
+  assert.deepEqual([r.asideZoom, r.ablagePanelOpen], [true, true], 'Wechsel');
+  set(r, null);
   assert.equal(r.asideZoom, true, 'die Ablage bleibt allein');
-  r.ablagePanelOpen = false;
-  r._setAside('chat');
+  changeAsides(r, { type: 'ablage', open: false });
+  assert.equal(r.asideZoom, false, 'auch die Ablage zu');
+  set(r, 'chat');
   assert.equal(r.asideZoom, false, 'neu geöffnete Spalte beginnt normal');
   r.asideZoom = true;
-  r._setAside(null);
+  set(r, null);
   assert.equal(r.asideZoom, false, 'Spalte zu');
 });
 
@@ -309,7 +340,7 @@ test('Leser-Kommentare treten im schmalen Textbereich hinter die Leiste zurück,
   t.after(() => { globalThis.document = had; });
   r.measureFindingsRoom(540);
   assert.equal(r.commentsTucked, false, 'ohne Leiste stehen sie neben dem Text');
-  r._setAside('chat');
+  set(r, 'chat');
   assert.equal(r.commentsTucked, true);
   r.togglePageComments();
   assert.deepEqual([r.commentsTucked, r.asideSlot], [false, null]);
@@ -322,7 +353,7 @@ test('Leser-Kommentare treten im schmalen Textbereich hinter die Leiste zurück,
   r.showTuckedFindings();
   assert.deepEqual([r.findingsTucked, r.ablagePanelOpen], [false, false]);
   r.checkDone = false;
-  r._setAside('chat');
+  set(r, 'chat');
   r.measureFindingsRoom(820);
   assert.equal(r.commentsTucked, false, 'genug Platz für beide');
 });
@@ -335,11 +366,12 @@ test('F6 geht im Kreis, ohne Fokus ab dem Hauptbereich', () => {
 });
 
 test('Bewegung: die Karte läuft mit ihrem Text, umgebrochener Text läuft nicht', async () => {
-  const { cardMove } = await import('../../public/js/app/layout-move.js');
-  const at = (cl, cr, tl, width = 592) => ({ cardRect: { left: cl, right: cr }, text: { left: tl, width } });
-  // Leiste zu: die Karte wächst nach rechts, der Text rückt um die halbe Breite.
-  assert.deepEqual(cardMove(at(300, 1000, 354), at(300, 1400, 554)), { dx: -200, left: 200, right: 200 });
-  // Leiste auf: nichts zuzuschneiden.
-  assert.deepEqual(cardMove(at(300, 1400, 554), at(300, 1000, 354)), { dx: 200, left: -32, right: -32 });
-  assert.equal(cardMove(at(300, 1400, 554), at(300, 700, 305, 389)), null);
+  const { textShift } = await import('../../public/js/app/layout-move.js');
+  const at = (left, width = 592) => ({ text: { left, width } });
+  assert.equal(textShift(at(354), at(554)), -200);
+  assert.equal(textShift(at(554), at(354)), 200);
+  // Ein Pixel Rundung bricht nicht um.
+  assert.equal(textShift(at(341, 591), at(193, 592)), 148);
+  assert.equal(textShift(at(554), at(305, 389)), null);
+  assert.equal(textShift({ text: null }, at(305)), null);
 });

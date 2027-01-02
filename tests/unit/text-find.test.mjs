@@ -176,3 +176,12 @@ test('nameFormReplacement: Endung passt sich dem neuen Namen an', () => {
   assert.equal(nameFormReplacement('\'', 'Max'), 'Max\'');
   assert.equal(nameFormReplacement('’', 'Fritz'), 'Fritz’');
 });
+
+test('collectMatches nameForms: ß und ss sind ein Name, die freie Suche bleibt wörtlich', () => {
+  const el = root('<p>Strauß kam. Strauss’ Hut. Straussberg.</p>');
+  const ms = collectMatches(el, 'Strauß', { nameForms: true, caseSensitive: true });
+  assert.deepEqual(ms.map(textOf), ['Strauß', 'Strauss’']);
+  assert.deepEqual(ms.map(m => m.suffix), ['', '’']);
+  assert.deepEqual(ms.map(m => m.name), ['Strauß', 'Strauss']);
+  assert.deepEqual(collectMatches(el, 'Strauß').map(textOf), ['Strauß']);
+});

@@ -35,6 +35,7 @@ import { isEmptyManuscript } from '../editor/shared/empty-content.js';
 import { mergeBlocks, mergedToHtml } from '../editor/shared/block-merge.js';
 import { contentRepo } from '../repo/content.js';
 import { EVT } from '../events.js';
+import { addSoloPage, finishTreeChange, renameChapter, renamePage, touchPages } from '../book/tree/mutate.js';
 import { isOffline, onReconnect } from './boot/reachability.js';
 import { trackUsageEvent } from '../usage-event.js';
 
@@ -334,9 +335,8 @@ export const appOutboxMethods = {
     const seen = new Set();
     for (const p of nav.pages) { fix(p); seen.add(p); }
     for (const it of nav.tree) for (const p of it.pages || []) if (!seen.has(p)) fix(p);
-    nav.pages = [...nav.pages];
-    this._bumpTreeRev?.();
-    this._rebuildTreeOrderMaps?.();
+    touchPages(nav);
+    finishTreeChange(this);
     // Organizer-Workstate traegt noch die temporaere ID (EVT.PAGE_ADDED).
     window.dispatchEvent(new CustomEvent(EVT.PAGE_ADDED, { detail: {} }));
     for (const { tempId, page: real, lateHtml, lateName } of remaps) {
@@ -380,12 +380,8 @@ export const appOutboxMethods = {
     for (const op of pendingStructureOps()) {
       if (op.op === 'rename' && (op.bookId == null || String(op.bookId) === String(bookId))) {
         if (op.kind === 'page') {
-          for (const p of nav.pages) if (p.id === op.id) { p.name = op.name; touched = true; }
-          for (const it of nav.tree) for (const p of it.pages || []) if (p.id === op.id) p.name = op.name;
-        } else {
-          const ch = this._findTreeChapter?.(op.id);
-          if (ch) { ch.name = op.name; touched = true; }
-        }
+          if (renamePage(nav, op.id, op.name)) touched = true;
+        } else if (renameChapter(nav, op.id, op.name)) touched = true;
       } else if (op.op === 'createPage' && String(op.bookId) === String(bookId)
                  && !nav.pages.some((p) => p.id === op.tempId)) {
         const item = op.body.chapter_id != null ? this._findTreeChapter?.(op.body.chapter_id) : null;
@@ -395,24 +391,14 @@ export const appOutboxMethods = {
         else { this._insertPendingSoloPage(op.page); touched = true; }
       }
     }
-    if (touched) { nav.pages = [...nav.pages]; this._bumpTreeRev?.(); this._rebuildTreeOrderMaps?.(); }
+    if (touched) { touchPages(nav); finishTreeChange(this); }
   },
 
   // Offline angelegter Abschnitt ohne Kapitel in Baum und Leseliste: wie
   // tree/build.js die Abschnitte auf Buchebene führt (Solo-Eintrag vor den
   // Kapiteln, in nav.pages vor allen Kapitel-Abschnitten).
   _insertPendingSoloPage(page) {
-    const nav = this.$store.nav;
-    const p = { ...page, chapter_id: null, chapterName: null, priority: page.position ?? null };
-    let lastSolo = -1;
-    for (let i = 0; i < nav.tree.length; i++) if (nav.tree[i].type === 'chapter' && nav.tree[i].solo) lastSolo = i;
-    nav.tree.splice(lastSolo + 1, 0, {
-      type: 'chapter', id: 'solo-' + p.id, name: p.name, priority: p.priority,
-      depth: 1, parent_id: null, open: true, solo: true, pages: [p],
-    });
-    let lastTop = -1;
-    for (let i = 0; i < nav.pages.length; i++) if (!nav.pages[i].chapter_id) lastTop = i;
-    nav.pages.splice(lastTop + 1, 0, p);
+    const p = addSoloPage(this.$store.nav, page);
     window.dispatchEvent(new CustomEvent(EVT.PAGE_ADDED, { detail: { pageId: p.id } }));
   },
 

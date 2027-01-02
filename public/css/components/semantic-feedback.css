@@ -68,7 +68,7 @@
 }
 .semantic-learning-status-account-name { font-weight: var(--fw-semibold); }
 .semantic-learning-status-account-email { color: var(--color-muted); font-size: var(--font-size-xs); }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .semantic-learning-status-row { grid-template-columns: 1fr; gap: var(--space-2xs); }
 }
 }

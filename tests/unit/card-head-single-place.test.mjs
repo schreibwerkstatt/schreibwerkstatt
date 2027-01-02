@@ -8,11 +8,15 @@
 //   4. Untertitel nur als `.card-subline`, nie `.card-subtitle`.
 //   5. Kein drittes Umschalter-Muster neben `.tabs` und `.seg-toggle`.
 //   6. Jede Leiste neben dem Editor nennt ueber dem Titel ihren Ort (`.card-eyebrow`).
+//   7. Jede buchbezogene Karte nennt dort das Buch.
+//   8. Knoepfe im Kopf sind `icon-btn--ghost` und stehen in `.card-actions`, nie direkt
+//      in `.card-header-aside`.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { assertNoStale, htmlElements, stripHtmlComments } from './_helpers/scan.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const PARTIALS = join(ROOT, 'public/partials');
@@ -85,6 +89,44 @@ test('jede Leiste nennt im Kopf ueber dem Titel ihren Ort (.card-eyebrow)', () =
   assert.ok(bars.length >= 5, 'Leisten nicht gefunden: ' + bars.join(', '));
   const bad = bars.filter((f) => !/class="card-header-titlebar">\s*<span class="card-eyebrow"/.test(read(f)));
   assert.deepEqual(bad, [], 'Leiste ohne Ort: `.card-eyebrow` als erstes Element der Titelspalte (Abschnitt, Kapitel oder Buch):\n' + bad.join('\n'));
+});
+
+const ELEMENTS = files.flatMap((f) => htmlElements(stripHtmlComments(read(f))).map((e) => Object.assign(e, { file: f })));
+const within = (e, hit) => { for (let p = e.parent; p; p = p.parent) if (hit(p)) return true; return false; };
+
+test('jede buchbezogene Karte nennt ueber dem Titel das Buch', () => {
+  const NO_BOOK = {
+    'autorenprofil.html': 'gehoert zum Konto, nennt den Namen',
+    'my-books.html': 'alle Buecher',
+    'my-stats.html': 'gehoert zum Konto, nennt den Namen',
+    'user-settings.html': 'gehoert zum Konto, nennt den Namen',
+    'help.html': 'Hilfe zur App',
+    'onboarding.html': 'Einfuehrung in die App',
+    'folder-import.html': 'legt Buecher erst an',
+    'editor-notebook.html': 'der Titel ist der Abschnitt, der Seitenbaum zeigt das Buch',
+  };
+  // Leisten nennen ihren Ort (Test darueber); Admin-Karten haben kein Buch.
+  const roots = ELEMENTS.filter((e) => e.cls[0] === 'card' && /^card--/.test(e.cls[1] || '') && !e.cls.includes('aside-split-aside'));
+  assert.ok(roots.length > 50, 'Karten nicht gefunden');
+  const seen = new Set();
+  const bad = roots.filter((root) => !ELEMENTS.some((e) => e.file === root.file && e.cls.includes('card-eyebrow')
+    && /x-text="[^"]*selectedBookName/.test(e.attrs) && within(e, (p) => p === root)))
+    .filter((root) => !root.file.startsWith('admin-'))
+    .filter((root) => { seen.add(root.file); return !(root.file in NO_BOOK); })
+    .map((root) => `${root.file}:${root.line}`);
+  assert.deepEqual(bad, [], 'Karte ohne Buchname: `.card-eyebrow` als erstes Element der Titelspalte (karten-layout.md)');
+  assertNoStale(NO_BOOK, seen);
+});
+
+test('Knoepfe im Kartenkopf sind Ghost und stehen in .card-actions', () => {
+  const inHead = ELEMENTS.filter((e) => e.cls.includes('icon-btn') && within(e, (p) => p.cls.includes('card-header')));
+  assert.ok(inHead.length > 50, 'Kopf-Knoepfe nicht gefunden');
+  const bad = [
+    ...inHead.filter((e) => !e.cls.includes('icon-btn--ghost')).map((e) => `${e.file}:${e.line}  umrandeter .icon-btn`),
+    ...ELEMENTS.filter((e) => e.parent?.cls.includes('card-header-aside') && (e.cls.includes('icon-btn') || (e.tag === 'button' && !e.cls.includes('btn-card-close'))))
+      .map((e) => `${e.file}:${e.line}  Knopf direkt in .card-header-aside`),
+  ];
+  assert.deepEqual(bad, [], bad.join('\n'));
 });
 
 test('Untertitel nur als .card-subline', () => {

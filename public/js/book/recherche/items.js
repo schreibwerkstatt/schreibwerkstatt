@@ -9,6 +9,7 @@ import { bookStill, isSelectedBook } from '../../cards/book-guard.js';
 import { emptyDraft as _emptyDraft } from './shared.js';
 import { normalizeTags } from '../../tag-input.js';
 import { isRowBodyClick } from '../../row-click.js';
+import { scrollMotion } from '../../utils/glide.js';
 
 // Bearbeiten-Entwurf aus einem Fundstück — Formular-Start UND Vergleichsbasis
 // für «nichts geändert» in saveEdit.
@@ -233,7 +234,7 @@ export const rechercheItemMethods = {
       const el = (this._rechercheRootEl || this.$root)?.querySelector?.(`[data-research-id="${id}"]`);
       const top = el?.getBoundingClientRect?.().top;
       if (top != null && (top < 0 || top > window.innerHeight * 0.85)) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.scrollIntoView({ behavior: scrollMotion(), block: 'start' });
       }
     });
   },

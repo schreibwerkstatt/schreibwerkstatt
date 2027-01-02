@@ -45,6 +45,7 @@ import { isNoChange } from './shared/save-pipeline.js';
 import { loadTypoStyle } from './shared/quote-normalize/api.js';
 import { patchBookedLists, mergeByOriginal, withoutEntries, bookingEntry } from './lektorat-booking.js';
 import { highlightRegistry, registerHighlight } from './shared/highlights.js';
+import { scrollMotion } from '../utils/glide.js';
 
 const LIVE_RELOCATE_MS = 500;
 // Ein Save, der beim Start eines Laufs schon unterwegs ist, wird abgewartet
@@ -201,7 +202,7 @@ function _onSelectionChange() {
   app._paintLektoratLiveActive();
   if (idx === -1) return;
   document.querySelector(`.lektorat-split-findings [data-finding-idx="${idx}"]`)
-    ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    ?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
 }
 
 export const lektoratLiveMethods = {
@@ -381,7 +382,7 @@ export const lektoratLiveMethods = {
     const r = _ranges[i];
     if (!r) return;
     const node = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
-    node?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    node?.scrollIntoView?.({ block: 'nearest', behavior: scrollMotion() });
   },
 
   // Befunde (Indizes in lektoratFindings) im Live-Editor übernehmen — ein

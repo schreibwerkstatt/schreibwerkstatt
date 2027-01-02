@@ -35,12 +35,15 @@ test('Strg+F springt je Karte ins Suchfeld, im Notebook-Editor in dessen Suchlei
   for (const [toggle, flag, store] of CARDS) {
     await page.evaluate((m) => window.__app[m](), toggle);
     await expect.poll(() => page.evaluate((f) => window.__app[f], flag)).toBe(true);
-    if (store) await page.evaluate(([k, e]) => { window.Alpine.store('catalog')[k] = [e]; }, [store, ENTRY[store]]);
     const field = page.locator(FIELD).first();
-    await expect(field, flag).toBeVisible();
-    await page.evaluate(() => document.activeElement?.blur());
-    await page.keyboard.press('Control+f');
-    await expect(field, flag).toBeFocused();
+    // Nachfassen: der Katalog, den die Karte beim Öffnen lädt, kann den Eintrag wieder ersetzen.
+    await expect(async () => {
+      if (store) await page.evaluate(([k, e]) => { window.Alpine.store('catalog')[k] = [e]; }, [store, ENTRY[store]]);
+      await expect(field, flag).toBeVisible({ timeout: 1000 });
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.keyboard.press('Control+f');
+      await expect(field, flag).toBeFocused({ timeout: 1000 });
+    }).toPass({ timeout: 15000 });
   }
 
   await page.evaluate(() => window.__app.selectPage(window.Alpine.store('nav').pages[0]));

@@ -16,6 +16,7 @@ const {
   commentBody, READER_NAME_MAX, READER_EMAIL_MAX, BODY_MAX, ANCHOR_QUOTE_MAX,
   ANCHOR_BID_RE, READER_EMAIL_RE, TOKEN_RE, serializeCommentForReader, isExpired,
 } = require('../../lib/share-helpers');
+const { toIntId } = require('../../lib/validate');
 
 // Browser schicken Formular-Text mit CRLF, JSON mit LF — gespeichert wird LF.
 const textOf = (v) => String(v || '').replace(/\r\n?/g, '\n').trim();
@@ -85,7 +86,7 @@ function register(router) {
     let anchorEnd = null;
 
     if (req.body?.parent_id != null && req.body.parent_id !== '') {
-      const target = parseInt(req.body.parent_id, 10);
+      const target = toIntId(req.body.parent_id);
       if (!Number.isInteger(target)) return respond(400, 'INVALID_PARENT');
       // Antwort auf einen beliebigen Kommentar DIESES Links — der Thread bleibt
       // flach (eine Ebene): eine Antwort auf eine Antwort hängt unter denselben
@@ -226,8 +227,8 @@ function register(router) {
     const token = link.token;
     if (!actionAllowed(req, res, token)) return;
 
-    const id = parseInt(req.params.id, 10);
-    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error_code: 'INVALID_ID' });
+    const id = toIntId(req.params.id);
+    if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
     const readerToken = readerTokenOf(req.body?.reader_token);
     if (!readerToken) return res.status(400).json({ error_code: 'INVALID_TOKEN' });
     const resolved = req.body?.resolved !== false;
@@ -263,8 +264,8 @@ function register(router) {
     const token = link.token;
     if (!actionAllowed(req, res, token)) return;
 
-    const id = parseInt(req.params.id, 10);
-    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error_code: 'INVALID_ID' });
+    const id = toIntId(req.params.id);
+    if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
     const readerToken = readerTokenOf(req.body?.reader_token);
     if (!readerToken) return res.status(400).json({ error_code: 'INVALID_TOKEN' });
     const body = textOf(req.body?.body);
@@ -307,8 +308,8 @@ function register(router) {
     const token = link.token;
     if (!actionAllowed(req, res, token)) return;
 
-    const id = parseInt(req.params.id, 10);
-    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error_code: 'INVALID_ID' });
+    const id = toIntId(req.params.id);
+    if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
     const readerToken = readerTokenOf(req.body?.reader_token);
     if (!readerToken) return res.status(400).json({ error_code: 'INVALID_TOKEN' });
 
@@ -319,6 +320,8 @@ function register(router) {
       // die zwischen Pruefung und Loeschen ankommt, riss sonst per CASCADE mit.
       const ok = shareLinks.deleteReaderComment(id, token, readerToken);
       if (!ok) {
+        const state = own.suggestion_state;
+        if (state && state !== 'open') return res.status(409).json({ error_code: 'SUGGESTION_DECIDED' });
         if (shareLinks.commentHasReplies(id)) return res.status(409).json({ error_code: 'HAS_REPLIES' });
         return res.status(404).json({ error_code: 'NOT_FOUND' });
       }

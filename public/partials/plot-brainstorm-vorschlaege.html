@@ -1,10 +1,16 @@
-<!-- Plot-Werkstatt: Brainstorm-Vorschläge eines Akts bzw. einer Zelle als
+<!-- Plot-Werkstatt: Kopf + Brainstorm-Vorschläge eines Akts bzw. einer Zelle als
      Vorschlagskarten (DESIGN.md „Chat-Vorschlagskarte", Optik ausschliesslich
      components/chat-vorschlag.css). Fragment-Include aus plot-board-flat.html und
      plot-board-grid.html, liest nur den Karten-State (brainstormResult). Je
      Vorschlag Übernehmen (legt den Beat an, Undo-Record create-beat) und
      Verwerfen (wieder herstellbar); der Zustand steht am Vorschlag (`_state`,
      book/plot/ai.js), die Karte bleibt sichtbar. -->
+<div class="plot-brainstorm-head">
+  <span class="entity-meta-label" x-text="$app.t('plot.brainstorm.title')"></span>
+  <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="dismissBrainstorm()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+  </button>
+</div>
 <div class="chat-vorschlaege">
   <template x-for="(v, idx) in (brainstormResult ? brainstormResult.vorschlaege : [])" :key="idx">
     <div class="chat-vorschlag"

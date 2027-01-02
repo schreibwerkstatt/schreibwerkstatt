@@ -8,22 +8,6 @@ Den vis-network-Unterbau teilt er sich mit der **Motiv-Konstellation** ([docs/mo
 
 ## Modul-Layout
 
-| Slice | Verantwortung |
-|-------|---------------|
-| `graph/constants.js` | **SSoT für alle Graph-Farben.** `DEFAULT_FONT`, `nodeLabel`, `SCHICHT_COLOR` (inkl. `band`-Streifen + `label`-Textfarbe pro Schicht), `SCHICHT_LEVEL`, `TYP_COLOR` (Node-Füllung), `TIER_COLOR` (Text-/Akzentfarbe), `BZ` (Edge-Styles Figurengraph), `BZ_SOZIO_COLOR`/`BZ_SOZIO_CAT` (Soziogramm), `DIRECTED_TYPES`. |
-| `graph/core.js` | Mode-Switch (`setFigurenGraphModus`), Zoom/Einpassen (`zoomGraph`, `fitGraph`), Fullscreen-Toggle, Render-Dispatcher (`renderFigurGraph`), Hash-Cache, vis-Bundle + Theme-Auflösung. |
-| `graph/shared.js` | `_theme` (aufgelöste Canvas-Farben), `_figTypColor`/`_schichtNodeColor`/`_nodeFont` (Paletten, für den Grund nachgeführt), `_baseNode` (gemeinsame vis-Node-Basis), `_withRestore` (gezeichnete Farbe/Schrift am Knoten mitführen), `_fitOnFirstDraw` (Einpassen nach dem ersten Zeichnen, nur solange das Netz noch das aktuelle ist), `_figurenGraphSetKapitel` (Kapitel-Filter dim/highlight), `_buildEdges` (Edge-Liste mit Dedup, id→Figur-Map), `_attachTooltip` (Hover-Tooltip mit Escape, id→Figur-Map; Knoten-Klick öffnet die Figur im Reiter «Liste» über `_openFigurFromGraph`, Knoten-Rechtsklick das Aktionsmenü der Figur). |
-| `graph/layout.js` | **Reine** Swimlane-Berechnung: `computeSwimlaneLayout`, `figureInfo`, `columnWidth`, `importanceBorderWidth`, Kopfzeile (`headerStep`, `isHeaderLabeled`, `headerHitColumn`) + die Konstanten (`TIER_ORDER`, `ROW_H`, `MIN_DX`). Kein DOM, kein vis → in [tests/unit/graph-layout.test.mjs](../tests/unit/graph-layout.test.mjs) direkt testbar. |
-| `graph/canvas-labels.js` | Beschriftung in Bildschirm-Koordinaten: `drawPill` (Pill hinter Tier-, Schicht- und Insel-Labels), `pillFontPx`/`headerFontPx` (Schriftgrösse aus der Canvas-Höhe). |
-| `graph/figurengraph.js` | Kapitel-Swimlane (deterministisch, ohne Physics) — zeichnet, was `layout.js` rechnet. |
-| `graph/familiengraph.js` | Familienbaum zeichnen (vis). |
-| `graph/family-layout.js` | Rein: Familien-Edges normalisieren, Generationen, x-Lage je Familie, Familien als Raster packen. |
-| `graph/soziogramm.js` | Soziogramm zeichnen: Bänder, Kapitel-Hüllen, Brücken-Marken, Begegnungs-Kanten — Positionen aus `soziogramm-layout.js`. |
-| `graph/soziogramm-layout.js` | **Reine** Soziogramm-Rechnung: `computeSoziogrammLayout` (Bänder, Zeilen nach Macht, Inseln, Federn), `powerScores`, `pairNaehe`, `begegnungenOf`, `schichtOf`. |
-| `graph/soziogramm-force.js` | **Rein:** `relaxX` — Relaxation nur entlang X bei fester Y-Lage (Federn, Abstossung in der Zeile, Anker). Deterministisch. |
-| `graph/soziogramm-hulls.js` | **Rein:** `convexHull`, `paddedHull` für die Kapitel-Inseln. |
-| `graph/soziogramm-controls.js` | Schalter «Kapitel-Inseln»/«Begegnungen», Stand + Start des Jobs `figuren-naehe`. State über `soziogrammState()`. |
-
 Die drei reinen Module sind in [soziogramm-layout.test.mjs](../tests/unit/soziogramm-layout.test.mjs) direkt getestet, auch gegen [tests/fixtures/soziogramm-roman.json](../tests/fixtures/soziogramm-roman.json) — die anonymisierte Struktur eines echten Romans mit fünf Porträt-Kapiteln (137 Figuren, Typ/Schicht/Kapitel/Beziehungen mit Macht und Nähe/Szenenbesetzung, keine Namen und Texte).
 
 ## State auf der Card
@@ -45,19 +29,20 @@ _figurenEdges           // vis.DataSet
 ## Render-Dispatch (`core.js#renderFigurGraph`)
 
 ```
+Reiter zeichnet ein Netz?      → sonst no-op (GRAPH_MODES in constants.js)
 container vorhanden?           → sonst no-op
-vis geladen?                   → sonst loadVis() (lazy-libs), Placeholder währenddessen
-hash = renderSig + Kapitelachse + modus + locale + theme → match? no-op
+ensureVis(container)?          → sonst no-op (lazy-libs, Placeholder währenddessen)
+hash = sig + Kapitelachse + modus + Soziogramm-Schalter + locale + theme → match? no-op
 network destroyen + null'en
 figuren leer?                  → Placeholder, return
 modus switch:
   'soziogramm' → _renderSoziogramm
   'familie'    → _renderFamiliengraph
   default      → _renderFigurengraph
-falls figurenGraphKapitel → rAF → _figurenGraphSetKapitel
+falls Kapitel-Filter gesetzt → rAF → _figurenGraphApplyKapitel
 ```
 
-`renderSig` deckt pro Figur **alle** layout-/edge-relevanten Felder ab: `id`, `typ` (Tier-Achse), `sozialschicht` (Soziogramm-Band), Kapitel (`chapter_id:häufigkeit` → X-Achse + Presence) und Beziehungen (`figur_id+typ+machtverhältnis+nähe` → Edges, Macht-Sortierung, Federlängen). Im Soziogramm zählen zusätzlich die beiden Schalter und — bei eingeschalteten Begegnungen — die Besetzung jeder Szene. Nur die Kapitel zu prüfen würde nach einem Typ-/Schicht-/Beziehungs-Edit den alten Stand zeigen (Hash matcht trotz Datenänderung). Locale ist Teil des Keys, weil Labels (Tier-Pills, Schicht-Labels, Tooltips) lokalisiert sind. Die **Kapitelachse** (`figurenKapitelOptionen()`: Reihenfolge + Titel aus dem Baum) ebenfalls — Umsortieren oder Umbenennen eines Kapitels ändert keine Figur, verschiebt aber X-Achse und Kopfzeilen; ein Watcher auf `_chapterIdOrderMap`/`_chapterLabelMap` in [figuren-card.js](../public/js/cards/figuren-card.js) stösst den Render an.
+Die Render-Signatur (`sig`) deckt pro Figur **alle** layout-/edge-relevanten Felder ab: `id`, `typ` (Tier-Achse), `sozialschicht` (Soziogramm-Band), Kapitel (`chapter_id:häufigkeit` → X-Achse + Presence) und Beziehungen (`figur_id+typ+machtverhältnis+nähe` → Edges, Macht-Sortierung, Federlängen). Dazu Name, Kurzname, Geburtstag und die Beschreibungen (Labels und Tooltips). Im Soziogramm zählen zusätzlich die beiden Schalter und — bei eingeschalteten Begegnungen — die Besetzung jeder Szene. Nur die Kapitel zu prüfen würde nach einem Typ-/Schicht-/Beziehungs-Edit den alten Stand zeigen (Hash matcht trotz Datenänderung). Locale ist Teil des Keys, weil Labels (Tier-Pills, Schicht-Labels, Tooltips) lokalisiert sind. Die **Kapitelachse** (`figurenKapitelOptionen()`: Reihenfolge + Titel aus dem Baum) ebenfalls — Umsortieren oder Umbenennen eines Kapitels ändert keine Figur, verschiebt aber X-Achse und Kopfzeilen; ein Watcher auf `_chapterIdOrderMap`/`_chapterLabelMap` in [figuren-card.js](../public/js/cards/figuren-card.js) stösst den Render an.
 
 ## Modi
 
@@ -113,7 +98,7 @@ Guard: keine Figur hat eine echte `sozialschicht` (alle `null`/`andere`) → Pla
 
 `figure_relations.naehe` (−2 … +2, NULL = nicht eingeschätzt): wie nah sich zwei Figuren **im Text** sind — nicht, was der Typ nahelegt (eine «versteinerte Ehe» ist `ehepartner` und −1/−2). Quellen:
 
-- **Komplettanalyse** liefert sie mit jeder Beziehung (nur Cloud-Provider, [komplett.md](komplett.md#phase-2--figuren-konsolidieren)); ein Lauf ohne Wert lässt eine bekannte Nähe stehen.
+- **Komplettanalyse** liefert sie mit jeder Beziehung (nur Cloud-Provider, [komplett.md](komplett/figuren.md#phase-2--figuren-konsolidieren)); ein Lauf ohne Wert lässt eine bekannte Nähe stehen.
 - **Job `figuren-naehe`** ([routes/jobs/figuren-naehe.js](../routes/jobs/figuren-naehe.js), `POST /jobs/figuren-naehe`, `editor`): schätzt aus Typ, Beschreibung und Rollen beider Figuren, ohne Buchtext (Bündel à 80 Beziehungen). Standard: nur Beziehungen ohne Nähe; `alle: true` schätzt alle neu (der Knopf tut das, wenn nichts mehr offen ist). Schreibt nur `naehe` ([db/figures/naehe.js](../db/figures/naehe.js)), `origin` bleibt. Knopf in der Soziogramm-Toolbar mit Zahl der offenen Beziehungen; Fortschritt an der Kartenkante (`x-job-progress`), «Abbrechen» in der Job-Leiste. Läuft für Buch + User eine Komplettanalyse → `409 KOMPLETT_ANALYSIS_RUNNING` (`komplettRunningPrecheck`): sie schreibt die Beziehungen neu. Ein am Output-Cap abgeschnittenes Bündel wird halbiert ([shared/figure-bundles.js](../routes/jobs/shared/figure-bundles.js)#`askInBundles`).
 - **Ohne Wert** gilt der Typ-Standard `NAEHE_DEFAULT_BY_TYP` ([beziehung-typen.js](../public/js/book/beziehung-typen.js)#`naeheOf`); der Kanten-Tooltip sagt dann «angenommen nach Beziehungstyp».
 
@@ -166,11 +151,11 @@ Hängt am `#figur-tooltip`-Element (Klasse `.graph-tooltip`, CSS-Komponente — 
 
 `toggleFigurenGraphFullscreen` versucht zuerst `toggleWrapFullscreen` (Fullscreen-API auf dem `.figuren-graph-wrap`-Element). Bei Fehler fällt es auf einen Klassen-Toggle (`figurenGraphFullscreen`-Flag) zurück; danach `resize`-Event + `fitGraph()`.
 
-Zoom, Einpassen und Vollbild stehen als Auflage oben links auf der Zeichenfläche (`.graph-controls`, [DESIGN.md](../DESIGN.md#graph-steuerung-graph-controls)), geteilt mit der Motiv-Konstellation. `fitGraph` passt alle Knoten unterhalb dieses Streifens ein, im Figurengraph zusätzlich unterhalb der Kapitel-Kopfzeile (`layout.js#headerBottom`), die selbst unter der Steuerung beginnt.
+Zoom, Einpassen und Vollbild stehen als Auflage oben links auf der Zeichenfläche (`.graph-controls`, [DESIGN.md](design/grafiken.md#graph-steuerung-graph-controls)), geteilt mit der Motiv-Konstellation. `fitGraph` passt alle Knoten unterhalb dieses Streifens ein, im Figurengraph zusätzlich unterhalb der Kapitel-Kopfzeile (`layout.js#headerBottom`), die selbst unter der Steuerung beginnt.
 
 ## Pflicht-Invarianten
 
-- **vis-Lazy-Load:** `_renderXxx` setzt das geladene Bundle voraus. `renderFigurGraph` ruft `ensureVis(container)` (Graph-Kit) und bricht bei `false` ab — kein eigener `loadVis`-Aufruf mit eigenem Placeholder.
+- **vis-Lazy-Load:** die `_render…graph`-Methoden setzen das geladene Bundle voraus. `renderFigurGraph` ruft `ensureVis(container)` (Graph-Kit) und bricht bei `false` ab — kein eigener `loadVis`-Aufruf mit eigenem Placeholder.
 - **`escHtml` für jeden User-/KI-Wert** im Tooltip (`innerHTML`-Sink). Reine Text-Platzhalter laufen über `graphPlaceholder` (setzt `textContent`, gar keine HTML-Sink).
 - **Keine Farb-Literale im Draw-Pfad** — Chrome-Farben aus `this._theme()`, Paletten aus `constants.js` durch `adaptNodeColor`/`theme.ink()`. Ein hartes `#fff`/`rgba(0,0,0,…)` ist im Dark-Mode ein Leuchtbalken bzw. unsichtbar.
 - **Layout rechnet `layout.js`, nicht der Renderer.** Positionslogik gehört in die reine Schicht (testbar); `figurengraph.js` zeichnet nur.

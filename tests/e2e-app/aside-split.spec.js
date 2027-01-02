@@ -107,6 +107,17 @@ test('Leiste per Griff verbreitern, gespeichert, Doppelklick zurück', async ({ 
   expect(Math.round(after - before)).toBe(150);
   expect(await page.evaluate(() => localStorage.getItem('aside-width'))).toBe(String(Math.round(after)));
 
+  // Esc während des Ziehens: wie vorher, und die Leiste bleibt offen.
+  const hbEsc = await handle.boundingBox();
+  await page.mouse.move(hbEsc.x + 3, hbEsc.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(hbEsc.x - 80, hbEsc.y + 40, { steps: 3 });
+  expect(Math.round(await chat.evaluate(el => el.getBoundingClientRect().width))).toBeGreaterThan(Math.round(after) + 50);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  expect(Math.round(await chat.evaluate(el => el.getBoundingClientRect().width))).toBe(Math.round(after));
+  expect(await page.evaluate(() => localStorage.getItem('aside-width'))).toBe(String(Math.round(after)));
+
   // Über den 50vw-Deckel hinaus: die gespeicherte Breite folgt dem Bild.
   const hb2 = await handle.boundingBox();
   await page.mouse.move(hb2.x + 3, hb2.y + 40);

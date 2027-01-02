@@ -38,4 +38,35 @@
 @media (hover: none) {
   .drag-grip { color: var(--color-muted); }
 }
+
+/* Griff-Spalte: schmale Textliste, in der aller Text auf EINER linken Kante steht.
+   `.drag-gutter` an jeder Zeile (auch ohne Griff), der Griff liegt in der Spalte
+   auf der ersten Textzeile. Ein Zustands-Punkt (`.drag-gutter__mark`) teilt sie mit
+   ihm: in Ruhe der Punkt, beim Ueberfahren der Griff; Touch zeigt beide
+   nebeneinander. */
+.drag-gutter {
+  --drag-gutter-w: calc(14px + var(--space-6));
+  position: relative;
+  padding-left: var(--drag-gutter-w);
+}
+.drag-gutter > .drag-grip,
+.drag-gutter__mark {
+  position: absolute;
+  left: 0;
+  width: 14px;
+}
+.drag-gutter__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1lh;
+}
+@media (hover: hover) {
+  .drag-gutter:not(:hover):has(.drag-gutter__mark) > .drag-grip { opacity: 0; }
+  .drag-gutter:hover:has(> .drag-grip) .drag-gutter__mark { opacity: 0; pointer-events: none; }
+}
+@media (hover: none) {
+  .drag-gutter:has(> .drag-grip) { --drag-gutter-w: calc(2 * 14px + var(--space-6)); }
+  .drag-gutter > .drag-grip ~ * .drag-gutter__mark { left: 14px; }
+}
 }

@@ -32,3 +32,23 @@ export function fitTextareaHeight(el) {
   const h = el.scrollHeight;
   if (h > 0) el.style.height = (h + el.offsetHeight - el.clientHeight) + 'px';
 }
+
+// Hält die gemessene Höhe (`fit`: eine der beiden Messungen oben) richtig, wenn sich der Umbruch ohne
+// Eingabe ändert: neue Feldbreite (Gerät gedreht, Nachbar im Kopf eingeblendet,
+// Karte erst jetzt sichtbar) und nachgeladene Schrift — letztere ändert die
+// Breite des Feldes nicht. Gibt das Aufräumen zurück.
+export function keepTextareaHeight(el, fit = fitTextareaHeight) {
+  let width = 0;
+  const sizes = new ResizeObserver(() => {
+    if (el.offsetWidth === width) return;
+    width = el.offsetWidth;
+    if (width) fit(el);
+  });
+  const refit = () => { if (width) fit(el); };
+  sizes.observe(el);
+  document.fonts?.addEventListener('loadingdone', refit);
+  return () => {
+    sizes.disconnect();
+    document.fonts?.removeEventListener('loadingdone', refit);
+  };
+}

@@ -11,7 +11,7 @@
   flex-wrap: wrap;
   padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--color-accent-soft);
-  border-left: 3px solid var(--color-accent);
+  border-left: var(--border-accent) solid var(--color-accent);
   border-radius: var(--radius-md);
   background: var(--color-accent-soft);
 }

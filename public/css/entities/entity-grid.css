@@ -36,7 +36,7 @@
 
 /* Veraltete Zeile gedämpft wie in der Liste (.entity-row--stale), Aktionen nicht. */
 .entity-grid-row--stale > td:not(.entity-grid-actions, .entity-grid-cell-title),
-.entity-grid-row--stale > .entity-grid-cell-title > span { opacity: var(--opacity-disabled); }
+.entity-grid-row--stale > .entity-grid-cell-title > span { opacity: var(--opacity-dimmed); }
 
 /* Aktions-Spalte (DESIGN.md «Aktions-Spalte in Tabellen»): ⋯ öffnet dasselbe
    Aktionsmenü wie die Listenzeile. */

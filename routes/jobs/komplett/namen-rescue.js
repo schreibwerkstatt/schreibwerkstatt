@@ -4,6 +4,7 @@ const { providerClass } = require('../../../lib/ai');
 const { updateJob, i18nError, i18nErrText } = require('../shared');
 const { _refToString } = require('./namen');
 const { COST_LABEL, costTier } = require('./cost-labels');
+const { nameKey } = require('../../../public/js/shared/fold-sharp-s.js');
 
 // ── Remap-Rescue: unauflösbare Figuren-/Ort-Klarnamen dem Katalog zuordnen ────
 // remapSzenen/remapAssignments verwerfen Klarnamen aus Szenen/Events, die sich weder exakt
@@ -30,11 +31,11 @@ async function _rescueNames(ctx, kind, rawNames, catalog, namen) {
   if (appSettings.get('ai.komplett.remap_rescue') === false) return 0;
 
   const isResolved = (name) => !name || !!namen.finde(name);
-  const unknown = new Map(); // lowerKey → Anzeige-Name
+  const unknown = new Map(); // nameKey → Anzeige-Name
   for (const raw of rawNames) {
     const name = _refToString(raw);
     if (!name || isResolved(name)) continue;
-    const k = name.toLowerCase();
+    const k = nameKey(name);
     if (!unknown.has(k)) unknown.set(k, name);
   }
   const unknownList = [...unknown.values()];
@@ -58,13 +59,13 @@ async function _rescueNames(ctx, kind, rawNames, catalog, namen) {
     log.warn(`Remap-Rescue ${logLabel} fehlgeschlagen (ignoriert): ${i18nErrText(e)}`);
     return 0;
   }
-  const catalogByLower = new Map((catalog || []).map(e => [String(e.name || '').toLowerCase(), e.id]));
+  const catalogByKey = new Map((catalog || []).map(e => [nameKey(e.name), e.id]));
   let added = 0;
   for (const z of res.zuordnungen) {
     const name = _refToString(z?.name);
     const treffer = _refToString(z?.treffer);
     if (!name || !treffer) continue;
-    const id = namen.finde(treffer) || catalogByLower.get(treffer.toLowerCase());
+    const id = namen.finde(treffer) || catalogByKey.get(nameKey(treffer));
     if (!id) continue;
     if (namen.ergaenzeVariante(name, id)) added++;
   }

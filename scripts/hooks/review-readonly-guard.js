@@ -321,7 +321,7 @@ function decide(command, cwd, root = REPO_ROOT) {
 
 const isReviewer = (agentType) => /-review$/.test(agentType || '');
 
-module.exports = { decide };
+module.exports = { decide, parse, unwrap, writeTargets, gitReads };
 
 if (require.main === module) {
   let raw = '';

@@ -9,6 +9,7 @@ import { clearLoadFailed, isSelectedBook } from '../cards/book-guard.js';
 import { compareText } from '../i18n.js';
 import { formatEventDateParts } from '../cards/ereignisse/date.js';
 import { visibleTreeRows, treeRowHead, heatmapChapterLabel, HEATMAP_UNCAT } from './heatmap-tree.js';
+import { nameKey } from '../shared/fold-sharp-s.js';
 
 // Bis zu so vielen Abschnitten steht das Raster beim Öffnen aufgeklappt.
 export const GRID_OPEN_MAX_PAGES = 150;
@@ -88,7 +89,7 @@ export const erzaehlprofilMethods = {
     for (const ch of this.erzaehlprofilChapters()) {
       const name = (ch.erzaehler_figur || '').trim();
       if (!name) continue;
-      const key = ch.erzaehler_figur_id != null ? 'id:' + ch.erzaehler_figur_id : 'n:' + name.toLowerCase();
+      const key = ch.erzaehler_figur_id != null ? 'id:' + ch.erzaehler_figur_id : 'n:' + nameKey(name);
       if (!byKey.has(key)) byKey.set(key, { name, fig_id: ch.erzaehler_fig_id ?? null, count: 0, kapitel: [] });
       const e = byKey.get(key);
       e.count++;

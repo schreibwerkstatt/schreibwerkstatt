@@ -11,6 +11,8 @@
 //      im Häkchen; die Zoomstufe ist ablesbar.
 //   5. Eine angeklickte Trennlinie blendet den Cursor nur aus, solange sie markiert ist.
 //   6. «⋯»-Menü per Tastatur geöffnet: der Fokus steht auf dem ersten sichtbaren Eintrag.
+//   7. Moduswechsel: unter dem Zeiger liegt danach nie der Lektorat-Knopf, wo
+//      vorher Bearbeiten oder Abbrechen war (ein Fehlklick startet einen KI-Lauf).
 const { test, expect } = require('./_helpers/warm-app');
 const { EDIT_SEL, enterNotebookEdit } = require('./_helpers/notebook');
 
@@ -64,6 +66,21 @@ test('Leisten öffnen im Bearbeiten-Modus per Knopf, Text und Edit-Modus bleiben
   await page.locator('.header-ablage-btn').click();
   await expect.poll(() => flag('ablagePanelOpen')).toBe(true);
   await expect(page.locator(EDIT_SEL)).toContainText('Start. Mehr');
+});
+
+test('Kopf-Knöpfe: Bearbeiten steht vorn und auf dem Platz von Abbrechen, Lektorat und Fokus bleiben stehen', async ({ page }) => {
+  await fresh(page, 'UX Knopfplatz');
+  const left = async (key) => {
+    const name = await page.evaluate((k) => window.__app.t(k), key);
+    const box = await page.locator(ACTIONS).getByRole('button', { name, exact: true }).boundingBox();
+    return Math.round(box.x);
+  };
+  const edit = { cancel: await left('common.cancel'), check: await left('editor.btn.check'), focus: await left('editor.btn.focusShort') };
+  await page.evaluate(() => window.__app.cancelEdit());
+  await expect.poll(() => page.evaluate(() => window.__app.editMode)).toBe(false);
+  const read = { cancel: await left('editor.btn.edit'), check: await left('editor.btn.check'), focus: await left('editor.btn.focus') };
+  expect(read.cancel).toBeLessThan(read.check);
+  for (const k of ['cancel', 'check', 'focus']) expect(Math.abs(read[k] - edit[k]), k).toBeLessThanOrEqual(2);
 });
 
 test('Handy: Speichern steht in der Leiste am Text und speichert', async ({ page }) => {

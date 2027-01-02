@@ -18,18 +18,19 @@ const { resolveBidsToPages } = require('../../lib/share-helpers');
 const { locateQuotes } = require('../../lib/quote-pages');
 const logger = require('../../logger');
 const { requireSession, guardImport } = require('./api');
+const { toIntId } = require('../../lib/validate');
+const { parseJsonArray } = require('../../lib/json-col');
 
 function _row(r, me) {
-  let report = [];
-  try { report = r.report_json ? JSON.parse(r.report_json) : []; } catch { /* defekte Zeile: leer */ }
+  const report = parseJsonArray(r.report_json);
   const { report_json: _, ...rest } = r;
   return { ...rest, report, mine: r.created_by === me };
 }
 
 function register(router) {
   router.get('/api/review-imports', requireSession, (req, res) => {
-    const bookId = parseInt(req.query.book_id, 10);
-    if (!Number.isInteger(bookId) || bookId <= 0) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
+    const bookId = toIntId(req.query.book_id);
+    if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
     if (!guardBook(req, res, bookId, SHARE_CREATE_MIN_ROLE)) return;
     const me = sessionEmail(req);
     const rows = reviewImports.listImportsForBook(bookId)
@@ -38,7 +39,7 @@ function register(router) {
   });
 
   router.get('/api/review-imports/:id/open', requireSession, async (req, res) => {
-    const imp = guardImport(req, res, parseInt(req.params.id, 10));
+    const imp = guardImport(req, res, toIntId(req.params.id));
     if (!imp) return;
     const rows = reviewImports.openSuggestionsOfImport(imp.origin.importId);
     const bids = new Set(rows.map(r => String(r.anchor_bid).toLowerCase()));
@@ -53,7 +54,7 @@ function register(router) {
   });
 
   router.delete('/api/review-imports/:id', requireSession, (req, res) => {
-    const imp = guardImport(req, res, parseInt(req.params.id, 10));
+    const imp = guardImport(req, res, toIntId(req.params.id));
     if (!imp) return;
     if (!reviewImports.deleteImport(imp.origin.importId, imp.book_id)) return res.status(404).json({ error_code: 'NOT_FOUND' });
     logger.info(`Word-Rücklauf #${imp.origin.importId} gelöscht`);

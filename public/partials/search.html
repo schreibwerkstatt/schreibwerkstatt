@@ -2,6 +2,7 @@
 <div class="card card--search" id="search-card" x-data="searchCard" x-show="$app.showSearchCard" x-cloak>
   <div class="card-header">
     <div class="card-header-titlebar">
+      <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('search.title')"></span>
       <div class="card-subline" x-text="$app.t('search.subtitle')"></div>
     </div>

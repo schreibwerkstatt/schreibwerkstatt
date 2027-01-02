@@ -107,6 +107,9 @@ test('Wiederholung: Stoppwörter, kurze Wörter und Namen zählen nicht', () => 
   const hits = analyzeStyleText(text, { cats: only, extraStopwords: nameStopwords(['Anna Berg']) });
   // «viel» ist Funktionswort (shared/function-words-de.js), «nicht» Basis-Stoppwort.
   assert.deepEqual([...new Set(hits.map(h => h.token))], ['sagte']);
+  for (const [name, other] of [['Strauß', 'Strauss'], ['Strauss', 'Strauß']]) {
+    assert.deepEqual(analyzeStyleText(`${other} kam. ${other} ging.`, { cats: only, extraStopwords: nameStopwords([name]) }), [], name);
+  }
 });
 
 test('Wiederholung: Funktionswörter zählen nicht — in Marken und Heatmap gleich', () => {

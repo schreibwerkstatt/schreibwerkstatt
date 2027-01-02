@@ -4,7 +4,7 @@
 
 import { contentRepo } from '../../repo/content.js';
 import { fetchJson } from '../../utils.js';
-import { insertChapterItem } from '../tree/load.js';
+import { addChapter, addLoosePage, finishTreeChange } from '../tree/mutate.js';
 import { dateInsertIndex } from '../diary-date.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 import { isChapterItem, findChapterItem } from '../tree/chapter-items.js';
@@ -131,18 +131,6 @@ export const diaryCreateMethods = {
     });
     if (!created?.id) throw new Error('createChapter returned no id');
     _assertDiaryBook(bookId);
-    const chapterItem = {
-      type: 'chapter',
-      id: created.id,
-      name: created.name,
-      priority: created.position ?? parseInt(yearStr, 10),
-      depth: 1,
-      parent_id: null,
-      hasChildren: false,
-      open: true,
-      solo: false,
-      pages: [],
-    };
     // Jahr-Kapitel sind chronologisch sortiert: hinter das letzte frühere Jahr
     // einfuegen, sonst vor das erste spaetere — nach dem Namen, wie der Server
     // (`by_date`). `priority` taugt nicht: sie ist die Position im Buch, keine
@@ -150,10 +138,11 @@ export const diaryCreateMethods = {
     const topLevel = this.$store.nav.tree.filter(
       i => isChapterItem(i) && (i.depth || 1) === 1);
     const at = dateInsertIndex(topLevel.map(i => (/^\d{4}$/.test(i.name) ? i.name : null)), yearStr);
-    this.$store.nav.tree = insertChapterItem(this.$store.nav.tree, chapterItem, {
+    addChapter(this.$store.nav, { ...created, position: created.position ?? year }, {
       afterChapterId: topLevel[at - 1]?.id ?? null,
       beforeChapterId: topLevel[at]?.id ?? null,
     });
+    finishTreeChange(this);
     return created.id;
   },
 
@@ -213,7 +202,7 @@ export const diaryCreateMethods = {
       // Ohne Kapitel im Baum (Nachladen nach der Monatsanlage gescheitert) wenigstens
       // in die Flat-Liste: der Kalender zeigt den Tag, der Baum folgt beim Reload.
       const page = treeCh ? this._insertCreatedPageIntoTree(treeCh, created, { byDate: true }) : created;
-      if (!treeCh) this.$store.nav.pages = [...this.$store.nav.pages, created];
+      if (!treeCh) addLoosePage(this.$store.nav, created);
       this.diaryCalendarYearMonth = { year, month: monthNum };
       this.openNewSectionForWriting(page);
     } catch (e) {

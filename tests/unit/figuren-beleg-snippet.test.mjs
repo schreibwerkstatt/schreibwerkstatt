@@ -23,7 +23,10 @@ test('Abschnitts-Referenz neben einem Beleg-Zitat trägt das Zitat als snippet',
     lines.forEach((line, i) => {
       const m = /x-entity-ref="(\{\s*type:\s*'seite'[^"]*)"/.exec(line);
       if (!m) return;
-      const umfeld = lines.slice(Math.max(0, i - WINDOW), i).join('\n');
+      // Ein Zitat gehört zur nächsten Referenz: eine weitere dahinter (z. B. «gilt bis»)
+      // zeigt auf einen anderen Abschnitt, in dem es nicht steht.
+      const vorher = lines.slice(Math.max(0, i - WINDOW), i);
+      const umfeld = vorher.slice(vorher.findLastIndex(l => l.includes('x-entity-ref=')) + 1).join('\n');
       const zitat = /([\w.()]+)\.zitat\b/.exec(umfeld);
       if (!zitat) return;
       seen++;

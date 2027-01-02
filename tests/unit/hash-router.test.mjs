@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { appHashRouterMethods } from '../../public/js/app/app-hash-router.js';
+import { EXCLUSIVE_CARDS } from '../../public/js/cards/feature-registry.js';
 
 // ── DOM-Stubs ────────────────────────────────────────────────────────────────
 const events = [];
@@ -806,4 +807,21 @@ test('_onHashChange: der Nachlauf überlappender Sprünge hält einen frischen L
   release();
   await first;
   assert.deepEqual(seen, [false, false, false]);
+});
+
+test('Jede Karte: offene Karte → Adresse aus der Registry → dieselbe Karte', async () => {
+  for (const card of EXCLUSIVE_CARDS.filter(c => c.hash || c.topHash || c.admin)) {
+    const closed = Object.fromEntries(EXCLUSIVE_CARDS.map(c => [c.flag, false]));
+    const c = Object.assign(makeCtx(), closed);
+    c.selectedBookId = 42;
+    c[card.flag] = true;
+    const hash = c._computeHash();
+    assert.equal(hash, card.hash ? '#book/42/' + card.hash : '#' + (card.topHash || 'admin/' + card.admin.slug), card.key);
+
+    const d = Object.assign(makeCtx({ hash }), closed, { _initialApplyDone: true, _maybeOpenBookOverview: async () => {} });
+    d.selectedBookId = 42;
+    for (const e of EXCLUSIVE_CARDS) d[e.toggle] = async function () { this[e.flag] = true; };
+    await d._applyHash();
+    assert.deepEqual(EXCLUSIVE_CARDS.filter(e => d[e.flag]).map(e => e.key), [card.key], hash);
+  }
 });

@@ -6,6 +6,7 @@ import { firstPageInChapter } from '../book/tree/first-page.js';
 import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
 import { dropJumpFilterMark, markJumpFilter } from '../filter-persist.js';
 import { claimNav, lockHash, openOrClaim, unlockHash, watchNav } from './nav-intent.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 // Figuren/Orte/Szenen-IDs sind INTEGER-PKs; aus Volltext-Treffern (FTS5
 // liefert entity_id als String) und aus Deep-Link-Hashes kommen sie als
@@ -286,7 +287,7 @@ export const appNavigationMethods = {
   _resolvePage(kapitel, seite) {
     const kName = Array.isArray(kapitel) ? kapitel[0] : kapitel;
     if (!kName && !seite) return null;
-    const chapters = (this.$store.nav.tree || []).filter(t => t.type === 'chapter' && !t.solo);
+    const chapters = (this.$store.nav.tree || []).filter(t => isChapterItem(t));
     const sLower = seite ? String(seite).toLowerCase() : '';
     if (!kName) {
       return this.$store.nav.pages.find(p => p.name === seite)

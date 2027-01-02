@@ -7,18 +7,19 @@
 // mehr dazu (Buchwechsel, Reset, Reload mit geleerter Historie), wird sie
 // verworfen: kein Beat ins neue Buch, kein Undo-Record in dessen Historie.
 //
-//   const m = this._beginMutation();
-//   if (!m) return;
-//   try {
-//     const row = await fetchJson(…);
-//     if (!m.ok()) return;
-//     … Board + Historie nachziehen …
-//   } catch (e) { if (m.ok()) this.errorMessage = this._plotErrorText(e); }
-//   finally { m.end(); }
+// Der Regelfall läuft über `_runMutation({ request, apply, rollback, errorKey })`:
+//
+//   return this._runMutation({
+//     request: (bookId) => sendJson(…),   // genau ein Request
+//     apply: (row) => { … Board + Historie nachziehen … },  // nur, wenn noch gültig
+//   });                                   // true = geschrieben und übernommen
+//
+// Mehrere Requests in Folge nehmen `_beginMutation()` selbst und prüfen `m.ok()`
+// nach jedem `await`; `m.end()` im `finally`.
 //
 // Wer `busy` nicht selbst besitzt (Undo/Redo-Applier: der Kern setzt `busy`
-// über `_historySetBusy`; Plot-Chat-Übernahme: proposal-status.js), nimmt
-// `_mutationScope()` — nur die Gültigkeitsprüfung, ohne `busy`.
+// über `_historySetBusy`), nimmt `_runApplier(…)`, gleiche Form ohne `busy`;
+// Plot-Chat-Übernahme (proposal-status.js) nur die Prüfung `_mutationScope()`.
 //
 // Gültig heisst: dasselbe Buch und dieselbe Historien-Epoche wie beim Start.
 // Die Epoche zählt jedes `_clearHistory` (resetPlot, Board-Reload, Akt-/Strang-
@@ -31,6 +32,7 @@
 // erkennt er das an `_boardWrites` (zählt Beginn und Ende jedes Schreibens) und
 // holt frisch, statt den neuen Stand mit der älteren Antwort zu überschreiben.
 
+import { sendJson } from '../../utils.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 
 export const mutationMethods = {
@@ -66,6 +68,62 @@ export const mutationMethods = {
         this.busy = false;
         this._flushPendingWake();
       },
+    };
+  },
+
+  // Ein Request mit allem drumherum: sperren, schreiben, Gültigkeit prüfen,
+  // übernehmen, Fehler zeigen. false = gesperrt, gescheitert oder Board gewechselt.
+  async _runMutation(spec) {
+    const m = this._beginMutation();
+    if (!m) return false;
+    try { return await this._guardedWrite(m, spec); } finally { m.end(); }
+  },
+  _runApplier(spec) { return this._guardedWrite(this._mutationScope(), spec); },
+
+  async _guardedWrite(scope, { request, apply, rollback, errorKey }) {
+    try {
+      const row = await request(scope.bookId);
+      if (!scope.ok()) return false;
+      // Vor `apply`: lädt es das Board neu, bleibt dessen Fehlermeldung stehen.
+      this.errorMessage = '';
+      await apply?.(row);
+      return true;
+    } catch (e) {
+      if (!scope.ok()) return false;
+      rollback?.();
+      this.errorMessage = this._plotErrorText(e, errorKey);
+      return false;
+    }
+  },
+
+  // Felder einer Akt-/Strang-Zeile ändern (`list`: 'acts' | 'threads').
+  _rowPatch(list, id, fields, apply) {
+    return {
+      request: () => sendJson(`/plot/${list}/${id}`, 'PATCH', fields),
+      apply: (row) => {
+        this[list] = (this[list] || []).map(x => (x.id === row.id ? row : x));
+        this._memos = {};
+        apply?.();
+      },
+    };
+  },
+
+  // Reihenfolge von Akten (ein Scope) oder Strängen setzen: sofort sichtbar, bei
+  // einem Fehler zurück. Neue Objekte statt In-place-position, damit der Snapshot
+  // den alten Stand unversehrt trägt.
+  _rowOrder(list, ids, apply) {
+    let snapshot;
+    return {
+      request: (bookId) => {
+        snapshot = this[list];
+        const pos = new Map((ids || []).map((id, i) => [id, i]));
+        const rows = (this[list] || []).map(x => (pos.has(x.id) ? { ...x, position: pos.get(x.id) } : x));
+        this[list] = list === 'threads' ? rows.sort((a, b) => a.position - b.position) : rows;
+        this._memos = {};
+        return sendJson(`/plot/${list}/order`, 'PUT', { book_id: bookId, order: ids });
+      },
+      apply,
+      rollback: () => { this[list] = snapshot; this._memos = {}; },
     };
   },
 

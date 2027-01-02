@@ -21,6 +21,7 @@ const { toRefString: _toRefString } = require('./write-helpers');
 const _structuredDatum = require('./event-datum').structuredDatum;
 const { EVENT } = require('./manual-fields');
 const { matchCuratedEvents, refreshCuratedEvent } = require('./zeitstrahl-curated');
+const { nameKey } = require('../public/js/shared/fold-sharp-s.js');
 
 // Ersetzt den gesamten KI-Bestand für book/user.
 // ereignisse: Array aus KI-Antwort [{datum, ereignis, typ, bedeutung, kapitel[], seiten[], figuren[]}];
@@ -59,14 +60,15 @@ function saveZeitstrahlEvents(bookId, userEmail, ereignisse, chNameToId = {}, pa
     const ankerVon = {
       chapters: db.prepare('SELECT chapter_id FROM zeitstrahl_event_chapters WHERE event_id = ?').pluck(),
       pages: db.prepare('SELECT page_id FROM zeitstrahl_event_pages WHERE event_id = ?').pluck(),
-      figures: db.prepare("SELECT COALESCE(figure_id, '') || '|' || lower(COALESCE(figur_name, '')) FROM zeitstrahl_event_figures WHERE event_id = ?").pluck(),
+      figures: db.prepare("SELECT figure_id, figur_name FROM zeitstrahl_event_figures WHERE event_id = ?"),
     };
     // figures-Lookup TEXT-fig_id → INTEGER figures.id (FK-Target seit Mig 73).
     const { rows: figRows, byFigId: figIdToRowId } = figIdMaps(bookId, userEmail);
     const figNameToRowId = {};
+    const figKey = (rowId, name) => `${rowId ?? ''}|${nameKey(name)}`;
     for (const r of figRows) {
       for (const n of [r.name, r.kurzname]) {
-        if (n) figNameToRowId[n.toLowerCase()] = r.id;
+        if (n) figNameToRowId[nameKey(n)] = r.id;
       }
     }
     const _ids = (v) => (Array.isArray(v) ? v : []).map(x => Number(x)).filter(x => Number.isInteger(x) && x > 0);
@@ -128,21 +130,21 @@ function saveZeitstrahlEvents(bookId, userEmail, ereignisse, chNameToId = {}, pa
       // INTEGER figures.id auflösen; Strings via Name-Lookup; figur_name als
       // Snapshot wenn kein figures-Match.
       const rawFiguren = Array.isArray(ev.figuren) ? ev.figuren : [];
-      const seenFig = new Set(treffer ? ankerVon.figures.all(eventId) : []);
+      const seenFig = new Set(treffer ? ankerVon.figures.all(eventId).map(r => figKey(r.figure_id, r.figur_name)) : []);
       j = 0;
       for (const f of rawFiguren) {
         if (f == null) continue;
         let name = null, rowId = null;
         if (typeof f === 'string') {
           name = f.trim() || null;
-          if (name) rowId = figNameToRowId[name.toLowerCase()] ?? null;
+          if (name) rowId = figNameToRowId[nameKey(name)] ?? null;
         } else if (typeof f === 'object') {
           name = (f.name || f.kurzname || '').trim() || null;
           if (f.id) rowId = figIdToRowId[String(f.id)] ?? null;
-          if (rowId == null && name) rowId = figNameToRowId[name.toLowerCase()] ?? null;
+          if (rowId == null && name) rowId = figNameToRowId[nameKey(name)] ?? null;
         }
         if (!name && rowId == null) continue;
-        const key = (rowId ?? '') + '|' + (name || '').toLowerCase();
+        const key = figKey(rowId, name);
         if (seenFig.has(key)) continue;
         seenFig.add(key);
         insZef.run(eventId, rowId, name, j++);

@@ -13,6 +13,7 @@
 import { createCommentRail } from './comment-rail-core.js';
 import { createCommentLayout } from './comment-rail-layout.js';
 import { scrollRangeSettled } from './comment-scroll.js';
+import { scrollMotion } from '../utils/glide.js';
 
 // Alle Lookups auf die Bucheditor-Karte begrenzt: `.book-editor-stream` trägt
 // auch der Lese-Modus der Fassungen (snapshots-reader.html), und dessen
@@ -157,7 +158,7 @@ const rail = createCommentRail({
 function revealCard(rootId) {
   requestAnimationFrame(() => {
     const el = document.querySelector(`${CARD} .comment-rail__thread[data-root-id="${CSS.escape(String(rootId))}"]`);
-    if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (el) el.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
   });
 }
 

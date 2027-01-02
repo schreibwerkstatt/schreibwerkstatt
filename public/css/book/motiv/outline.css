@@ -197,7 +197,7 @@
    zweispaltig, der Themen-Editor (ein schmales Formular) gedeckelt. */
 .motiv-outline-detailrow > td {
   padding: var(--space-xs) var(--space-sm) var(--space-sm);
-  border-left: 3px solid var(--card-accent);
+  border-left: var(--border-accent) solid var(--card-accent);
   background: var(--color-surface);
 }
 .motiv-outline-detail--theme { max-width: 52rem; }

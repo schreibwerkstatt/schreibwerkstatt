@@ -122,4 +122,7 @@ test('Gleicher Name: findet Name und weitere Namen, nie sich selbst', () => {
   assert.equal(findOrtNameTwin(orte, 'das mira', 'b')?.id, 'a');
   assert.equal(findOrtNameTwin(orte, 'Café Mira', 'a'), null);
   assert.equal(findOrtNameTwin(orte, '', null), null);
+  // Schreibvarianten: zerlegter Umlaut, ß neben ss.
+  assert.equal(findOrtNameTwin(orte, 'Café Mira'.normalize('NFD'), null)?.id, 'a');
+  assert.equal(findOrtNameTwin([{ id: 'c', name: 'Bahnhofstrasse' }], 'Bahnhofstraße', null)?.id, 'c');
 });

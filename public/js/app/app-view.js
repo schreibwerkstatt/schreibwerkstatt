@@ -3,6 +3,7 @@
 // gemeinsames `this` (in das Objekt gespreadet). Geteilte Imports/Konstanten
 // in app-view/_shared.js.
 import { pageMethods } from './app-view/page.js';
+import { draftBannerMethods } from './app-view/draft-banner.js';
 import { scrollMethods } from './app-view/scroll.js';
 import { cardsMethods } from './app-view/cards.js';
 import { asideMethods } from './app-view/aside.js';
@@ -17,6 +18,7 @@ export { FILTER_SCOPES } from './app-view/_shared.js';
 export const appViewMethods = {
   ...generatedToggles,
   ...pageMethods,
+  ...draftBannerMethods,
   ...scrollMethods,
   ...cardsMethods,
   ...asideMethods,

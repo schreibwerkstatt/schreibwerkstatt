@@ -20,4 +20,7 @@
     content-visibility: auto;
     contain-intrinsic-block-size: auto 600px;
   }
+  /* Rund um ein Sprungziel stehen die echten Höhen vor dem Gleiten fest
+     (js/cards/book-editor/jump.js). */
+  .book-editor-row[data-jump-ready] { content-visibility: visible; }
 }

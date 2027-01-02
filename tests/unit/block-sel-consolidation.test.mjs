@@ -106,12 +106,13 @@ test('Share-Reader-TTS und die TTS-Kerne importieren nichts aus dem App-Bundle (
     // utils/caret-point.js: Klickpunkt → DOM-Punkt, importfreies Blatt (geteilt
     // mit Bucheditor, Kommentar-Leisten und Notebook-Vorlesen).
     // ./header-offset.js: Höhe des klebenden Kopfs, ebenfalls importfrei.
-    ['public/js/share-reader/tts.js', ['../tts-segment.js', '../tts-player.js', '../dock-autohide.js', './dom.js', './header-offset.js', '../utils/caret-point.js']],
+    ['public/js/share-reader/tts.js', ['../tts-segment.js', '../tts-player.js', '../dock-autohide.js', './dom.js', './header-offset.js', '../utils/caret-point.js', '../utils/glide.js']],
     ['public/js/share-reader/header-offset.js', []],
     ['public/js/tts-player.js', ['./tts-segment.js']],
     ['public/js/tts-segment.js', []],
     ['public/js/dock-autohide.js', []],
     ['public/js/utils/caret-point.js', []],
+    ['public/js/utils/glide.js', []],
   ]) {
     const src = readFileSync(file, 'utf8');
     const specs = [...src.matchAll(/^\s*import\s[^;]*?from\s+'([^']+)'/gm)].map((m) => m[1]);

@@ -27,7 +27,8 @@ const { checkFile: drift } = require('./drift-reminders');
 const { checkFile: i18n } = require('./i18n-check');
 const { checkText: style } = require('./style-guard');
 const { regenFor } = require('./regen-sw-manifest');
-const { record } = require('./_session-ledger');
+const { record, noteCall } = require('./_session-ledger');
+const { mayWriteRepo } = require('./_bash-writes');
 
 // Mehr Dateien auf einmal sind ein Skriptlauf ueber den Bestand; die Syntax
 // prueft dann das Import-Gate am Turn-Ende.
@@ -101,6 +102,13 @@ if (require.main === module) {
   process.stdin.on('end', () => {
     let payload;
     try { payload = JSON.parse(raw || '{}'); } catch { process.exit(0); }
+    // Ein lesender Aufruf hat nichts geschrieben; was derweil entstand, prueft sein Urheber.
+    if (payload.tool_name === 'Bash') {
+      let writes = true;
+      try { writes = mayWriteRepo(payload.tool_input?.command, payload.cwd, ROOT); } catch { /* im Zweifel ja */ }
+      try { noteCall(ROOT, payload.session_id, writes ? 'ran' : 'read'); } catch { /* siehe unten */ }
+      if (!writes) process.exit(0);
+    }
     const files = touchedFiles(payload);
     if (!files.length) process.exit(0);
     try {

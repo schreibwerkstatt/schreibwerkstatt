@@ -11,6 +11,7 @@ import { observeThemeChange } from '../graph-kit/theme.js';
 import { uuid } from '../utils/uuid.js';
 import { installGrowingEditor } from './mindmap-editor.js';
 import { patchJmView, depthAttr } from './mindmap-view.js';
+import { scrollMotion } from '../utils/glide.js';
 
 const I18N_MARKER = /^__i18n:([a-zA-Z0-9_.-]+)__$/;
 
@@ -360,7 +361,7 @@ export const mindmapMethods = {
       inner.scrollTo({
         left: Math.max(0, inner.scrollLeft + (nodeRect.left - innerRect.left) + nodeRect.width / 2 - innerRect.width / 2),
         top:  Math.max(0, inner.scrollTop  + (nodeRect.top  - innerRect.top)  + nodeRect.height / 2 - innerRect.height / 2),
-        behavior: 'smooth',
+        behavior: scrollMotion(),
       });
     }
   },

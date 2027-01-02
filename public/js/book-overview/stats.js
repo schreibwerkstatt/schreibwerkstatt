@@ -19,6 +19,7 @@ import { computeTodayRing, makeDayDelta, writtenChars } from '../today-ring.js';
 import { buildStreakGrid } from '../streak-grid.js';
 import { isoAddDays, isoLastDays } from '../utils/iso-day.js';
 import { sparklineGeometry, trendColor } from '../cards/sparkline.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 // Live-Stand eines Buchs ohne Abschnitte: bekannt und null.
 const EMPTY_BOOK = Object.freeze({ chars: 0, words: 0, tok: 0 });
@@ -82,7 +83,7 @@ export const statsMethods = {
       // Auch Top-Level-Kapitel ohne Abschnitt zählen (frisch angelegt) — sie
       // stehen im Baum, über die Abschnitte fände man sie nicht.
       for (const it of tree) {
-        if (it.type === 'chapter' && !it.solo && it.parent_id == null) rootIds.add(Number(it.id));
+        if (isChapterItem(it) && it.parent_id == null) rootIds.add(Number(it.id));
       }
       const chapter_count = rootIds.size;
       return { ...(histLast || {}), chars, words, tok, page_count, chapter_count, fromSnapshot: false };

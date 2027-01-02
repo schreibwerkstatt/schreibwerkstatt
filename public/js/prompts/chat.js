@@ -6,7 +6,7 @@ import { buildPageChatWeltLines } from './blocks-welt.js';
 import { buildEditStatusBlock } from './edit-status-block.js';
 import { _obj, _str } from './schema-utils.js';
 import { SYSTEM_CHAT, SYSTEM_BOOK_CHAT } from './core.js';
-import { PAGE_CHAT_IDEEN_RULES, pageChatIdeenLines, pageChatFigurenHead, pageChatFigurenNachtrag, pageChatIdeenAenderungRules, pageChatNachrichtenHinweis, buildBookTitlesBlock, buildCurrentTitleLine } from './page-chat.js';
+import { PAGE_CHAT_IDEEN_RULES, pageChatIdeenLines, pageChatFigurenHead, PAGE_CHAT_INNENLEBEN_HINWEIS, pageChatFigurenNachtrag, pageChatIdeenAenderungRules, pageChatNachrichtenHinweis, buildBookTitlesBlock, buildCurrentTitleLine } from './page-chat.js';
 import { CHAT_TOOLS, toolMentions } from './chat-tools/index.js';
 import { buildWeltfaktenBlock } from './weltfakten-block.js';
 import { roundNoteRule } from './chat-round-note.js';
@@ -14,11 +14,12 @@ import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { CHAT_VORSCHLAEGE_MAX, CHAT_KORREKTUREN_MAX, CHAT_TITEL_VARIANTEN_MAX } from './chat-caps.js';
 import { formatAbschnitt } from './book-text-format.js';
-import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines, buildPageChatLektoratLines, buildPageChatRechercheLines, buildPageChatQuellenLines, buildPageChatStimmenLines } from './page-chat-kontext.js';
+import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines, buildPageChatInnenlebenLines, buildPageChatLektoratLines, buildPageChatRechercheLines, buildPageChatQuellenLines, buildPageChatStimmenLines } from './page-chat-kontext.js';
 export { buildWeltfaktenBlock, WELTFAKTEN_BLOCK_DEFAULT_MAX_CHARS } from './weltfakten-block.js';
 import { buildFigurenBlock } from './figuren-block.js';
 import { buildNachbarVerlaufLines } from './handlungsverlauf.js';
-import { toolBudgetRule, finalAnswerRule, announceProposalRule, shortFactAnswerRule, toolDisciplineRule } from './chat-tool-rules.js';
+import { planIdeasRule } from './book-chat-output.js';
+import { toolBudgetRule, finalAnswerRule, announceProposalRule, contradictionRule, shortFactAnswerRule, toolDisciplineRule } from './chat-tool-rules.js';
 export { buildFigurenBlock, FIGUREN_BLOCK_DEFAULT_MAX_CHARS } from './figuren-block.js';
 
 /**
@@ -84,6 +85,7 @@ export function buildChatSystemPrompt(pageName, pageText, figuren, review, syste
   const figurenModus = opts.figurenModus || 'voll';
   const figBlock = buildFigurenBlock(figuren, {
     head: pageChatFigurenHead(opts.figurenScope),
+    innenlebenHinweis: PAGE_CHAT_INNENLEBEN_HINWEIS,
     maxChars: opts.figurenMaxChars,
     compact: figurenModus !== 'voll',
     dropLists: figurenModus === 'ohne_listen' ? ['szenen', 'schauplätze'] : [],
@@ -170,6 +172,10 @@ export function buildChatSystemPrompt(pageName, pageText, figuren, review, syste
   const szenenLines = buildPageChatSzenenLines(opts.szenen, { maxChars: caps.szenen });
   page.push(...szenenLines);
   sizes.szenen = szenenLines.join('\n').length;
+  // Innenleben der genannten Figuren auf dem Stand DIESES Abschnitts → Block 2.
+  const innenLines = buildPageChatInnenlebenLines(opts.innenleben, { maxChars: caps.innenleben });
+  page.push(...innenLines);
+  sizes.innenleben = innenLines.join('\n').length;
 
   const weltLines = buildPageChatWeltLines(opts.weltfakten, opts.soziolekte);
   page.push(...weltLines);
@@ -313,6 +319,7 @@ export function buildBookChatAgentSystemPrompt(bookName, figuren, review, system
     ...m.route('Alle Stellen zu einem Gegenstand mit bekanntem Wortfeld (Telefon, Auto, Schule, Heirat)', ['search_passages'], ' mit regex und Alternativen'),
     ...m.route('Stellen nach SINN oder Eigenschaft (Stilmittel, Stimmung, Motiv, Umschreibung)', ['search_similar']),
     ...m.route('Ganze Kapitel lesen', ['get_chapter_text']),
+    ...m.route('Warum handelt X so, was will, fühlt, fürchtet oder verschweigt X, passt das zu X', ['get_figure_profile']),
     ...m.route('Wer ist X, wer kennt wen', ['get_figure_profile', 'get_figure_relations']),
     ...m.route('Lektorat: Übersicht (view=hotspots), dann Einzelbefunde (view=findings)', ['get_lektorat']),
     ...m.route('Kapitel-Qualität, Stärken/Schwächen', ['get_reviews']),
@@ -327,6 +334,7 @@ export function buildBookChatAgentSystemPrompt(bookName, figuren, review, system
     'KOSTEN-LEITER — nimm die billigste Quelle, die die Frage beantwortet, und HÖRE DANN AUF:',
     '  Stufe 1 (gratis, schon da): der ERST-KONTEXT direkt vor der aktuellen Frage (in derselben Nachricht; semantisch nächste Passagen zu ihr) plus die Blöcke FIGUREN, WELT-FAKTEN und BUCHBEWERTUNG. Beantwortet das die Frage, rufst du SOFORT `final_answer` — ohne ein einziges Recherche-Werkzeug.',
     ...(findTools ? [`  Stufe 1 reicht NICHT, sobald die Frage eine Szene, Situation, Stelle oder Handlung im Buch nennt («er observiert gerade …», «die Szene, in der …», «als X Y trifft»), die du im Startkontext nicht wörtlich vor dir hast: dann suchst du sie zuerst (${findTools}) und liest sie, bevor du antwortest — auch bei Ideen- und Schreibfragen, die auf dieser Stelle aufbauen. Antworte nie mit «die Szene kenne ich nicht» oder bedingten Vorschlägen, ohne gesucht zu haben; erst wenn die Suche nichts findet, sag das.`] : []),
+    ...m.ifAll(['get_figure_profile'], '  Stufe 1 reicht ebenfalls NICHT für Fragen nach Motiven, Gefühlen, Psychologie oder Glaubwürdigkeit einer Figur: dafür holst du zuerst `get_figure_profile`. Dessen motivation, konflikt, entwicklung und arc sind Deutungen der Figurenanalyse über das ganze Buch; sag in der Antwort, was im Text steht (mit Stelle) und was Deutung ist, deine eigene eingeschlossen. Schweigt der Text, sag das.'),
     ...(stage2 ? [`  Stufe 2 (billig, gezielt): ${stage2}. Diese liefern Passagen, keine Volltexte.`] : []),
     ...(stage3 ? [`  Stufe 3 (teuer, Volltext): ${stage3}. Nur wenn die Frage den ZUSAMMENHANG längerer Passagen braucht — Zusammenfassen, Aufbau/Dramaturgie eines Kapitels, Auswahl über den ganzen Text.`] : []),
     'Schmale Faktenfragen — Alter, Datum, Beruf, Wohnort, Verwandtschaft, «wann hat X …», «wie heisst Y» — werden auf Stufe 1 oder 2 beantwortet. Lade dafür NIE ein ganzes Kapitel und nie das ganze Buch: ein einzelner Fakt steht in einer Passage, nicht in einem Kapitel.',
@@ -372,6 +380,8 @@ export function buildBookChatAgentSystemPrompt(bookName, figuren, review, system
   parts.push(
     finalAnswerRule(),
     announceProposalRule(),
+    ...planIdeasRule(m),
+    contradictionRule(m),
     shortFactAnswerRule(),
     ...roundNoteRule(),
     ...completenessRule(),
@@ -406,6 +416,7 @@ export function buildBookChatSystemPrompt(bookName, relevantPages, figuren, revi
     systemOverride ?? SYSTEM_BOOK_CHAT,
     ...chatAnredeRule(),
     shortFactAnswerRule(),
+    contradictionRule(),
     '',
     `Buch: «${bookName}»`,
   ];

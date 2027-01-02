@@ -40,7 +40,7 @@
   --delta-accent: var(--color-border);
   margin-top: var(--card-gap-section);
   padding: var(--space-sm) var(--space-md);
-  border-left: 3px solid var(--delta-accent);
+  border-left: var(--border-accent) solid var(--delta-accent);
   border-radius: var(--radius-md);
   background: var(--color-neutral-bg);
 }

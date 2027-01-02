@@ -294,6 +294,7 @@ export const appUiMethods = {
     const kind = this._saveStatus().kind;
     if (kind === 'unsaved') return this.t('edit.status.unsavedTip');
     if (kind === 'saving') return this.t('edit.status.savingTip');
+    if (kind === 'offline' && this.saveFailKind === 'locked') return this.t('edit.status.lockedTip');
     if (kind === 'offline' && !isRetryableSaveError(this.saveFailKind)) return this.t('edit.status.failedTip');
     if (kind === 'offline' && this.saveFailKind === 'conflict') return this.t('edit.status.conflictTip');
     if (kind === 'offline' && this._saveUnreachable()) return this.t('edit.status.unreachableTip');

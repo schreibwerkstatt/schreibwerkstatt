@@ -1,10 +1,11 @@
 'use strict';
-// Weiterer Buch-Kontext des Abschnitts-Chats (docs/chats.md#abschnitts-chat):
+// Weiterer Buch-Kontext des Abschnitts-Chats (docs/chats/abschnitts-chat.md#abschnitts-chat):
 //   - Zeitstrahl des Buchs (Block 1): Daten und Abfolge aus der Komplettanalyse —
 //     ohne sie setzt das Modell Daten selbst fest.
 //   - Offene Kontinuitäts-Befunde dieses Kapitels (Block 1).
 //   - Offene Ideen im übrigen Buch (Block 2): der Plan des Autors für frühere und
 //     spätere Teile, nach Lage zum aktuellen Abschnitt gruppiert.
+//   - Innenleben der genannten Figuren auf dem Stand des Abschnitts (Block 2).
 //   - Frühere Szenen mit Figuren, die der Abschnitt nennt (Block 2).
 // Hier wird nur geladen und eingeordnet; Form und Zeichendeckel macht
 // public/js/prompts/page-chat-kontext.js. Kapitel-/Abschnittsnamen und die
@@ -17,6 +18,7 @@ const {
 const { getDescendantChapterIds } = require('../../../db/book-order');
 const { formatChapterPath } = require('../../../lib/content-store');
 const { getOpenBookIdeen, getSzenenMitFiguren } = require('../shared/queries');
+const { listFigureInner } = require('../../../db/figure-inner');
 const { mentionedFigureIds } = require('./page-chat-figuren');
 
 function _groupBy(rows, key) {
@@ -154,6 +156,40 @@ function loadFruehereSzenen(bookId, userEmail, { outline, pageId, pageText, name
   return out.sort((a, b) => a.index - b.index);
 }
 
+// Mehr Figuren auf einmal machen den Block zur Liste; die vordersten (sort_order) zählen.
+const INNENLEBEN_MAX_FIGUREN = 6;
+
+/**
+ * Innenleben der im Abschnitt genannten Figuren, auf den Stand des Abschnitts
+ * geschnitten: nichts, was erst später sichtbar wird, kein schon aufgelöster Irrtum,
+ * von jeder Sicht der letzte Schritt bis hierher. Ein Eintrag ohne Abschnitt (gelöscht)
+ * lässt sich nicht einordnen und fällt weg. Muster sind Wesenszüge und gelten fürs ganze Buch, ein späterer Beleg ist markiert.
+ */
+function loadInnenleben(bookId, userEmail, { outline, pageId, pageText, namen }) {
+  if (!pageText || !namen?.length) return [];
+  const pos = new Map();
+  (outline || []).forEach((n, i) => { if (n.type === 'page') pos.set(n.id, i); });
+  const cur = pos.get(pageId);
+  if (cur == null) return [];
+  const mentioned = mentionedFigureIds(pageText, namen);
+  const inner = listFigureInner(bookId, userEmail, mentioned);
+  const bisHier = (id) => id != null && pos.has(id) && pos.get(id) <= cur;
+  return namen.filter(f => inner.has(f.id)).slice(0, INNENLEBEN_MAX_FIGUREN).map(f => {
+    const e = inner.get(f.id);
+    return {
+      name: f.kurzname || f.name,
+      muster: e.muster.map(x => ({ ...x, spaeter: !bisHier(x.page_id) })),
+      wissen: e.wissen
+        .filter(x => bisHier(x.page_id) && !(bisHier(x.bis_page_id) && x.bis_page_id !== pageId))
+        .map(x => ({ ...x, hier: x.page_id === pageId, endet: x.bis_page_id === pageId })),
+      sichten: e.sichten.flatMap(s => {
+        const schritt = s.verlauf.filter(v => bisHier(v.page_id)).at(-1);
+        return schritt ? [{ other_name: s.other_name, naehe: schritt.naehe, was: schritt.was }] : [];
+      }),
+    };
+  });
+}
+
 /**
  * Alles zusammen. `ideen` = die Ideen, die der Abschnitts-Chat schon mit [#id]
  * zeigt (getOpenIdeen) — sie kommen im Buch-Block nicht ein zweites Mal.
@@ -168,7 +204,8 @@ function loadPageChatKontext({ bookId, userEmail, outline, pageId, chapterId, id
       outline, pageId, excludeIds: new Set((ideen || []).map(i => i.id)),
     }),
     szenen: loadFruehereSzenen(bookId, userEmail, { outline, pageId, pageText, namen }),
+    innenleben: loadInnenleben(bookId, userEmail, { outline, pageId, pageText, namen }),
   };
 }
 
-module.exports = { loadPageChatKontext, loadBuchIdeen, loadFruehereSzenen, chapterScope };
+module.exports = { loadPageChatKontext, loadBuchIdeen, loadFruehereSzenen, loadInnenleben, chapterScope };

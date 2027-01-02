@@ -1,13 +1,15 @@
 // Teil von appViewMethods (siehe Facade app-view.js).
 import { singleLineName } from '../../utils/text-clip.js';
-import { EVT, _withCardTransition, clearDraft, endViewSwitch, startViewSwitch, contentRepo, decorateMentions, escHtml, fetchJson, getDeviceId, readDraft, setLastPageId, settleUnsaved, unsavedBlocks } from './_shared.js';
+import { EVT, _withCardTransition, clearDraft, endViewSwitch, startViewSwitch, contentRepo, decorateMentions, escHtml, fetchJson, getDeviceId, setLastPageId, settleUnsaved, unsavedBlocks } from './_shared.js';
 import { lsSet, lsRemove } from '../../safe-storage.js';
 import { markLeadingEmptyParas } from '../../editor/notebook/read-view.js';
 import { asidePartial } from '../aside-modules.js';
+import { changeAsides } from '../aside-change.js';
 import { flushAsideRestore, offerAsideRestore, rememberPageView, restoreTextAnchor } from '../page-view-memory.js';
 import { tFetchError } from '../../i18n.js';
 import { claimNav, lockHash, unlockHash } from '../nav-intent.js';
 import { isEmptyManuscript } from '../../editor/shared/empty-content.js';
+import { finishTreeChange, renamePage } from '../../book/tree/mutate.js';
 
 // Wie lange `selectPage` aus einer anderen Karte auf den Seiteninhalt wartet,
 // bevor es trotzdem umschaltet (dann mit Lade-Skelett). Kurz genug, dass der
@@ -44,9 +46,13 @@ export const pageMethods = {
       // appConfirm statt native confirm(): gleicher Dialog wie cancelEdit /
       // discardDraft. Nicht `danger` — der Entwurf bleibt erhalten (resetPage
       // baut die Session mit `keepDraft` ab), es geht nichts verloren.
+      // Ausser der Browserspeicher ist voll: dann erst nochmals sichern.
+      if (this.draftPersistFailed) this._flushDraftSaveNow?.();
+      const lost = !!this.draftPersistFailed;
       const ok = await this.appConfirm({
-        message: this.t('app.switchPageConfirm'),
+        message: this.t(lost ? 'app.switchPageConfirmLost' : 'app.switchPageConfirm'),
         confirmLabel: this.t('app.switchPageConfirmBtn'),
+        danger: lost,
       });
       if (!ok) return false;
     }
@@ -81,7 +87,7 @@ export const pageMethods = {
       // Fokus-Griff ins Anlegen-Feld, auch ohne Ideen in Serie. Im Edit-/Fokus-
       // Pfad ist der Editor bis `flip` weg; dort stuende die Leiste allein auf
       // voller Breite, sie kommt erst mit dem Editor zurück.
-      if (swap) this._placeAsides(plan.keep);
+      if (swap) this._followAsides(plan, plan.keep);
     }
     const prefetch = deferClose ? this._prefetchPage(p.id) : null;
     // Editor + Sub-Partials parallel laden. Sub-Karten (toolbar, find, synonyme,
@@ -107,7 +113,7 @@ export const pageMethods = {
         if (!swap || this.currentPage !== p) return;
         this._clearRemoteEditMark?.(p.id);
         offerAsideRestore(p.id, plan.views);
-        if (plan.show.length) this._placeAsides(plan.show);
+        if (plan.show.length) this._followAsides(plan, plan.show);
         this.analysisOut = '';
         loaded = this._loadCurrentPageContent(p, { prefetch });
       } else {
@@ -131,7 +137,7 @@ export const pageMethods = {
           this.currentPage = p;
           this._clearRemoteEditMark?.(p.id);
           offerAsideRestore(p.id, plan.views);
-          if (plan.show.length) this._placeAsides(plan.show);
+          if (plan.show.length) this._followAsides(plan, plan.show);
           this.showEditorCard = true;
           this.analysisOut = '';
           loaded = this._loadCurrentPageContent(p, { prefetch });
@@ -363,7 +369,7 @@ export const pageMethods = {
   // (book-organizer/crud.js#_doRenamePage) und hoert hier auf TREE_RENAMED.
   // Ist die Seite der einzige Abschnitt ihres Kapitels und hiess sie bisher wie
   // das Kapitel, wird das Kapitel mitbenannt (Gegenstueck zu
-  // tree-context-menu.js#renameChapterById).
+  // tree/structure.js#renameChapterById).
   // Liefert true bei Erfolg; der Fehler steht dann schon im Status.
   async renamePageById(pageId, newName) {
     const name = singleLineName(newName).trim();
@@ -372,24 +378,15 @@ export const pageMethods = {
     const oldName = before?.name;
     const chapterId = before?.chapter_id ?? null;
     try {
-      await contentRepo.updatePage(pageId, { name }, { bookId: this.$store.nav.selectedBookId });
+      const saved = await contentRepo.updatePage(pageId, { name }, { bookId: this.$store.nav.selectedBookId });
+      this.noteEditStatusSaved?.(pageId, saved?.updated_at, { textChanged: false });
     } catch (e) {
       this.setStatus(this.t('bookOrganizer.saveFailed', { detail: tFetchError(e) }));
       return false;
     }
-    const nav = this.$store.nav;
     if (this.currentPage?.id === pageId) this.currentPage.name = name;
-    for (const p of nav.pages) if (p.id === pageId) p.name = name;
-    for (const it of nav.tree) {
-      if (it.type !== 'chapter') continue;
-      if (it.solo && it.pages?.[0]?.id === pageId) it.name = name;
-      for (const p of it.pages || []) if (p.id === pageId) p.name = name;
-    }
-    this._bumpTreeRev?.();
-    this._rebuildTreeOrderMaps?.();
-    // nav.pages-Identität neu setzen → invalidiert den identity-gateten
-    // Diary-Kalender-Cache (er keyt auf den YYYY-MM-DD-Page-Namen).
-    nav.pages = [...nav.pages];
+    renamePage(this.$store.nav, pageId, name);
+    finishTreeChange(this);
     window.dispatchEvent(new CustomEvent(EVT.TREE_RENAMED, { detail: { kind: 'page', id: pageId } }));
     const ch = chapterId != null ? this._findTreeChapter?.(chapterId) : null;
     if (ch && ch.pages?.length === 1 && !ch.hasChildren
@@ -469,47 +466,6 @@ export const pageMethods = {
   },
 
 
-  // Draft-Recovery: nach Page-Load prüfen, ob lokaler Entwurf im localStorage
-  // vom Server-HTML abweicht (z. B. nach Server-Crash mid-write + Tab-Reopen).
-  // Wenn ja: `pendingDraft`-Banner zeigt User Wiederaufnahme-Option an. Im
-  // editMode überspringen — `startEdit` hat den Draft bereits geladen.
-  _refreshPendingDraft(pageId, originalHtml) {
-    if (this.editMode) { this.pendingDraft = null; return; }
-    const draft = readDraft(pageId);
-    if (draft && draft.html && draft.html !== originalHtml) {
-      this.pendingDraft = { savedAt: draft.savedAt || Date.now() };
-    } else {
-      // Stale-Draft (= identisch zu Server-HTML) räumen, damit alter Eintrag
-      // bei nächster Visit nicht wieder triggert.
-      if (draft) { try { clearDraft(pageId); } catch {} }
-      this.pendingDraft = null;
-    }
-  },
-
-
-  // Banner-Action „Weiterbearbeiten": Edit-Mode öffnen, startEdit lädt Draft
-  // automatisch und setzt `editDirty=true`.
-  resumeDraft() {
-    if (!this.currentPage) return;
-    this.pendingDraft = null;
-    this.startEdit();
-  },
-
-
-  // Banner-Action „Verwerfen": lokalen Entwurf löschen, Banner schliessen.
-  async discardDraft() {
-    if (!this.currentPage) return;
-    const ok = await this.appConfirm({
-      message: this.t('edit.draftRecovery.discardConfirm'),
-      confirmLabel: this.t('edit.draftRecovery.discard'),
-      danger: true,
-    });
-    if (!ok) return;
-    try { clearDraft(this.currentPage.id); } catch {}
-    this.pendingDraft = null;
-  },
-
-
   // Setzt allen Seiten-Level-State zurück (Editor, Lektorat, Chat, History).
   // `keepView`: nur für den Abschnittswechsel in `selectPage` — Karte bleibt
   // offen und der gerenderte Text sichtbar, bis der neue Inhalt ihn ersetzt.
@@ -540,9 +496,8 @@ export const pageMethods = {
     // Leiste schliessen — Chat, Ideen (beide Scopes: Chapter-Scope ist an die
     // Kapitelbewertung gekoppelt, die `_closeOtherMainCards` ebenfalls
     // schliesst) und Referenz. Ohne Editor stuende sie sonst auf voller Breite.
-    this._placeAsides([]);
-    this.ideenChapterId = null;
-    this.ideenScope = 'page';
+    changeAsides(this, { type: 'follow', slots: [] });
+    this._setIdeenScope();
     this.currentPage = null;
     this.pageLastEditor = null;
     this.currentPageEmpty = false;

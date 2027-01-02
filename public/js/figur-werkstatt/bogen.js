@@ -18,6 +18,7 @@ import { fetchJson, sendJson } from '../utils.js';
 import { isSelectedBook, loadToken } from '../cards/book-guard.js';
 import { startWerkstattJobPoll, reattachWerkstattJob } from './job-poll.js';
 import { werkstattErrorText } from './crud.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 export const bogenMethods = {
   // Kapitel in Lesereihenfolge (depth-first) aus dem Seitenbaum — nur echte
@@ -26,7 +27,7 @@ export const bogenMethods = {
   arcChapters() {
     return this._memo('arcChapters', [this.$store.nav.tree, globalThis.window?.__app?._treeRev], () =>
       (this.$store.nav.tree || [])
-        .filter(t => t.type === 'chapter' && !t.solo)
+        .filter(t => isChapterItem(t))
         .map(t => ({ id: t.id, name: t.name, depth: t.depth || 1 })));
   },
 

@@ -52,6 +52,7 @@ export function errorText(err, t) {
   if (code === 'SUGGESTION_UNCHANGED') return t('suggestion_unchanged');
   if (code === 'REVIEWERS_FULL') return t('review_full');
   if (code === 'REVIEWER_NOT_CLAIMED') return t('review_not_claimed');
+  if (code === 'NOT_REVIEW_LINK') return t('review_ended');
   if (code === 'SUGGESTION_ANCHOR_TOO_LONG') return t('suggestion_quote_too_long');
   if (err && (err.status === 410 || code === 'GONE')) return t('link_gone');
   return t('form_error');

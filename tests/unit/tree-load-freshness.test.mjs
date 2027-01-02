@@ -76,7 +76,7 @@ test('loadBooks reicht seine Quelle an loadPages weiter', () => {
   // trotzdem aus dem Cache — die halbe Antwort auf die gestellte Frage, und
   // genau die Haelfte, in der die Seiten stehen. Der Wake-Pfad ist bewusst
   // ausgenommen (`skipLoadPages`) und ruft loadPages selbst.
-  const src = fs.readFileSync(path.join(ROOT, 'public/js/book/tree/load.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'public/js/book/book-list.js'), 'utf8');
   const fn = src.slice(src.indexOf('async loadBooks('), src.indexOf('bookComboOptions('));
   assert.match(fn, /loadPages\(pageOpts\)/,
     'loadBooks ruft loadPages ohne weitergereichte Optionen → Baum bleibt stale.');

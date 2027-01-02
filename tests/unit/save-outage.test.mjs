@@ -164,6 +164,9 @@ test('K: Statuszeile — Konflikt, Server nicht erreichbar, wirklich offline', (
   assert.equal(indicator({ ...base, saveFailKind: 'network' }), 'edit.status.offline');
   onLine = true;
   assert.equal(indicator({ ...base, saveFailKind: 'locked' }), 'edit.status.failed');
+  const tip = (kind) => appUiMethods.saveIndicatorTip.call({ ...appUiMethods, ...base, saveFailKind: kind });
+  assert.equal(tip('locked'), 'edit.status.lockedTip');
+  assert.equal(tip('forbidden'), 'edit.status.failedTip');
 });
 
 test('K: Statuszeile — ungespeicherter Text im Notebook, Fehler und Save gehen vor, Fokus unverändert', () => {

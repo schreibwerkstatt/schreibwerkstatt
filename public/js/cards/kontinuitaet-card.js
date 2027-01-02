@@ -39,23 +39,32 @@ export function registerKontinuitaetCard() {
       const doReset = (ctx) => {
         ctx._memos = {};
         ctx.kontinuitaetResult = null;
-        ctx.kontinuitaetLoading = false;
-        ctx.kontinuitaetProgress = 0;
-        ctx.kontinuitaetStatus = '';
-        ctx.kontinuitaetRunKind = '';
+        // Statuszeile aller drei Läufe: nur leeren, wenn keiner (mehr) läuft.
+        if (!ctx.kontinuitaetLoading && !ctx.kontinuitaetRecheckIds.length) ctx.kontinuitaetStatus = '';
         ctx.kontinuitaetWarnings = [];
         ctx.kontinuitaetLoadError = false;
         ctx.selectedKontinuitaetIssueKey = null;
-        ctx.kontinuitaetRecheckIds = [];
         ctx.nameGuardResult = null;
         ctx.nameGuardLoading = false;
         ctx.selectedNameGuardKey = null;
       };
 
+      // Kontinuität und Faktencheck teilen sich Poller und Anzeige, es läuft nur einer.
+      const pruefLauf = (type) => ({
+        type, timer: '_kontinuitaetPollTimer',
+        idle: { kontinuitaetLoading: false, kontinuitaetRunKind: '', kontinuitaetProgress: 0 },
+        attach: (job) => this._kontinuitaetAttach(type, job),
+      });
+
       this._lifecycle = setupCardLifecycle(this, {
         name: 'kontinuitaet',
         showFlag: 'showKontinuitaetCard',
-        timerKeys: ['_kontinuitaetPollTimer', '_kontinuitaetRecheckTimer'],
+        jobRuns: [
+          pruefLauf('kontinuitaet'),
+          pruefLauf('faktencheck'),
+          // Ohne `attach`: die Warteschlange nennt die nachgeprüften Befunde nicht.
+          { type: 'kontinuitaet-recheck', timer: '_kontinuitaetRecheckTimer', idle: { kontinuitaetRecheckIds: [] } },
+        ],
         onShow: async (root) => {
           if (!root.$store.catalog.figuren?.length) await root.loadFiguren(Alpine.store('nav').selectedBookId);
           await this._loadKontinuitaetHistory();

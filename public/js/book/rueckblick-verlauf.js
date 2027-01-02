@@ -10,6 +10,7 @@ import { isSelectedBook } from '../cards/book-guard.js';
 import { sameData } from '../utils/same-data.js';
 import { quartileLevelFor } from './ymheatmap.js';
 import { rankByQuery } from '../search-rank.js';
+import { nameKey } from '../shared/fold-sharp-s.js';
 
 // Mehr Zeilen zeigt die Ansicht nicht auf einmal — die Suche grenzt ein.
 export const VERLAUF_MAX_ROWS = 30;
@@ -101,12 +102,12 @@ export const rueckblickVerlaufMethods = {
     await this.openRueckblickHistory(entry);
     if (this.selectedRueckblickId !== entry.id) return;
     const facet = this.rbVerlaufFacet;
-    const nameKey = facet === 'themen' ? 'label' : 'name';
-    const keys = new Set([row.name, ...row.aliase].map(n => String(n || '').trim().toLowerCase()));
+    const nameField = facet === 'themen' ? 'label' : 'name';
+    const keys = new Set([row.name, ...row.aliase].map(nameKey));
     const item = (this.rueckblickResult?.[facet] || []).find(it =>
-      [it[nameKey], ...(it.aliase || [])].some(n => keys.has(String(n || '').trim().toLowerCase())));
+      [it[nameField], ...(it.aliase || [])].some(n => keys.has(nameKey(n))));
     if (!item) return;
     if (facet !== 'themen' && (item.haeufigkeit || 0) <= 1) this.rbFacetMore = { ...this.rbFacetMore, [facet]: true };
-    this.toggleBeleg(`${facet}:${item[nameKey]}`, item[nameKey], item.belege, item.aliase);
+    this.toggleBeleg(`${facet}:${item[nameField]}`, item[nameField], item.belege, item.aliase);
   },
 };

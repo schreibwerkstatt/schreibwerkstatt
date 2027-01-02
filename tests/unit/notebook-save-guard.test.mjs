@@ -374,3 +374,131 @@ test('_keepAsDraft({ conflict: false }) setzt keine Konflikt-Klasse', () => {
   notebookEditMethods._keepAsDraft({ pageId: 5, html: '<p>x</p>', statusKey: null });
   assert.equal(app.saveFailKind, 'conflict');
 });
+
+// ── S: Einstieg in den Edit-Modus ────────────────────────────────────────────
+
+const { draftBannerMethods } = await import('../../public/js/app/app-view/draft-banner.js');
+document.getSelection ??= () => null;
+globalThis.requestAnimationFrame ??= (fn) => setTimeout(fn, 0);
+const { probeLiveEdit } = await import('../../public/js/editor/live-edit.js');
+const { notebookTrampoline } = await import('../../public/js/editor/notebook/trampoline.js');
+
+function readApp(extra = {}) {
+  return setApp({
+    editMode: false, editDirty: false, checkLoading: false, saveApplying: null, focusActive: false,
+    pendingDraft: null, canEdit: () => true, $store: { stt: {}, shell: { uiLocale: 'de' } },
+    statuses: [], setStatus(m) { this.statuses.push(m); },
+    ...extra,
+  });
+}
+function startCtx(el) {
+  return {
+    ...notebookEditMethods, _getEditEl: () => el, _startAutosave() {}, _installOnlineRetry() {},
+    _historyReset() {}, _installFormatMarks() {}, _uninstallFormatMarks() {}, _stopAutosave() {}, _uninstallOnlineRetry() {},
+  };
+}
+function foreignDraft(pageId, html) {
+  writeDraft(pageId, html, '<p data-bid="aaaaaaaaaaaaaaaa">a</p>', '2026-01-01T00:00:00Z');
+  const key = [...store.keys()].find((k) => k.startsWith('editor_draft_') && k.endsWith(String(pageId)));
+  store.set(key, JSON.stringify({ ...JSON.parse(store.get(key)), tab: 'anderer-tab' }));
+}
+
+test('startEdit: laufender Entwurf eines anderen Tabs wird nicht übernommen, ein liegengebliebener schon', () => {
+  const html = '<p data-bid="aaaaaaaaaaaaaaaa">a aus dem anderen Tab</p>';
+  store.clear();
+  let app = readApp();
+  let el = editor('');
+  foreignDraft(5, html);
+  probeLiveEdit(5);
+  store.set('notebook_live_edit:5', JSON.stringify({ tab: 'anderer-tab', at: Date.now() + 5 }));
+  let ctx = startCtx(el);
+  ctx.startEdit();
+  assert.equal(app.editMode, true);
+  assert.equal(el.textContent.trim(), 'a');
+  assert.equal(app.editDirty, false, 'nichts zu speichern');
+  assert.ok(app.statuses.includes('edit.openElsewhere'));
+  assert.ok(readDraft(5), 'der fremde Entwurf bleibt liegen');
+  ctx._teardownEditSession();
+
+  store.delete('notebook_live_edit:5');
+  app = readApp();
+  el = editor('');
+  ctx = startCtx(el);
+  ctx.startEdit();
+  assert.match(el.textContent, /anderen Tab/);
+  assert.equal(app.editDirty, true);
+  ctx._teardownEditSession();
+});
+
+test('resumeDraft: Banner bleibt, solange das Bearbeiten nicht möglich ist', () => {
+  const root = (extra) => Object.assign(readApp({ pendingDraft: { savedAt: 1 }, ...extra }), {
+    canStartEdit: notebookTrampoline.canStartEdit, started: 0, startEdit() { this.started++; },
+  });
+  for (const extra of [{ checkLoading: true }, { saveApplying: 1 }, { canEdit: () => false }, { originalHtml: null }]) {
+    const app = root(extra);
+    draftBannerMethods.resumeDraft.call(app);
+    assert.ok(app.pendingDraft, JSON.stringify(extra));
+    assert.equal(app.started, 0);
+  }
+  const app = root();
+  draftBannerMethods.resumeDraft.call(app);
+  assert.equal(app.started, 1);
+});
+
+test('_refreshPendingDraft: Entwurf ohne echte Änderung zeigt kein Banner', (t) => {
+  store.clear();
+  // linkedom parst keine Fragmente: dem Vergleich ein ganzes Dokument geben.
+  const Raw = globalThis.DOMParser;
+  globalThis.DOMParser = class { parseFromString(h) { return parseHTML(`<!doctype html><html><body>${h}</body></html>`).document; } };
+  t.after(() => { globalThis.DOMParser = Raw; });
+  const app = readApp();
+  const server = '<p>Ein Satz.</p>';
+  writeDraft(5, '<p>Ein Satz.&nbsp;</p>', server, null);
+  draftBannerMethods._refreshPendingDraft.call(app, 5, server);
+  assert.equal(app.pendingDraft, null);
+  writeDraft(5, '<p>Ein anderer Satz.</p>', server, null);
+  draftBannerMethods._refreshPendingDraft.call(app, 5, server);
+  assert.ok(app.pendingDraft);
+});
+
+test('_refreshPendingDraft: Entwurf eines gerade schreibenden Tabs zeigt kein Banner, der eines abgestürzten schon', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const show = (answers) => {
+    store.clear();
+    const app = readApp();
+    foreignDraft(5, '<p data-bid="aaaaaaaaaaaaaaaa">a aus dem anderen Tab</p>');
+    store.set('notebook_live_edit:5', JSON.stringify({ tab: 'anderer-tab', at: Date.now() - 5000 }));
+    draftBannerMethods._refreshPendingDraft.call(app, 5, app.originalHtml);
+    assert.equal(app.pendingDraft, null, 'wartet auf die Antwort');
+    if (answers) store.set('notebook_live_edit:5', JSON.stringify({ tab: 'anderer-tab', at: Date.now() + 5 }));
+    return app;
+  };
+  let app = show(true);
+  t.mock.timers.tick(1000);
+  assert.equal(app.pendingDraft, null);
+  app = show(false);
+  t.mock.timers.tick(1000);
+  assert.ok(app.pendingDraft, 'abgestürzter Tab: Entwurf wird angeboten');
+  app = show(false);
+  app.currentPage = { id: 6 };
+  t.mock.timers.tick(1000);
+  assert.equal(app.pendingDraft, null, 'inzwischen ein anderer Abschnitt');
+});
+
+test('normalizeQuotes: gescheitertes Laden wird gemeldet', async () => {
+  const app = readApp({ editMode: true });
+  globalThis.Alpine = { store: () => ({ selectedBookId: 1 }) };
+  const prev = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 503 });
+  try { await startCtx(editor('<p>"a"</p>')).normalizeQuotes(); } finally { globalThis.fetch = prev; }
+  assert.deepEqual(app.statuses, ['editor.toolbar.quotesFailed']);
+});
+
+test('Schreibrecht entzogen: ein ausdrücklicher Save sagt es', async () => {
+  const app = readApp({ editMode: true, canEdit: () => false });
+  const ctx = startCtx(editor('<p>neu</p>'));
+  await ctx.quickSave();
+  await ctx.saveEdit();
+  await ctx.quickSave('autosave');
+  assert.deepEqual(app.statuses, ['edit.saveError.forbidden', 'edit.saveError.forbidden']);
+});

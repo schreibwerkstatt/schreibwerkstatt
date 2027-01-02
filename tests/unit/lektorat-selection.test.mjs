@@ -25,7 +25,8 @@ const { lektoratMethods } = await import('../../public/js/editor/lektorat.js');
 const { historyMethods } = await import('../../public/js/book/history.js');
 const { skipReason } = await import('../../public/js/utils.js');
 // Erst nach den Imports: loadHistoryEntry scrollt am Ende per getElementById.
-globalThis.document = { getElementById: () => null };
+globalThis.document = { getElementById: () => null, querySelector: () => null };
+globalThis.requestAnimationFrame ??= () => 0;
 
 const HTML = '<p>«Ja», sagte er und ging nach Hause.</p>';
 const F = (typ, original, korrektur, extra = {}) => ({ typ, original, korrektur, erklaerung: '', ...extra });

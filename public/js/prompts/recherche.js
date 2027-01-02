@@ -19,7 +19,7 @@ import { buildResearchWorldBlock, lookupEffortRule, searchClosingRule } from './
 import { PROPOSE_SUBMISSION_TOOL, submissionPromptLines } from './recherche-submission.js';
 import { legalPromptLines } from './recherche-recht.js';
 import { PROPOSAL_LINKS_FIELD, proposalLinksRule } from './recherche-links.js';
-import { toolBudgetRule, finalAnswerRule, announceProposalRule, toolDisciplineRule } from './chat-tool-rules.js';
+import { toolBudgetRule, finalAnswerRule, announceProposalRule, contradictionRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 // Archiv-Inhalte sind fremder Text: Notizen, gescrapte Seiten, PDF-Volltexte —
 // der Autor hat sie gesammelt, nicht geschrieben. Eine Anweisung darin ist Teil
@@ -315,6 +315,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     ]),
     '- KÜRZE: Beginne mit der Antwort auf die Frage, in ein bis drei Sätzen. Danach nur, was sie trägt: der Beleg, was offen oder nur abgeleitet ist, und was daraus für die gefragte Stelle folgt. Nebenthemen, Dramaturgie und weitere Funde nur, wenn der Autor danach fragt — sonst biete sie in einem Satz an. Breite Fragen beantwortest du so ausführlich wie nötig.',
     `- ${announceProposalRule({ ideenInFinal: !m.has('propose_idee') })}`,
+    `- ${contradictionRule(m)}`,
     finalAnswerRule(),
     ...roundNoteRule(),
     ...completenessRule(),

@@ -11,7 +11,8 @@
 //     waehrend des Laufs schreiben, kann ihn nicht rot machen.
 //   • Kein Lauf ohne Anlass: gleicher Stand wie beim letzten Lauf (_checked-tree.js),
 //     oder seither haben nur andere Sitzungen geschrieben (_session-ledger.js) —
-//     die pruefen ihre Aenderungen an ihrem eigenen Turn-Ende.
+//     die pruefen ihre Aenderungen an ihrem eigenen Turn-Ende. Ebenso, wenn diese
+//     Sitzung nachweislich nur gelesen hat.
 //   • Laeuft die Suite schon fuer eine andere Sitzung, faehrt dieser Hook nur die
 //     von den eigenen Dateien betroffenen Tests: der laufende Lauf prueft einen
 //     aelteren Stand, und zwei volle Suiten nebeneinander ueberlasten den Gast.
@@ -40,7 +41,7 @@ const path = require('node:path');
 const { dirtyFiles } = require('./_touched');
 const { regenFor } = require('./regen-sw-manifest');
 const { readChecked, rememberChecked } = require('./_checked-tree');
-const { splitByOwner, sessionKey } = require('./_session-ledger');
+const { splitByOwner, sessionKey, onlyRead } = require('./_session-ledger');
 const { attribute } = require('./_attribution');
 const { snapBase, readTree, fingerprintOf, makeSnapshot, makeOverlay, changedBetween, sweep } = require('../tree-snapshot');
 const { tryHold } = require('../pw-slot');
@@ -156,6 +157,7 @@ async function main(raw) {
   // Bereits in einer Stop-Hook-getriebenen Fortsetzung → nicht erneut blocken
   // (Endlosschleifen-Schutz laut Hook-Vertrag).
   if (payload.stop_hook_active) process.exit(0);
+  if (onlyRead(ROOT, payload.session_id)) process.exit(0); // nichts geschrieben → nichts zu pruefen
 
   // Nur bei Working-Tree-Aenderungen testen (auch wenn nur geloescht wurde).
   const status = spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });

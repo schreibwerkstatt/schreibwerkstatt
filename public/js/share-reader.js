@@ -17,6 +17,7 @@
 
 import { locateRange, locateApprox, scrollWindowToRange } from './share-anchor.js';
 import { caretPointAt } from './utils/caret-point.js';
+import { glideWindowTo, scrollMotion } from './utils/glide.js';
 import { groupThreads } from './editor/comment-threads.js';
 import { bindScrollFade } from './scroll-fade.js';
 import { el, parseTs } from './share-reader/dom.js';
@@ -396,7 +397,7 @@ import { EVT } from './events.js';
     sheet.close();
     setActive(id, { reveal: false });
     const found = anchorRanges.find(a => a.id === id);
-    if (found) scrollWindowToRange(found.range, headerOffset());
+    if (found) scrollWindowToRange(found.range, headerOffset(), glideWindowTo);
   }
   function clearSelected() {
     document.querySelectorAll('.comment-rail__thread--selected').forEach(e => e.classList.remove('comment-rail__thread--selected'));
@@ -417,7 +418,7 @@ import { EVT } from './events.js';
       // Auswahl pinnt die aktive Karte auf ihre exakte Anker-Höhe und verteilt die
       // übrigen darum herum → Layout neu rechnen.
       cardLayout.schedule();
-      if (reveal && isFlat() && !sheet.isOpen()) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (reveal && isFlat() && !sheet.isOpen()) card.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
     }
   }
 

@@ -5,7 +5,7 @@
    Recherche | Recherche-Chat und Board | Chat in Plot-Werkstatt und Ideen-Board.
 
    Markup:
-     <div class="aside-split" :class="{ 'aside-split--beside': layoutNow().beside === '…' }">
+     <div class="aside-split" :class="asideSplitClass('…')">
        …Hauptinhalt…
        <div class="aside-split-aside">          ← klebt, scrollt als Ganzes
          … <div class="aside-split-scroll">…</div>  ← Verlauf, füllt den Rest (optional)
@@ -66,19 +66,14 @@
 }
 .aside-split-aside > .aside-split-scroll:focus-visible { outline: none; }
 
-/* Titel mit Menue, das waehlt, was in der Haelfte steht (partials/aside-picker.html).
-   Das Panel haengt an der Zeile, nicht am Knopf: an dessen Kante schnitte die
-   scrollende Leiste es an. Der Knopf macht den Kopf nicht hoeher. */
-.aside-title-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2xs);
-  min-width: 0;
+/* Menue vor dem ×, das waehlt, was in der Haelfte steht (partials/aside-picker.html):
+   derselbe Abstand wie zwischen den Aktions-Icons (vgl. .btn-card-close). */
+.aside-picker {
+  flex-shrink: 0;
+  margin-left: calc(var(--card-actions-gap) - var(--space-10));
 }
-.aside-title-row .aside-picker { position: static; }
-.aside-title-row .aside-picker > .icon-btn { margin-block: calc(-1 * var(--space-sm)); }
-.aside-title-row .context-menu--dropdown { left: 0; right: auto; }
+/* Breite aus den Eintraegen: am schmalen Knopf gemessen braechen sie um. */
+.aside-picker > .context-menu--dropdown { width: max-content; }
 
 /* Stufen der Hoehe im Menue: Wort links, die drei Knoepfe rechts. */
 .aside-picker-split > .context-menu-header { flex: 1; margin: 0; background: none; box-shadow: none; }
@@ -186,23 +181,25 @@
 .aside-split--beside > .aside-split-stack .card--chat > .aside-split-scroll { min-height: max(56px, calc(100% - 256px)); }
 .aside-split--beside > .aside-split-stack .chat-history { margin-top: var(--space-sm); }
 
-/* Ausblende einer eben geschlossenen Leiste und des Seitenbaums (app/layout-move.js, das
-   auch Lage und Groesse setzt; Baum als Schublade: sidebar.css): aus dem Fluss, das Raster steht schon in der Endlage.
-   `!important` gegen das Inline-`display: none` von x-show. */
-.aside-split-aside[data-leaving],
-.layout-sidebar[data-leaving] {
+/* Ausblende einer eben geschlossenen Leiste (app/layout-move.js, das auch Lage und
+   Groesse nennt; Seitenbaum: sidebar.css): aus dem Fluss, das Raster steht schon in der
+   Endlage. Das Attribut tragen waehrend des Umschaltens alle offenen Leisten, betroffen ist
+   die, die x-show gerade ausblendet; `!important` gegen dessen Inline-Stil.
+   Nicht vererbt: sonst rechnete jeder Wechsel die Stile des ganzen Verlaufs neu. */
+@property --leave-at { syntax: '*'; inherits: false; }
+@property --leave-w { syntax: '*'; inherits: false; }
+@property --leave-h { syntax: '*'; inherits: false; }
+.aside-split-aside[data-leaving][style*="display: none"] {
   position: fixed;
+  inset: var(--leave-at);
+  width: var(--leave-w);
+  height: var(--leave-h);
   display: flex !important;
   flex-direction: column;
   max-height: none;
   overflow: hidden;
   pointer-events: none;
   animation: none;
-}
-/* Wieder im Bild, begaenne jeder Eintritt darin von vorn. */
-:is(.aside-split-aside, .layout-sidebar)[data-leaving] * {
-  animation: none !important;
-  transition: none !important;
 }
 
 /* Mitte des Spaltenabstands (Bezug ist die Spur der Leiste, `grid-column`),

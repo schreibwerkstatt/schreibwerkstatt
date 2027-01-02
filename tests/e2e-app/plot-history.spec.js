@@ -144,7 +144,7 @@ test('Undo/Redo: Beat löschen und wiederherstellen — serverseitig', async ({ 
       const bookId = window.Alpine.store('nav').selectedBookId;
       const act = card.acts.find(a => a.name === 'Undo-Test-Akt');
       card.newBeatTitel = 'Lösch-Beat';
-      await card._createBeatInline({ actId: act.id, threadId: null, keepAdding: false, cancel() {}, refocus() {}, close() {} });
+      await card.saveNewBeat(act.id, null, { keepAdding: false });
       const beat = card.beats.find(b => b.titel === 'Lösch-Beat');
       window.__app.appConfirm = async () => true;
       await card.deleteBeat(beat);

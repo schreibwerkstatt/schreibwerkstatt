@@ -2,6 +2,7 @@
 import { EXCLUSIVE_CARDS } from './_shared.js';
 import { layoutFits } from '../layout-mq.js';
 import { scrollToWhenReady, cancelPendingScroll } from '../../utils/scroll-when-ready.js';
+import { scrollMotion } from '../../utils/glide.js';
 
 // Nur ein gerendertes Element taugt als Ziel: während des Karten-Cross-Fades
 // oder vor dem x-show-Effekt steht die Karte noch auf display:none.
@@ -22,7 +23,7 @@ export const scrollMethods = {
       return;
     }
     cancelPendingScroll();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: scrollMotion() });
   },
 
   _scrollToCardEl(el) {

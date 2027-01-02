@@ -22,6 +22,9 @@
 // Titel entsteht durch Umformulieren, und jede Zwischenstufe zu persistieren
 // hiesse, vierzig Fassungen einer halben Schlagzeile zu schreiben. Gleiche Regel
 // wie in der Titel-Werkstatt (public/js/book/titelwerkstatt.js#twSaveField).
+// Ausnahmen: Strg+S und ✓ (edit/save-hotkey.js, edit/lifecycle.js) holen offene
+// Felder über den Selbst-Ref `window.__editorPageHeadCard` nach (`headFlush`) —
+// beim Schliessen per Tastatur entfernt Alpine das Feld, ohne dass `@blur` läuft.
 
 import { EVT } from '../events.js';
 import { fetchJson, sendJson } from '../utils/net.js';
@@ -54,8 +57,10 @@ export function registerEditorPageHeadCard() {
     headLoaded: false,
     _headLifecycle: null,
     _headFetchSeq: 0,
+    _headRuns: {},
 
     init() {
+      window.__editorPageHeadCard = this;
       // Anzeige-Wahl aus den Editor-Prefs holen. Der zweite Restore-Punkt sitzt
       // in edit/lifecycle.js#startEdit — der greift aber erst beim ersten
       // Eintritt in den Bearbeitungsmodus, und der Kopf steht auch im
@@ -81,7 +86,10 @@ export function registerEditorPageHeadCard() {
       this._headLoad(window.__app?.currentPage?.id);
     },
 
-    destroy() { this._headLifecycle?.destroy(); },
+    destroy() {
+      this._headLifecycle?.destroy();
+      if (window.__editorPageHeadCard === this) window.__editorPageHeadCard = null;
+    },
 
     // ── Sichtbarkeit ─────────────────────────────────────────────────────────
 
@@ -172,7 +180,25 @@ export function registerEditorPageHeadCard() {
     },
     headDiscardField(feld) { this.headDraft = { ...this.headDraft, [feld]: this.headSaved[feld] || '' }; },
 
-    async headSaveField(feld) {
+    headPending() { return HEADLINE_HEAD_FIELDS.some(f => this.headFieldDirty(f)); },
+
+    /** Alle offenen Felder speichern; läuft für ein Feld schon ein Save, wird
+     *  er abgewartet. true = nichts mehr offen. */
+    async headFlush() {
+      for (const feld of HEADLINE_HEAD_FIELDS) {
+        await this._headRuns[feld];
+        if (this.headFieldDirty(feld)) await this.headSaveField(feld);
+      }
+      return !this.headPending();
+    },
+
+    headSaveField(feld) {
+      const run = this._headSaveField(feld);
+      this._headRuns[feld] = run;
+      return run;
+    },
+
+    async _headSaveField(feld) {
       if (!HEADLINE_HEAD_FIELDS.includes(feld)) return;
       const pageId = this.headPageId;
       if (!pageId || !window.__app?.canEdit?.()) return;

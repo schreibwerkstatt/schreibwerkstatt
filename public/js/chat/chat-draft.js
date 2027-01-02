@@ -10,9 +10,9 @@
 // Daneben das Auf-/Zuklappen der Chat-Panels (makeToggleMethod), das denselben
 // Eingabefeld-Selektor braucht.
 
-import { boardChatOpen, setBoardChat } from './board-chat.js';
+import { boardChatOpen } from './board-chat.js';
 import { notePanelChoice } from '../usage-sessions.js';
-import { moveLayout } from '../app/layout-move.js';
+import { moveAsides } from '../app/aside-change.js';
 import { chatOrigin, rememberOrigin, focusOrigin, keyboardInAside } from '../app/pane-focus.js';
 
 /**
@@ -64,7 +64,7 @@ export function makeToggleMethod({ board, onVisible, inputSelector = '.chat-inpu
   return async function () {
     const inside = keyboardInAside();
     if (!boardChatOpen(board)) { rememberOrigin(chatOrigin); notePanelChoice(BOARD_PANEL[board]); }
-    moveLayout(() => setBoardChat(board, !boardChatOpen(board)));
+    moveAsides(window.__app, { type: 'chat', board, open: !boardChatOpen(board) });
     if (!boardChatOpen(board)) { if (inside) focusOrigin(chatOrigin); return; }
     await onVisible.call(this);
     this.$nextTick(() => this.$root?.querySelector(inputSelector)?.focus());

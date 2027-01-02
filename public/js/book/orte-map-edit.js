@@ -17,7 +17,7 @@
 
 import { fetchJson } from '../utils.js';
 import { loadLeaflet } from '../lazy-libs.js';
-import { startPoll } from '../cards/job-helpers.js';
+import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { trackUsageEvent } from '../usage-event.js';
 
@@ -207,7 +207,8 @@ export const orteMapEditMethods = {
       // hat ihn nicht überschrieben, der Browser auch nicht.
       if (!r || r.lat == null || r.lng == null || r.skipped) continue;
       const t = this._ortOfRow(rowKey(r));
-      if (!t) continue;
+      // Startseite während des Laufs: der Katalog ist geleert, der Job hat gespeichert.
+      if (!t) { if (!app.$store.catalog.orte.length) hits.add(rowKey(r)); continue; }
       if (t.lat != null && t.lng != null) {
         // Der Katalog kam inzwischen neu und brachte den Treffer schon mit.
         if (t.lat === r.lat && t.lng === r.lng) hits.add(rowKey(r));
@@ -220,6 +221,24 @@ export const orteMapEditMethods = {
       hits.add(rowKey(r));
     }
     return hits;
+  },
+
+  /** Laufenden Job übernehmen (cards/card-job-runs.js): Neuladen, zurück zum Buch, anderer
+   *  Tab. Die Treffer hat der Job gespeichert — am Ende nur den Katalog neu laden. */
+  _attachGeocode(job) {
+    if (this.geocodingId) return; // eigener Start unterwegs
+    const app = window.__app;
+    const bookId = Alpine.store('nav').selectedBookId;
+    const finish = (status = '') => { this.geocodingAll = false; this.setOrteMapStatus(status); };
+    this.geocodingAll = true;
+    this.setOrteMapStatus(app.t('orte.map.geocoding'), true);
+    startPoll(this, {
+      timerProp: '_geocodeJobTimer',
+      jobId: job.id,
+      onDone: async () => { finish(); await app.loadOrte(bookId); await this._rerenderMarkers(true); },
+      onError: (j) => finish(app.t(isCancelledJob(j) ? 'job.cancelled' : 'orte.map.geocodeFailed')),
+      onNotFound: () => finish(),
+    });
   },
 
   // Verortete Treffer als einen Verlaufsschritt sichern (Rückgängig = wieder

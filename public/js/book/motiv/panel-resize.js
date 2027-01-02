@@ -38,6 +38,7 @@ export const panelResizeMethods = {
         if (this.motivPanelWidth) setLayoutPref('motivPanelWidth', this.motivPanelWidth);
         redraw();
       },
+      cancel: () => { this.motivPanelWidth = this._readPanelWidth(); redraw(); },
       reset: () => { this.motivPanelWidth = null; setLayoutPref('motivPanelWidth', null); redraw(); },
     });
     handle.setAttribute('aria-label', window.__app.t('motiv.panel.resize'));

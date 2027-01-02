@@ -107,7 +107,7 @@ export const autosaveMethods = {
     app._saveRetryAttempt = attempt + 1;
     const pageId = app.currentPage?.id ?? null;
     retryTimers(app).set(AUTOSAVE_KEY, () => {
-      if (app.editDirty && app.saveOffline && this._canBackgroundSave(pageId)) this.quickSave('retry');
+      if (app.editDirty && app.saveOffline && this._canBackgroundSave(pageId, { timed: true })) this.quickSave('retry');
     }, saveRetryDelay(attempt));
   },
 

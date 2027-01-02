@@ -2,6 +2,7 @@ import { openOrClaim } from '../app/nav-intent.js';
 import { EVT } from '../events.js';
 import { hotkeyTip } from '../hotkeys.js';
 import { keyLabel } from '../kbd-format.js';
+import { scrollMotion } from '../utils/glide.js';
 // Tastenkürzel-Overlay: globaler `?`-Hotkey + Modal (natives <dialog>).
 // Liste der Shortcuts kommt aus i18n (shortcuts.item.*), Bindings selbst leben
 // dort, wo sie gebraucht werden (index.html, editor/focus.js etc.) – das
@@ -310,7 +311,7 @@ export const shortcutsMethods = {
   },
   _activateFinding(el) {
     if (!el) return;
-    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    el.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
     el.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
     // Visuell hervorheben: kurz fokussieren, falls möglich (Label hat keinen
     // tabindex von Haus aus; als interaktives Element bekommt es eins).

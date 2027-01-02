@@ -6,6 +6,7 @@
 import { openOrClaim } from '../app/nav-intent.js';
 import { openFirstReaderComment } from '../cards/share-link-comments.js';
 import { IDEEN_CHECK_MIN, openAnchoredIdeenCount } from '../book/ideen-shared.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 export const NEXT_STEPS_MAX = 3;
 // Ab diesem Umfang lohnt die Figuren-Erkennung (Komplettanalyse).
@@ -59,7 +60,7 @@ export function computeNextSteps(d, isOpen) {
   // noch über ein Oberkapitel vom Export ausgeschlossen): dort steht die Schreibfront.
   // Im Tagebuch legt der Kalender die Einträge an, auch in einem leeren Jahr.
   if (!d.isFinished && d.buchtyp !== 'tagebuch') {
-    const empty = (d.tree || []).find(c => c.type === 'chapter' && !c.solo
+    const empty = (d.tree || []).find(c => isChapterItem(c)
       && !c.excluded && !excluded(c.id)
       && !c.hasChildren && !(c.pages || []).length
       && isOpen(`overview.emptyChapter.${d.bookId}.${c.id}`));

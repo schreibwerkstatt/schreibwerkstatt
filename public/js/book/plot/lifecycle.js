@@ -139,7 +139,6 @@ export const lifecycleMethods = {
     // Laufende loadBoard-Antworten entwerten (sie gehören zum alten Stand).
     this._boardLoadSeq = (this._boardLoadSeq || 0) + 1;
     this.loading = false;
-    this._clearJobs();
     this._clearHistory();
     this.acts = [];
     this.threads = [];
@@ -154,12 +153,11 @@ export const lifecycleMethods = {
     this.themesCatalog = [];
     this._memos = {};
     this.editingBeatId = null;
-    this.addingActId = null;
     this.addingCell = null;
     this.newBeatTitel = '';
+    this.lastNewBeatId = null;
     this.editingActId = null;
     this.actDraft = '';
-    this.addingAct = false;
     this.addingActScope = false;
     this.newActName = '';
     this.editingThreadId = null;
@@ -172,8 +170,6 @@ export const lifecycleMethods = {
     this._detachOccPopoverListeners?.();
     this._dragBeatId = null;
     this.brainstormResult = null;
-    this.brainstormActId = null;
-    this.brainstormThreadId = null;
     this.consistencyResult = null;
     this.selectedKonfliktIdx = null;
     this.timeChecks = [];
@@ -187,7 +183,6 @@ export const lifecycleMethods = {
     this.abgleichShowGewollt = false;
     this.beatAnchorStale = false;
     this.beatAnchorInfo = null;
-    this.anchorProgress = 0;
     this._beatSavePromise = null;
     this._pendingFocusBeatId = null;
     // Laufende Mutationen des alten Buchs geben `busy` nicht mehr frei (mutation.js).

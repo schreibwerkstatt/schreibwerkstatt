@@ -12,6 +12,7 @@
 // `create-beat`, sein Undo löscht den Beat, die Verknüpfung kaskadiert mit.
 
 import { fetchJson } from '../../utils.js';
+import { scrollToWhenReady } from '../../utils/scroll-when-ready.js';
 import { pickerPopoverState, pickerPopoverMethods } from '../../picker-popover.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -268,7 +269,7 @@ export const linkPickMethods = {
     let beat = null;
     try {
       beat = await post('/plot/beats', { act_id, thread_id, titel });
-      if (!m.ok()) return null;
+      // Auch nach einem Buchwechsel zu Ende bringen: beides gehört ins alte Buch.
       const rel = relOf ? await post('/plot/beat-relations', relOf(beat.id)) : null;
       if (!m.ok()) return null;
       this.beats = [...this.beats, beat];
@@ -279,7 +280,6 @@ export const linkPickMethods = {
       if (sort_order != null) await this._hApplyPlacements([{ id: beat.id, act_id, thread_id, sort_order }]);
       return m.ok() ? { beat, rel } : null;
     } catch (e) {
-      if (!m.ok()) return null;
       if (beat) await this._hDeleteBeat(beat.id);
       if (m.ok()) this.errorMessage = this._plotErrorText(e);
       return null;
@@ -293,11 +293,11 @@ export const linkPickMethods = {
     if (!this.visibleLinks().some(r => r.id === rel.id)) { this.showLink(rel); return; }
     this.linkPinnedRelId = rel.id;
     // Das Gegenstück kann in einem anderen Strang weit unten stehen.
-    this.$nextTick(() => this._linkNodeEl(beatId)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }));
+    this.$nextTick(() => scrollToWhenReady(() => this._linkNodeEl(beatId), { block: 'nearest' }));
   },
   // Passt der neue Beat nicht zum Filter, fällt der Filter weg, sonst wirkte das Anlegen wirkungslos.
   _revealLooseBeat(beat) {
     this._unhideBeat(beat);
-    this.$nextTick(() => this._linkNodeEl(beat.id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }));
+    this.$nextTick(() => scrollToWhenReady(() => this._linkNodeEl(beat.id), { block: 'nearest' }));
   },
 };

@@ -16,6 +16,7 @@ const { requireAdmin } = require('../lib/admin-mw');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
 const { clientIp } = require('../lib/client-ip.js');
+const { toIntId } = require('../lib/validate');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -155,7 +156,7 @@ router.get('/time', (req, res) => {
 // GET /admin/usage/time/:email/:bookId/series?from=&to=
 router.get('/time/:email/:bookId/series', (req, res) => {
   const email = (req.params.email || '').toLowerCase();
-  const bookId = parseInt(req.params.bookId, 10);
+  const bookId = toIntId(req.params.bookId);
   if (!email || !Number.isFinite(bookId)) {
     return res.status(400).json({ error_code: 'PARAMS_INVALID' });
   }

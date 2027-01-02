@@ -110,6 +110,35 @@ test('angefangener Kommentar übersteht das Schliessen des Tabs und lässt sich 
   await expect(next.locator('#share-review-progress button', { hasText: 'Absatz 5' })).toHaveCount(0);
 });
 
+// Ein anderer Browser hat «Anna» übernommen: der nächste Schreib-Call antwortet 409.
+const loseClaim = (page) => page.evaluate(() => {
+  window.__placeResponse = { status: 409, body: { error_code: 'REVIEWER_NOT_CLAIMED' } };
+  window.__reviewState = { reviewers: [{ id: 1, name: 'Anna', claimed: true, mine: false, done: false }], me: null };
+});
+async function expectClaimLost(page) {
+  await expect(page.locator('#share-review-bar')).toContainText('review_not_claimed');
+  await expect(page.locator('#share-feedback .share-review__pick')).toHaveCount(1);
+  await expect(page.locator('#share-review-progress')).toHaveCount(0);
+}
+
+test('Name auf anderem Gerät übernommen: schon die Lesestelle meldet es', async ({ page }) => {
+  // Der Streifen war in diesem Tab schon weggeklickt: die Meldung kommt trotzdem.
+  await page.addInitScript(() => sessionStorage.setItem('sw_share_review_bar_TESTTOKEN', '1'));
+  await open(page, anna());
+  await expect(page.locator('#share-review-progress')).toBeVisible();
+  await loseClaim(page);
+  await scrollToBid(page, 'c20');
+  await expectClaimLost(page);
+});
+
+test('Name auf anderem Gerät übernommen: Marker entfernen erklärt es', async ({ page }) => {
+  await open(page, anna({ marker: { bid: 'b1', pct: 2, at: AT } }));
+  await expect(page.locator('#share-review-progress')).toBeVisible();
+  await loseClaim(page);
+  await page.locator('#share-review-progress button', { hasText: 'mark_remove' }).click();
+  await expectClaimLost(page);
+});
+
 test('Telefon: Streifen und Auswahlleiste bleiben im Bild', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.addInitScript(() => localStorage.setItem('sw_share_drafts_composer_TESTTOKEN', JSON.stringify([
