@@ -1,5 +1,5 @@
-// Card-Header-Close: der Close-Button sitzt im Flex-Fluss hinter den Aktionen,
-// ueberlappt sie nicht und steht im selben Abstand wie die Aktions-Icons
+// Card-Header-Close: der Close-Button sitzt im Flex-Fluss hinter den Aktionen und dem
+// Leisten-Menue, ueberlappt sie nicht und steht im selben Abstand wie die Aktions-Icons
 // untereinander (--card-actions-gap) — auf Desktop und Touch-Mobile.
 // Geometrie haengt am echten CSS — darum hier.
 
@@ -33,7 +33,7 @@ test('Close-Button im Aktions-Abstand, ohne Ueberlappung', async ({ page }) => {
         const h = document.querySelector(`#${cardId} > .card-header`);
         const c = h.querySelector(':scope > .btn-card-close').getBoundingClientRect();
         const actions = h.querySelector('.card-actions');
-        const btns = [...actions.querySelectorAll('button')]
+        const btns = [...actions.querySelectorAll('button'), ...h.querySelectorAll('.aside-picker > button')]
           .map((b) => b.getBoundingClientRect()).filter((r) => r.width);
         return { closeLeft: c.left, actionsRight: Math.max(...btns.map((r) => r.right)), headerRight: h.getBoundingClientRect().right, closeRight: c.right, actionGap: parseFloat(getComputedStyle(actions).columnGap) };
       }, id);

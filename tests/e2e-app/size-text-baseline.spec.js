@@ -5,7 +5,7 @@
 // (Notebook-Kopf: notebook-subline-baseline.spec.js.)
 
 const { test, expect } = require('./_helpers/warm-app');
-const { bootApp } = require('./_helpers/app.js');
+const { bootApp, selectSeededBook } = require('./_helpers/app.js');
 
 // [{ name, diff }] je sichtbarer Zeile: Grundlinie jeder Angabe minus die des Namens.
 const measure = (page, rowSel, nameSel, itemSel) => page.evaluate(([rowSel, nameSel, itemSel]) => {
@@ -48,9 +48,14 @@ const measure = (page, rowSel, nameSel, itemSel) => page.evaluate(([rowSel, name
       name: `${(name.value || name.textContent).trim()} / ${el.textContent.trim()}`,
       diff: Math.round((baseline(el) - y) * 100) / 100,
       h: row.getBoundingClientRect().height,
+      wrapped: name.offsetHeight > 1.5 * 1.3 * parseFloat(getComputedStyle(name).fontSize),
     }));
   });
 }, [rowSel, nameSel, itemSel]);
+
+// Baum: Plaketten und Kürzel, die andere Specs des Shards hinterlassen, können einen
+// Namen umbrechen; umbrochene prüft der Test unten eigens.
+const oneLine = (rows) => rows.filter((r) => !r.wrapped);
 
 function check(where, rows, tol) {
   expect(rows.length, `${where}: keine Umfangsangabe gefunden`).toBeGreaterThan(0);
@@ -60,15 +65,17 @@ function check(where, rows, tol) {
 
 test('Umfangsangaben stehen auf der Grundlinie des Namens', async ({ page }) => {
   await bootApp(page);
+  await selectSeededBook(page);
   await page.waitForFunction(() => Object.keys(window.__app.tokEsts || {}).length > 0);
   // Erste Zeile ohne, zweite mit Ideen-Zähler — beide Fälle müssen sitzen.
   await page.evaluate(() => {
     const ids = window.Alpine.store('nav').pages.map((p) => p.id);
-    window.Alpine.store('badges').ideenCounts = { [ids[1]]: 3 };
+    Object.assign(window.Alpine.store('badges'), { ideenCounts: { [ids[1]]: 3 }, rechercheCounts: {}, shareCommentCounts: {} });
     return window.Alpine.nextTick();
   });
-  check('Baum, Abschnitte', await measure(page, '.page-tree .page-item', '.page-status-dot + span', '.size-text, .count-badge'), 0.6);
-  check('Baum, Kapitel', await measure(page, '.tree-chapter-header', '.tree-chapter-name > span', '.size-text'), 0.6);
+  await expect(page.locator('.page-tree .page-item .count-badge:visible')).toHaveText(['3']);
+  check('Baum, Abschnitte', oneLine(await measure(page, '.page-tree .page-item', '.page-status-dot + span', '.size-text, .count-badge')), 0.6);
+  check('Baum, Kapitel', oneLine(await measure(page, '.tree-chapter-header', '.tree-chapter-name > span', '.size-text')), 0.6);
 
   // Bricht der Name um, stehen Umfang und Zähler mittig zu allen Zeilen.
   const wrapped = await page.evaluate(async () => {

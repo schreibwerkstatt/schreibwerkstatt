@@ -250,8 +250,15 @@ test('ereignisse: dichte Punkte treffen in beiden Ansichten das eigene Ereignis 
   });
   const height = () => card.locator('.gz-plot-scroll').evaluate(el => el.clientHeight);
   const before = await height();
-  await page.setViewportSize({ width: 1600, height: 720 });
-  await expect.poll(height, 'Voraussetzung: andere Breite, andere Höhe').toBeLessThan(before);
+  // Die Höhe springt in Stufen und hängt auch an den Textlängen im Seed-Buch, in das andere
+  // Specs des Shards schreiben: die erste Breite nehmen, bei der sie sinkt.
+  let lower = false;
+  for (const width of [1600, 1800, 2200, 2500]) {
+    await page.setViewportSize({ width, height: 720 });
+    lower = await expect.poll(height, { timeout: 2000 }).toBeLessThan(before).then(() => true, () => false);
+    if (lower) break;
+  }
+  expect(lower, 'Voraussetzung: andere Breite, andere Höhe').toBe(true);
   await page.setViewportSize(size);
   await expect.poll(height).toBe(before);
   expect(await page.evaluate(() => window.__roLoops)).toEqual([]);
